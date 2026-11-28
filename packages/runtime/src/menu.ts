@@ -304,7 +304,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
       if (!shouldBind) this.#restGoUser = null;
       this.#observePrivileges = observePrivileges;
       this.#restGoBinding = shouldBind
-        ? bindWebMenuRestGoUser(this.element.ownerDocument, observePrivileges, (user) => {
+        ? bindWebMenuRestGoUser(this.element, observePrivileges, (user) => {
             const userChanged = JSON.stringify(user) !== JSON.stringify(this.#restGoUser);
             const privilegeChanged =
               this.#observePrivileges &&
@@ -366,6 +366,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     )
       return;
     this.#routeId = event.detail;
+    this.#restGoBinding?.refreshPrivileges();
     this.#selectRouteItem(this.#routeId);
   };
   #selectRouteItem(routeId: string): boolean {
@@ -384,7 +385,10 @@ export class WebMenu extends WebComponent<HTMLElement> {
     return true;
   }
   readonly #onResize = (): void => {
-    if (!this.#disposed) this.#render();
+    if (this.#disposed) return;
+    const wasMobile = this.#mobile;
+    this.#render();
+    if (wasMobile && !this.#mobile) this.#restGoBinding?.refreshPrivileges();
   };
   readonly #onOutsidePointer = (event: PointerEvent): void => {
     if (
@@ -690,6 +694,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     if (typeof value !== 'boolean') throw new TypeError('collapsed must be boolean.');
     if (this.#collapsed === value) return;
     this.#collapsed = value;
+    if (!value && !this.#mobile) this.#restGoBinding?.refreshPrivileges();
     this.#render();
     this.emit('OnCollapseChange', {
       collapsed: value,
@@ -805,6 +810,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     lock.count++;
     scrollLocks.set(document, lock);
     document.body.style.overflow = 'hidden';
+    this.#restGoBinding?.refreshPrivileges();
     this.emit('OnOpen', { open: true, collapsed: this.#collapsed } satisfies WebMenuStateEvent);
   }
   public close(): void {

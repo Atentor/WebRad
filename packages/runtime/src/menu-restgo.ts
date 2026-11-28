@@ -5,19 +5,73 @@ import { observeSession } from './restgo-page-events.js';
 
 interface WebMenuRestGoBinding {
   readonly privilegeTag: string | undefined;
+  refreshPrivileges(): void;
   dispose(): void;
+}
+
+function menuIsShown(element: HTMLElement): boolean {
+  return (
+    element.isConnected &&
+    element.getClientRects().length > 0 &&
+    element.ownerDocument.defaultView?.getComputedStyle(element).visibility === 'visible'
+  );
+}
+
+function observeMenuAppearance(element: HTMLElement, onShow: () => void): () => void {
+  const document = element.ownerDocument;
+  const view = document.defaultView;
+  if (!view) return () => undefined;
+  let ancestors: readonly HTMLElement[] = [];
+  let connected = false;
+  let wasShown = false;
+
+  function update(): void {
+    const next = [element];
+    for (let node = element.parentElement; node; node = node.parentElement) next.push(node);
+    const isConnected = element.isConnected;
+    if (
+      isConnected !== connected ||
+      next.length !== ancestors.length ||
+      next.some((node, index) => ancestors[index] !== node)
+    ) {
+      connected = isConnected;
+      ancestors = next;
+      observer.disconnect();
+      // A Menu can be configured before its floating or reusable host is mounted.
+      if (!connected) observer.observe(document, { childList: true, subtree: true });
+      for (const node of ancestors) {
+        observer.observe(node, {
+          attributes: true,
+          attributeFilter: ['hidden', 'open', 'data-webrad-visible', 'class', 'style'],
+          childList: node !== element,
+        });
+      }
+    }
+    const shown = menuIsShown(element);
+    const justShown = shown && !wasShown;
+    wasShown = shown;
+    if (justShown) onShow();
+  }
+
+  const observer = new view.MutationObserver(update);
+  update();
+  return () => observer.disconnect();
 }
 
 /** Uses the application session, never an IDE development/admin identity. */
 export function bindWebMenuRestGoUser(
-  document: Document,
+  element: HTMLElement,
   observePrivileges: boolean,
   update: (user: WebMenuUser | null) => void,
 ): WebMenuRestGoBinding {
+  const document = element.ownerDocument;
   let client: RestGoClient | null = null;
   let revision = 0;
   let unsubscribe: (() => void) | undefined;
   let stopMonitor: (() => void) | undefined;
+  const revalidate = (): void => {
+    if (observePrivileges) void client?.getSession();
+  };
   const connect = (value: RestGoClient | null): void => {
     unsubscribe?.();
     stopMonitor?.();
@@ -40,11 +94,7 @@ export function bindWebMenuRestGoUser(
       publish(session?.user.avatarUrl ?? null);
     }).unsubscribe;
     stopMonitor =
-      value && observePrivileges
-        ? observeSession(value, document, () => {
-            void value.getSession();
-          })
-        : undefined;
+      value && observePrivileges ? observeSession(value, document, revalidate) : undefined;
   };
   try {
     connect(getRestGoClient());
@@ -53,16 +103,21 @@ export function bindWebMenuRestGoUser(
     connect(null);
   }
   const unsubscribeClient = subscribeRestGoClient(connect);
+  const stopAppearance = observePrivileges ? observeMenuAppearance(element, revalidate) : undefined;
   return {
     get privilegeTag() {
       const current = client?.CurrentUser;
       return current?.ativo === true ? current.privilegeTag : undefined;
+    },
+    refreshPrivileges() {
+      if (observePrivileges && menuIsShown(element)) revalidate();
     },
     dispose() {
       revision++;
       unsubscribeClient();
       unsubscribe?.();
       stopMonitor?.();
+      stopAppearance?.();
       client = null;
     },
   };

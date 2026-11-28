@@ -121,10 +121,22 @@ The GraphQL Client exposes `OnRequest`, `OnSuccess`, `OnError`, and
 
 ## Edit records from Data Grid
 
-Configure the grid against a query and enable **CRUD** in the Inspector. Choose the saved insert, update, and delete operations to expose. The mutations must target the query's database and table. Use a non-null unique key from the query in an equality condition for updates and deletes. Composite keys can use multiple equality conditions joined by AND.
+Configure the grid against a query and enable **CRUD** in the Inspector. Choose
+the saved insert, update, and delete operations to expose. The mutations must
+target the query's database and table. Use equality conditions on a unique key
+for updates and deletes. Join composite key conditions with AND and include all
+key fields in the query. A row needs a non-null value for every identity field
+used by the mutation to expose its Edit or Delete button.
 
-The grid opens an editor for the mutation parameters or stages a delete. The
-staged changes appear in `pendingChanges` and can be discarded with
+The Actions column fits its heading and the visible row buttons. The editor
+uses the active project palette and chooses controls from the mutation schema.
+Text uses a text field, dates and times use native pickers, and Boolean inputs
+use a toggle. Optional Boolean fields can also be cleared to `null`. Enums use
+a list of choices, numbers use numeric fields, and JSON and lists use a
+multiline editor.
+
+The grid stages editor changes and deletes locally. Staged changes appear in
+`pendingChanges` and can be discarded with
 `CancelChanges()`. A checkbox or toggle bound to a Boolean mutation input can
 also stage that field directly, using the same `OnChangesChanged` and
 `SaveChanges` flow as applying the editor. In **Labels > Record actions**,
@@ -132,6 +144,8 @@ enable **Show a Save button when there are drafts** to let users send the
 pending changes from the grid. **Apply** stages the editor values locally. The
 grid marks the edited row as a draft and shows the unsaved status. During a
 save, the grid shows progress and disables actions that would change the draft.
+An update-only save reloads the current cursor page. Pending edits are applied
+to the changed fields of the latest returned row.
 To save from a separate button, call `await DataGrid1.SaveChanges()` in its
 click handler. To save immediately after an edit, call the same method from
 **OnChangesChanged**.

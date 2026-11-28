@@ -1,3 +1,4 @@
+import { WebToggle } from './controls.js';
 import type {
   DataGridGraphQL,
   WebDataGridMutationKind,
@@ -242,30 +243,156 @@ function readInput(
       }
       return number;
     }
-    case 'boolean':
-      return value === 'true';
     default:
       throw new TypeError(formatDataGridLabel(labels.unsupportedInput, 'field', label));
   }
+}
+
+type EditorFieldControl =
+  | HTMLInputElement
+  | HTMLSelectElement
+  | HTMLTextAreaElement
+  | HTMLButtonElement;
+
+interface EditorFieldBinding {
+  readonly control: EditorFieldControl;
+  readonly content: HTMLElement;
+  readonly nullAction?: HTMLButtonElement;
+  readonly dispose?: () => void;
+  readonly read: () => WebGraphQLValue;
+}
+
+function booleanEditor(
+  document: Document,
+  parameter: WebGraphQLParameter,
+  current: WebGraphQLValue | undefined,
+  text: string,
+  labels: ResolvedDataGridLabels,
+): EditorFieldBinding {
+  const button = document.createElement('button');
+  button.className = 'wr-webtoggle wr-data-grid-graphql-editor-toggle';
+  button.setAttribute('aria-label', text);
+  for (const name of ['track', 'thumb']) {
+    const part = document.createElement('span');
+    part.className = `wr-toggle-${name}`;
+    part.setAttribute('aria-hidden', 'true');
+    button.append(part);
+  }
+  const toggle = new WebToggle(button);
+  const content = document.createElement('span');
+  content.className = 'wr-data-grid-graphql-editor-boolean';
+  const state = document.createElement('span');
+  state.className = 'wr-data-grid-graphql-editor-boolean-state';
+  state.setAttribute('aria-hidden', 'true');
+  content.append(button, state);
+  const nullAction =
+    parameter.required || parameter.type.endsWith('!')
+      ? undefined
+      : document.createElement('button');
+  if (nullAction !== undefined) {
+    nullAction.type = 'button';
+    nullAction.className = 'wr-data-grid-graphql-editor-null';
+    nullAction.textContent = labels.noValue;
+    nullAction.setAttribute('aria-label', `${text}: ${labels.noValue}`);
+  }
+  let value = typeof current === 'boolean' || current === null ? current : undefined;
+  const sync = (): void => {
+    const hasValue = typeof value === 'boolean';
+    toggle.checked = value === true;
+    const booleanLabel = value ? labels.trueValue : labels.falseValue;
+    state.textContent =
+      hasValue ? booleanLabel : value === null && nullAction !== undefined ? '' : labels.noValue;
+    if (!hasValue) button.setAttribute('aria-description', labels.noValue);
+    else button.removeAttribute('aria-description');
+    nullAction?.setAttribute('aria-pressed', String(value === null));
+  };
+  button.addEventListener('change', () => {
+    value = toggle.checked;
+    sync();
+  });
+  nullAction?.addEventListener('click', () => {
+    value = null;
+    // The switch's listener also handles native activation, so notify the editor via input.
+    sync();
+    button.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  sync();
+  return {
+    control: button,
+    content,
+    nullAction,
+    read: () => value ?? null,
+    dispose: () => toggle.dispose(),
+  };
+}
+
+function temporalInputType(
+  parameter: WebGraphQLParameter,
+): 'date' | 'datetime-local' | 'time' | undefined {
+  if (parameter.kind !== 'string') return undefined;
+  switch (parameter.type.replace(/!$/u, '')) {
+    case 'Date':
+      return 'date';
+    case 'Datetime':
+    case 'DateTime':
+      return 'datetime-local';
+    case 'Time':
+      return 'time';
+    default:
+      return undefined;
+  }
+}
+
+const temporalValuePattern =
+  /^(?<local>(?:\d{4,}-\d{2}-\d{2}[T ])?\d{2}:\d{2}(?::\d{2})?)(?<fraction>\.\d+)?(?<offset>Z|[+-]\d{2}(?::?\d{2})?(?::?\d{2})?)?$/iu;
+
+function temporalReader(input: HTMLInputElement, current: string): () => string | null {
+  if (input.type === 'date') {
+    input.value = current;
+    return () => input.value || null;
+  }
+  const parts = temporalValuePattern.exec(current)?.groups;
+  const local = parts?.local?.replace(/[t ]/iu, 'T');
+  const preciseFraction = parts?.fraction ?? '';
+  const offset = parts?.offset ?? '';
+  // Native inputs represent wall-clock time with up to three fractional digits.
+  input.step = '0.001';
+  input.value = local === undefined ? current : `${local}${preciseFraction.slice(0, 4)}`;
+  const initialValue = input.value;
+  const milliseconds = (value: string): string => (value.split('.')[1] ?? '').padEnd(3, '0');
+  return () => {
+    const value = input.value;
+    if (value === '') return null;
+    if (value === initialValue) return current;
+    if (preciseFraction.length <= 4 || milliseconds(value) !== milliseconds(initialValue))
+      return `${value}${offset}`;
+    const clock = value.split('.')[0] ?? value;
+    const seconds = /:\d{2}:\d{2}$/u.test(clock) ? '' : ':00';
+    return `${clock}${seconds}${preciseFraction}${offset}`;
+  };
 }
 
 function editorField(
   document: Document,
   parameter: WebGraphQLParameter,
   current: WebGraphQLValue | undefined,
+  text: string,
   labels: ResolvedDataGridLabels,
-): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
+): EditorFieldBinding {
+  const bind = (
+    control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+    read = () => readInput(parameter, control.value, text, labels),
+  ): EditorFieldBinding => ({ control, content: control, read });
   if (usesJsonEditor(parameter)) {
     const area = document.createElement('textarea');
     area.value = current === undefined ? '' : JSON.stringify(current, null, 2);
     area.placeholder = parameter.type.startsWith('[') ? '[]' : '';
     area.required = parameter.required;
-    return area;
+    return bind(area);
   }
-  if (parameter.enumValues.length > 0 || parameter.kind === 'boolean') {
+  if (parameter.enumValues.length > 0) {
     const select = document.createElement('select');
-    const options = parameter.enumValues.length > 0 ? parameter.enumValues : ['true', 'false'];
-    for (const value of ['', ...options]) {
+    for (const value of ['', ...parameter.enumValues]) {
       const option = document.createElement('option');
       option.value = value;
       option.textContent =
@@ -273,23 +400,32 @@ function editorField(
           ? parameter.required
             ? labels.selectValue
             : labels.noValue
-          : parameter.enumValues.length > 0
-            ? value
-            : value === 'true'
-              ? labels.trueValue
-              : labels.falseValue;
+          : value;
       select.append(option);
     }
     select.value = current === null || current === undefined ? '' : String(current);
     select.required = parameter.required;
-    return select;
+    return bind(select);
   }
+  if (parameter.kind === 'boolean') return booleanEditor(document, parameter, current, text, labels);
   const input = document.createElement('input');
+  const temporal = temporalInputType(parameter);
+  if (temporal !== undefined) {
+    input.type = temporal;
+    input.required = parameter.required;
+    const initial = typeof current === 'string' ? current : '';
+    const read = temporalReader(input, initial);
+    if (initial === '' || input.value !== '') return bind(input, read);
+    // Keep PostgreSQL literals such as infinity editable as written.
+    input.type = 'text';
+    input.value = initial;
+    return bind(input, () => input.value || null);
+  }
   input.type = parameter.kind === 'number' || parameter.kind === 'integer' ? 'number' : 'text';
   input.step = parameter.kind === 'integer' ? '1' : 'any';
   input.value = current === null || current === undefined ? '' : String(current);
   input.required = parameter.required && parameter.kind !== 'string';
-  return input;
+  return bind(input);
 }
 
 export function openGraphQLGridEditor(
@@ -323,7 +459,7 @@ export function openGraphQLGridEditor(
   body.className = 'wr-data-grid-graphql-editor-fields';
   const feedback = document.createElement('p');
   feedback.setAttribute('role', 'alert');
-  let invalidControl: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null = null;
+  let invalidControl: EditorFieldControl | null = null;
   form.append(header, body);
   const fields = operation.parameters.flatMap((parameter) => {
     if (parameter.source.role !== 'input') return [];
@@ -332,8 +468,10 @@ export function openGraphQLGridEditor(
     const caption = document.createElement('span');
     const text = valueLabel(parameter, fieldLabels);
     caption.textContent = text;
-    const control = editorField(document, parameter, current, labels);
-    const field = { parameter, control, text, changed: false };
+    const binding = editorField(document, parameter, current, text, labels);
+    const { control, content, nullAction } = binding;
+    control.dataset.webradGridInput = parameter.name;
+    const field = { parameter, current, ...binding, changed: false };
     const changed = (): void => {
       field.changed = true;
       control.removeAttribute('aria-invalid');
@@ -344,8 +482,16 @@ export function openGraphQLGridEditor(
     };
     control.addEventListener('input', changed);
     control.addEventListener('change', changed);
-    label.append(caption, control);
-    body.append(label);
+    label.append(caption, content);
+    if (control instanceof HTMLButtonElement) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'wr-data-grid-graphql-editor-boolean-field';
+      wrapper.append(label);
+      if (nullAction !== undefined) wrapper.append(nullAction);
+      body.append(wrapper);
+    } else {
+      body.append(label);
+    }
     return [field];
   });
   const firstField = fields[0];
@@ -364,10 +510,12 @@ export function openGraphQLGridEditor(
     event.preventDefault();
     try {
       const values = Object.fromEntries(
-        fields.flatMap(({ parameter, control, text, changed }) => {
+        fields.flatMap(({ parameter, current, control, read, changed }) => {
           if (!changed) return [];
           try {
-            return [[parameter.name, readInput(parameter, control.value, text, labels)]] as const;
+            const value = read();
+            if (kind === 'update' && Object.is(current, value)) return [];
+            return [[parameter.name, value]] as const;
           } catch (reason: unknown) {
             invalidControl?.removeAttribute('aria-invalid');
             invalidControl = control;
@@ -377,7 +525,8 @@ export function openGraphQLGridEditor(
           }
         }),
       );
-      grid.stage(kind, row, values, draft?.id);
+      if (kind === 'insert' || Object.keys(values).length > 0)
+        grid.stage(kind, row, values, draft?.id);
       dialog.close();
     } catch (reason: unknown) {
       feedback.textContent = reason instanceof Error ? reason.message : String(reason);
@@ -386,6 +535,7 @@ export function openGraphQLGridEditor(
   dialog.addEventListener(
     'close',
     () => {
+      for (const field of fields) field.dispose?.();
       dialog.remove();
       closed();
     },

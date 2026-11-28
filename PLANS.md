@@ -1,11 +1,33 @@
 # WebRAD delivery plan
 
+## GraphQL Data Grid record editing and layout
+
+The Actions column fits its heading and the widest group of visible row actions.
+The toolbar, pager and editor use the active project palette. The editor chooses
+controls from the GraphQL field type, including date and time pickers and the
+WebRAD toggle for Boolean inputs.
+
+Record updates retain the current cursor page after saving. Pending edits apply
+their input fields to the latest returned row. Edit and Delete are available
+when the row supplies every identity field used by the mutation. The compiled
+Electron smoke covers the action width, both themes, typed input and Auto save
+on the second page. Validation was not requested or run.
+
+## Native dropdown colors in application themes
+
+Single-row native selects use the project theme's surface and text colors for
+their options. This covers ComboBox, the Data Grid pagination and record editor,
+and the Date calendar's month picker in Preview and generated applications.
+Validation was not requested or run.
+
 ## RestGO privileges in Menu
 
 Menu items support a list of RestGo tags and a choice of hiding or disabling
 the item for users without a match. The selected-item editor accepts manual
 tags and can load the catalog through the IDE's RestGO Development login. The
 application uses its own session to evaluate the rules on every Menu placement.
+Restricted Menus revalidate the session when shown again or when their mobile
+drawer opens, so changes made in RestGo are reflected on the next display.
 The SDK exposes the current tag, catalog and delegated assignments. See
 [Menu](docs/menu.md#restrict-an-item-by-restgo-privilege).
 

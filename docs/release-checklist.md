@@ -7,7 +7,9 @@ disabled item through the configuration dialog. It checks the saved model
 and both anonymous F9 viewports, including rejection of click and keyboard
 activation. Both runners require `renderer Menu RestGO privileges passed:`.
 The RestGO browser fixture reads the session's tag and the catalog through the
-compiled SDK with a user JWT.
+compiled SDK with a user JWT. It changes the tag twice while a compiled Menu
+is hidden by its parent. Showing the parent restores or revokes the hidden and
+disabled items within four seconds per transition with the same JWT.
 
 ## Designer component recovery outside the page
 
@@ -40,10 +42,14 @@ fixture checks custom pagination, editor, and draft action labels. It checks the
 action, first-field focus, focus restoration on Cancel, and feedback for draft
 and saving states. It exercises both explicit save paths and verifies that each
 writes only the intended record.
+The editor opens with a text field, a date field, and a switch for each Boolean.
+The first save sends the edited date and a Boolean, and reopening shows both
+saved values. Later name-only edits omit the untouched date and Boolean inputs.
 The same compiled fixture enables Auto save, stages an edit, verifies that the
 manual Save, Discard, and row Undo actions stay hidden, and confirms the
-mutation is committed without a manual button click. Check exactly three HTTP
-mutations in order and verify the target record and new name for each save.
+mutation is committed without a manual button click. This edit stays on the
+second page after saving. Check exactly three HTTP mutations in order and
+verify the target record and variables for each save.
 Before starting the Auto save edit, wait for the previous dialog to be removed
 after its native close event and for the saved row's Edit action to be enabled.
 The fixture button and the renderer lookup share `data-graphql-auto-save`.
@@ -63,7 +69,16 @@ published cursors with and without matching grid history, including the page
 summary and the Previous action. It also checks that direct checkbox and
 toggle activation stages the same GraphQL draft as the edit dialog, emits the
 change event, and can be undone to restore the source values. It verifies that
-row actions render above the grid while pagination remains at the bottom.
+row actions render above the grid while pagination remains at the bottom. The
+Actions header and body align in a compact column where Edit and Undo fit side
+by side when both are present.
+
+The compiled RestGO fixture checks the option background, text, and native
+color scheme after switching to Light and Dark. It uses the ComboBox with its
+default gradient and the Data Grid page-size selector. It also checks the
+Data Grid toolbar, pager, edit dialog, and date field against the project theme
+colors. Retain the measured geometry and colors in
+`renderer GraphQL Data Grid compiled runtime passed:`.
 
 ## Ubuntu packaged workbench resize on v0.0.40 (2026-11-20)
 

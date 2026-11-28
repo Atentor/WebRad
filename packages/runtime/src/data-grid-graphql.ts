@@ -61,7 +61,7 @@ type GridGraphQLEvents = {
 };
 
 interface PendingChange extends WebDataGridPendingChange {
-  readonly overlay: WebGraphQLRow;
+  readonly inputFields: readonly (readonly [path: readonly string[], value: WebGraphQLValue])[];
   readonly keys: Readonly<Record<string, WebGraphQLValue>>;
 }
 
@@ -121,6 +121,11 @@ function withField(
   const nested = row[field];
   if (typeof nested !== 'object' || nested === null || Array.isArray(nested)) return row;
   return { ...row, [field]: withField(nested as WebGraphQLRow, rest, value) };
+}
+
+function withDraftInputs(row: WebGraphQLRow, draft: PendingChange): WebGraphQLRow {
+  for (const [path, value] of draft.inputFields) row = withField(row, path, value);
+  return row;
 }
 
 function isRowKey(value: WebGraphQLValue | undefined): value is string | number | boolean {
@@ -279,7 +284,8 @@ export class DataGridGraphQL {
     const rows: DataGridGraphQLRow[] = [];
     const groups = new Map<string, DraftKeyGroup>();
     for (const draft of this.#changes) {
-      if (draft.kind === 'insert') rows.push({ value: draft.overlay, original: null, draft });
+      if (draft.kind === 'insert')
+        rows.push({ value: withDraftInputs({}, draft), original: null, draft });
       const paths = Object.keys(draft.keys).sort();
       if (paths.length === 0) continue;
       const signature = keySignature(paths, (path) => draft.keys[path]);
@@ -299,7 +305,11 @@ export class DataGridGraphQL {
         if (candidate !== undefined && (draft === null || candidate.id < draft.id))
           draft = candidate;
       }
-      rows.push({ value: draft?.overlay ?? original, original, draft });
+      rows.push({
+        value: draft === null ? original : withDraftInputs(original, draft),
+        original,
+        draft,
+      });
     }
     return rows;
   }
@@ -559,7 +569,9 @@ export class DataGridGraphQL {
     if (definition === undefined) return undefined;
     if (
       kind !== 'insert' &&
-      (row === null || !definition.keyPaths.some((path) => isRowKey(fieldValue(row, path))))
+      (row === null ||
+        definition.keyPaths.length === 0 ||
+        !definition.keyPaths.every((path) => isRowKey(fieldValue(row, path))))
     ) {
       return undefined;
     }
@@ -614,7 +626,7 @@ export class DataGridGraphQL {
         : this.#changes.find((draft) => draft.id === previousId);
     if (previous?.outcome === 'uncertain')
       throw new Error('Review the uncertain save before editing this row.');
-    let overlay: WebGraphQLRow = row ?? {};
+    const inputFields: [readonly string[], WebGraphQLValue][] = [];
     for (const parameter of operation.parameters) {
       let value = base[parameter.name];
       if (parameter.source.role === 'filter' && row !== null) {
@@ -639,7 +651,7 @@ export class DataGridGraphQL {
       if (value === undefined) continue;
       values[parameter.name] = value;
       if (parameter.source.role === 'input') {
-        overlay = withField(overlay, tokens(parameter.source.fieldPath), value);
+        inputFields.push([tokens(parameter.source.fieldPath), value]);
       }
     }
     if (
@@ -657,7 +669,7 @@ export class DataGridGraphQL {
       row,
       values,
       keys,
-      overlay,
+      inputFields,
       outcome: 'pending',
     });
     this.#changes =
@@ -704,9 +716,10 @@ export class DataGridGraphQL {
     if (page === undefined || change.kind === 'insert') return;
     const rows = [...page.result.rows];
     const rowIndex = rows.findIndex((row) => matchesRow(change, row));
-    if (rowIndex < 0) return;
+    const row = rows[rowIndex];
+    if (row === undefined) return;
     if (change.kind === 'delete') rows.splice(rowIndex, 1);
-    else rows[rowIndex] = change.overlay;
+    else rows[rowIndex] = withDraftInputs(row, change);
     this.#page = { ...page, result: { ...page.result, rows } };
   }
 
@@ -716,6 +729,7 @@ export class DataGridGraphQL {
     changes: readonly PendingChange[],
   ): Promise<void> {
     let applied = 0;
+    let resetPage = false;
     let failure: { change: PendingChange; error: Error } | undefined;
     try {
       for (const change of changes) {
@@ -737,6 +751,7 @@ export class DataGridGraphQL {
           this.#applySavedChange(change);
           this.#changes = this.#changes.filter((candidate) => candidate.id !== change.id);
           applied += 1;
+          resetPage ||= change.kind !== 'update';
         } catch (reason) {
           if (generation !== this.#generation) return;
           const error = errorFrom(reason);
@@ -755,7 +770,7 @@ export class DataGridGraphQL {
     }
     if (generation !== this.#generation) return;
     this.#saveError = failure?.error;
-    if (applied > 0) void this.refresh();
+    if (applied > 0) void (resetPage ? this.refresh() : this.#load(this.#requestedPage));
     this.render();
     const detail = { applied, pendingChanges: this.pendingChanges };
     if (failure !== undefined) {

@@ -366,6 +366,12 @@ function minimumGridWidth(columns: readonly WebDataGridColumn[]): number {
   );
 }
 
+function actionContentWidth(content: HTMLElement | undefined): number {
+  if (content === undefined) return 0;
+  const cell = content.parentElement;
+  return content.offsetWidth + (cell === null ? 0 : cell.offsetWidth - cell.clientWidth);
+}
+
 function focusDataGridCell(cell: HTMLDivElement): void {
   const grid = cell.closest('[role="grid"]');
   if (grid === null) return;
@@ -567,16 +573,16 @@ function applyGridLayout(
   content: HTMLDivElement,
   configuration: WebDataGridConfiguration,
   availableWidth: number,
-  actionWidth: number,
+  actionWidth: number | undefined,
 ): void {
-  const tracks = gridTemplateColumns(configuration.columns, availableWidth - actionWidth);
+  const tracks = gridTemplateColumns(configuration.columns, availableWidth - (actionWidth ?? 0));
   content.style.setProperty(
     '--wr-data-grid-columns',
-    actionWidth > 0 ? `${tracks} ${String(actionWidth)}px` : tracks,
+    actionWidth === undefined ? tracks : `${tracks} ${String(actionWidth)}px`,
   );
   content.style.setProperty(
     '--wr-data-grid-min-width',
-    `${String(minimumGridWidth(configuration.columns) + actionWidth)}px`,
+    `${String(minimumGridWidth(configuration.columns) + (actionWidth ?? 0))}px`,
   );
   content.style.setProperty(
     '--wr-data-grid-fixed-row-height',
@@ -823,6 +829,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
         fieldLabels: this.#configuration.editorFieldLabels ?? {},
       },
       () => {
+        if (this.#graphqlEditor?.dialog !== dialog) return;
         this.#graphqlEditor = null;
         if (!this.#disposed) this.#restoreGridAction(action, false);
       },
@@ -834,11 +841,14 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     document: Document,
     record: DataGridGraphQLRow,
     rowIndex: number,
-  ): HTMLDivElement {
+  ): { readonly cell: HTMLDivElement; readonly actions: HTMLDivElement } {
     const cell = document.createElement('div');
     cell.className = 'wr-data-grid-cell wr-data-grid-graphql-row-actions';
     cell.setAttribute('role', 'gridcell');
     cell.setAttribute('aria-colindex', String(this.#configuration.columnCount + 1));
+    const actions = document.createElement('div');
+    actions.className = 'wr-data-grid-graphql-action-group';
+    cell.append(actions);
     const draft = record.draft;
     const labels = this.#labels;
     const suffix = String(rowIndex + 1);
@@ -854,7 +864,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
             : labels.draft;
       cell.append(state);
       if (!this.#graphql.autoSave) {
-        cell.append(
+        actions.append(
           gridAction(
             document,
             'undo',
@@ -872,7 +882,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       draft?.outcome !== 'uncertain' &&
       this.#graphql.mutation(kind, record.original) !== undefined
     ) {
-      cell.append(
+      actions.append(
         gridAction(
           document,
           'edit',
@@ -890,7 +900,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       this.#graphql.mutation('delete', record.original) !== undefined
     ) {
       const original = record.original;
-      cell.append(
+      actions.append(
         gridAction(
           document,
           'delete',
@@ -907,7 +917,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
         ),
       );
     }
-    return cell;
+    return { cell, actions };
   }
 
   #graphQLBooleanCellInteraction(
@@ -961,6 +971,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
     const document = this.element.ownerDocument;
+    const scrollLeft = this.element.querySelector(':scope > .wr-data-grid-scroll')?.scrollLeft;
     const target = document.activeElement;
     const action =
       target instanceof HTMLElement && this.element.contains(target)
@@ -969,7 +980,6 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     const configuration = this.#configuration;
     const graphql = this.#graphql.enabled;
     const rowActions = graphql && this.#graphql.hasRowActions;
-    const actionWidth = rowActions ? 184 : 0;
     const columnCount = configuration.columnCount + Number(rowActions);
     if (
       this.#graphqlEditor !== null &&
@@ -1000,13 +1010,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     ]
       .filter((className) => className.length > 0)
       .join(' ');
-    applyGridLayout(
-      content,
-      configuration,
-      minimumGridWidth(configuration.columns) + actionWidth,
-      actionWidth,
-    );
-
+    let actionsCaption: HTMLSpanElement | undefined;
     if (configuration.showHeader) {
       const header = document.createElement('div');
       header.className = [
@@ -1032,10 +1036,14 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       }
       if (rowActions) {
         const cell = document.createElement('div');
-        cell.className = 'wr-data-grid-cell wr-data-grid-header-cell';
+        cell.className = 'wr-data-grid-cell wr-data-grid-header-cell wr-data-grid-graphql-actions-header';
         cell.setAttribute('role', 'columnheader');
         cell.setAttribute('aria-colindex', String(columnCount));
-        cell.textContent = this.#labels.actions;
+        actionsCaption = document.createElement('span');
+        actionsCaption.className = 'wr-data-grid-graphql-actions-caption';
+        actionsCaption.textContent = this.#labels.actions;
+        actionsCaption.title = this.#labels.actions;
+        cell.append(actionsCaption);
         header.append(cell);
       }
       content.append(header);
@@ -1052,6 +1060,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       'aria-rowcount',
       String(headerRowCount + bodyRowCount + (configuration.showFooter ? 1 : 0)),
     );
+    let widestActions: HTMLDivElement | undefined;
     for (const [rowIndex, rowValue] of rows.entries()) {
       const row = document.createElement('div');
       row.className = 'wr-data-grid-row wr-data-grid-body-row';
@@ -1112,7 +1121,11 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
         );
       }
       if (rowActions && graphQLRow !== undefined) {
-        row.append(this.#graphQLRowActions(document, graphQLRow, rowIndex));
+        const { cell, actions } = this.#graphQLRowActions(document, graphQLRow, rowIndex);
+        if (actions.childElementCount > (widestActions?.childElementCount ?? 0)) {
+          widestActions = actions;
+        }
+        row.append(cell);
       }
       body.append(row);
     }
@@ -1159,7 +1172,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       }
       if (rowActions) {
         const cell = document.createElement('div');
-        cell.className = 'wr-data-grid-cell wr-data-grid-footer-cell';
+        cell.className = 'wr-data-grid-cell wr-data-grid-footer-cell wr-data-grid-graphql-actions-footer';
         cell.setAttribute('role', 'gridcell');
         cell.setAttribute('aria-colindex', String(columnCount));
         footer.append(cell);
@@ -1181,19 +1194,20 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     } else {
       this.element.replaceChildren(scroll);
     }
-    if (action !== undefined) this.#restoreGridAction(action);
     const updateColumnTracks = (): void => {
-      applyGridLayout(
-        content,
-        configuration,
-        Math.max(scroll.clientWidth, minimumGridWidth(configuration.columns) + actionWidth),
-        actionWidth,
-      );
+      const actionWidth = rowActions
+        ? Math.max(actionContentWidth(actionsCaption), actionContentWidth(widestActions))
+        : undefined;
+      applyGridLayout(content, configuration, scroll.clientWidth, actionWidth);
     };
     updateColumnTracks();
+    if (scrollLeft !== undefined) scroll.scrollLeft = scrollLeft;
+    if (action !== undefined) this.#restoreGridAction(action);
     if (typeof ResizeObserver !== 'undefined') {
       this.#resizeObserver = new ResizeObserver(updateColumnTracks);
       this.#resizeObserver.observe(scroll);
+      if (actionsCaption !== undefined) this.#resizeObserver.observe(actionsCaption);
+      if (widestActions !== undefined) this.#resizeObserver.observe(widestActions);
     }
   }
 

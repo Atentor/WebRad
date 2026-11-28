@@ -77,6 +77,8 @@ Theme-specific fields can detach to their respective Light/Dark values.
 Designer share a design-time selection. This selection changes neither the
 IDE theme nor the application's saved initial mode. Preview/F9 and generated
 applications use the project's initial mode or the remembered user choice.
+Native dropdowns, including the ComboBox, Data Grid selectors and Date calendar
+month picker, use the active theme's surface and text colors in their options.
 
 ## Styles and existing projects
 
