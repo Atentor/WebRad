@@ -83,6 +83,7 @@ export class RestGoAuthClient {
         token: string;
         generation: number;
         promise: Promise<RestGoResult<RestGoSession | null>>;
+        next?: Promise<RestGoResult<RestGoSession | null>>;
       }
     | undefined;
 
@@ -480,15 +481,24 @@ export class RestGoAuthClient {
     }, false);
   }
 
-  /** Always asks the server; JWT expiry metadata is not proof of an active session. */
-  getSession(): Promise<RestGoResult<RestGoSession | null>> {
+  /** Validates with the server. `fresh` requires a check started after this call. */
+  getSession({ fresh = false }: { fresh?: boolean } = {}): Promise<
+    RestGoResult<RestGoSession | null>
+  > {
     if (this.disposed || this.closing) return Promise.resolve(this.cancelled());
     const token = this.token();
     if (!token) return Promise.resolve(success(null));
-    if (this.validation?.token === token && this.validation.generation === this.generation) {
-      return this.validation.promise;
-    }
     const generation = this.generation;
+    const active = this.validation;
+    if (active?.token === token && active.generation === generation) {
+      if (!fresh) return active.promise;
+      // Wait for the old result to settle before reading again, so it cannot
+      // replace the session from the new check. Share that check across callers.
+      active.next ??= active.promise.then(() =>
+        generation === this.generation ? this.getSession() : this.cancelled(),
+      );
+      return active.next;
+    }
     const promise = this.validate(token, generation);
     this.validation = { token, generation, promise };
     void promise.then(() => {

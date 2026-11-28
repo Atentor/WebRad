@@ -39,6 +39,13 @@ Validation was not requested or run.
 
 ## RestGO privileges in Menu
 
+The three release builds and the Windows quality job that failed on `ca29c49`
+all stopped in the packaged smoke when a shown Menu retained the previous tag.
+Menu appearance now requests a session check that starts after the appearance,
+even when a validation is already in flight. The compiled fixture holds the
+older response across revocation and checks both hiding and disabling with the
+original JWT. Hosted confirmation of the correction is pending.
+
 Menu items support a list of RestGo tags and a choice of hiding or disabling
 the item for users without a match. The selected-item editor accepts manual
 tags and can load the catalog through the IDE's RestGO Development login. The

@@ -921,6 +921,11 @@ export async function runRestGoBrowserSmoke(
     emailConfirmed: true,
     privilegeTag: 'financeiro',
   };
+  let holdNextPrivilegeSession = false;
+  let capturePrivilegeSession!: (release: () => void) => void;
+  const heldPrivilegeSession = new Promise<() => void>((resolve) => {
+    capturePrivilegeSession = resolve;
+  });
   const fileId = '00000000-0000-4000-8000-000000000002';
   const paymentAttempts = new Map<
     string,
@@ -1192,7 +1197,19 @@ export async function runRestGoBrowserSmoke(
       response.writeHead(401).end(JSON.stringify({ error: 'Invalid session' }));
       return;
     }
+    if (route === '/smoke/privilege/hold' && request.method === 'POST') {
+      holdNextPrivilegeSession = true;
+      response.writeHead(204).end();
+      return;
+    }
+    if (route === '/smoke/privilege/release' && request.method === 'POST') {
+      const release = await heldPrivilegeSession;
+      release();
+      response.writeHead(204).end();
+      return;
+    }
     if (route === '/smoke/privilege' && request.method === 'POST') {
+      if (user.privilegeTag === 'financeiro') await heldPrivilegeSession;
       user.privilegeTag = user.privilegeTag === 'financeiro' ? 'usuario' : 'financeiro';
       response.end(JSON.stringify({ privilegeTag: user.privilegeTag }));
       return;
@@ -1415,8 +1432,14 @@ export async function runRestGoBrowserSmoke(
           { tag: 'usuario', name: 'Usuário', description: '' },
         ]),
       );
-    } else if (route === '/auth/session') response.end(JSON.stringify({ success: true, user }));
-    else if (route === '/auth/logout' && request.method === 'POST') {
+    } else if (route === '/auth/session') {
+      const body = JSON.stringify({ success: true, user });
+      response.setHeader('Cache-Control', 'no-store');
+      if (holdNextPrivilegeSession) {
+        holdNextPrivilegeSession = false;
+        capturePrivilegeSession(() => response.end(body));
+      } else response.end(body);
+    } else if (route === '/auth/logout' && request.method === 'POST') {
       revoked = true;
       response.end(JSON.stringify({ success: true }));
     } else if (route === '/storage/files' && request.method === 'POST') {
@@ -1990,20 +2013,32 @@ export class index extends indexGenerated {
           const deadline = Date.now() + 4000;
           while (!matchesPrivilege(tag) && Date.now() < deadline)
             await new Promise(resolve => setTimeout(resolve, 20));
-          if (!matchesPrivilege(tag)) throw new Error('Shown Menu retained a stale privilege: ' + tag);
+          if (!matchesPrivilege(tag)) throw new Error('Shown Menu retained a stale privilege: ' + JSON.stringify({
+            expected: tag,
+            current: RestGO.CurrentUser?.privilegeTag,
+            shown: isShown(privilegeMenu),
+            reports: Boolean(privilegeMenu.querySelector('[data-menu-item="reports"]')),
+            invoicesDisabled: privilegeMenu.querySelector('[data-menu-item="invoices"]')?.disabled,
+          }));
         };
+        const privilegeFixture = (action = '') => fetch(${JSON.stringify(`${baseUrl}/smoke/privilege`)} + action, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + session.token },
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!(await privilegeFixture('/hold')).ok) throw new Error('Could not hold the first Menu session read');
         showPrivilegeMenu(true);
         await waitForPrivilege('financeiro');
         for (const tag of ['usuario', 'financeiro']) {
           showPrivilegeMenu(false);
           assertPrivilegeMenuHidden();
-          const changed = await fetch(${JSON.stringify(`${baseUrl}/smoke/privilege`)}, {
-            method: 'POST',
-            headers: { Authorization: 'Bearer ' + session.token },
-          });
+          const changed = await privilegeFixture();
           if (!changed.ok || (await changed.json()).privilegeTag !== tag)
             throw new Error('Privilege fixture change failed with the original JWT');
           showPrivilegeMenu(true);
+          // The appearance observer runs before the old session response is released.
+          if (tag === 'usuario' && !(await privilegeFixture('/release')).ok)
+            throw new Error('Could not release the session read begun before revocation');
           await waitForPrivilege(tag);
         }
         showPrivilegeMenu(false);

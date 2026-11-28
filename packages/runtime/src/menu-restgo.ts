@@ -69,8 +69,8 @@ export function bindWebMenuRestGoUser(
   let revision = 0;
   let unsubscribe: (() => void) | undefined;
   let stopMonitor: (() => void) | undefined;
-  const revalidate = (): void => {
-    if (observePrivileges) void client?.getSession();
+  const revalidate = (fresh = false): void => {
+    if (observePrivileges) void client?.auth.getSession({ fresh });
   };
   const connect = (value: RestGoClient | null): void => {
     unsubscribe?.();
@@ -103,14 +103,16 @@ export function bindWebMenuRestGoUser(
     connect(null);
   }
   const unsubscribeClient = subscribeRestGoClient(connect);
-  const stopAppearance = observePrivileges ? observeMenuAppearance(element, revalidate) : undefined;
+  const stopAppearance = observePrivileges
+    ? observeMenuAppearance(element, () => revalidate(true))
+    : undefined;
   return {
     get privilegeTag() {
       const current = client?.CurrentUser;
       return current?.ativo === true ? current.privilegeTag : undefined;
     },
     refreshPrivileges() {
-      if (observePrivileges && menuIsShown(element)) revalidate();
+      if (observePrivileges && menuIsShown(element)) revalidate(true);
     },
     dispose() {
       revision++;

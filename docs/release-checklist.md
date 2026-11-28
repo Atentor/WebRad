@@ -10,6 +10,12 @@ The RestGO browser fixture reads the session's tag and the catalog through the
 compiled SDK with a user JWT. It changes the tag twice while a compiled Menu
 is hidden by its reusable placement. Showing the placement restores or revokes
 the hidden and disabled items within four seconds per transition with the same JWT.
+The first revocation holds a session response with the old tag until the Menu
+has been shown again. Keep this ordering and both UI assertions. The Menu must
+read the server's tag after the earlier session check settles. The four packaged
+smoke failures on `ca29c49` stopped at the first revocation.
+[Release run](https://github.com/Atentor/WebRad/actions/runs/46184160695)
+[Validation run](https://github.com/Atentor/WebRad/actions/runs/46184160719)
 
 ## Designer component recovery outside the page
 

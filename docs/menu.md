@@ -114,7 +114,8 @@ The Designer and configuration preview show the configured items. F9 and the
 published application apply the rules using the application's RestGO session.
 When a restricted Menu appears on screen, is shown again, or opens its mobile
 drawer, it revalidates the session and applies the server's current privilege
-tag. This also covers Menus revealed by a parent container.
+tag. If a session check is already in progress, the Menu requests a new check
+after it settles. This also covers Menus revealed by a parent container.
 Use privilege restrictions on the published RestGo endpoints to authorize
 direct requests. Set an access check on any application page that should also
 require a privilege when opened by its URL.
