@@ -550,7 +550,7 @@ export function buildProjectGraphQLOperation(
       issue ? `${issue.path.join('.')}: ${issue.message}` : 'Check the GraphQL operation.',
     );
   }
-  const { id, name, database, spec } = parsed.data;
+  const { id, name, database, spec, editorChoices } = parsed.data;
   const index = new Map(schema.types.map((type) => [type.name, type]));
   const field = roots(index, schema, spec.kind).find(
     (candidate) => candidate.name === spec.rootField,
@@ -714,6 +714,7 @@ export function buildProjectGraphQLOperation(
       document,
       parameters: [...variables.values()],
       selections: selectionProjection(selection),
+      ...(editorChoices === undefined ? {} : { editorChoices }),
       pagination,
     },
     responseSchema: { version: 1, root: responseSchemaRoot(index, selection) },

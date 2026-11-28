@@ -8,8 +8,8 @@ and both anonymous F9 viewports, including rejection of click and keyboard
 activation. Both runners require `renderer Menu RestGO privileges passed:`.
 The RestGO browser fixture reads the session's tag and the catalog through the
 compiled SDK with a user JWT. It changes the tag twice while a compiled Menu
-is hidden by its parent. Showing the parent restores or revokes the hidden and
-disabled items within four seconds per transition with the same JWT.
+is hidden by its reusable placement. Showing the placement restores or revokes
+the hidden and disabled items within four seconds per transition with the same JWT.
 
 ## Designer component recovery outside the page
 
@@ -42,16 +42,25 @@ fixture checks custom pagination, editor, and draft action labels. It checks the
 action, first-field focus, focus restoration on Cancel, and feedback for draft
 and saving states. It exercises both explicit save paths and verifies that each
 writes only the intended record.
+The endpoint editor smoke configures a fixed ComboBox on an Insert input and
+reopens the endpoint to verify the persisted label and value. Keep this evidence
+in `renderer RestGO GraphQL operation editor passed:`.
 The editor opens with a text field, a date field, and a switch for each Boolean.
-The first save sends the edited date and a Boolean, and reopening shows both
-saved values. Later name-only edits omit the untouched date and Boolean inputs.
+It also offers a fixed ComboBox and an independent query-backed ComboBox from
+another endpoint. The query supplies distinct label and key fields and loads
+its next cursor page through **Load more options**. The page query and its
+ComboBox retain their results. The first save sends
+the edited date, Boolean, string key, and numeric key. Reopen the editor with
+those saved values. Later name-only edits omit the untouched inputs.
 The same compiled fixture enables Auto save, stages an edit, verifies that the
 manual Save, Discard, and row Undo actions stay hidden, and confirms the
 mutation is committed without a manual button click. This edit stays on the
-second page after saving. Check exactly three HTTP mutations in order and
-verify the target record and variables for each save.
+second page after saving. Then select both ComboBox values in the Insert editor
+and verify the inserted record's name and typed keys. Check exactly three
+updates in order and one insert, including each target and sent variable.
 Before starting the Auto save edit, wait for the previous dialog to be removed
 after its native close event and for the saved row's Edit action to be enabled.
+Restore the one-record page size after publishing the external two-record cursor.
 The fixture button and the renderer lookup share `data-graphql-auto-save`.
 The previous spelling mismatch stopped both development smokes and all six
 packaged smokes on `69bb163`, after both explicit saves.

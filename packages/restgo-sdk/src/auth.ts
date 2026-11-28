@@ -552,9 +552,9 @@ export class RestGoAuthClient {
   }
 
   /** Read the instance's privilege catalog with the user's JWT. */
-  async listPrivileges(
-    { query, signal, headers }: RestGoRequestOptions = {},
-  ): Promise<RestGoResult<RestGoPrivilege[]>> {
+  async listPrivileges({ query, signal, headers }: RestGoRequestOptions = {}): Promise<
+    RestGoResult<RestGoPrivilege[]>
+  > {
     const result = await this.privilegeRequest('/auth/privileges', { query, signal, headers });
     if (result.error) return result;
     return isRestGoPrivilegeList(result.data)
@@ -622,10 +622,7 @@ export class RestGoAuthClient {
       sessionAuthority: true,
       requireStableSession: true,
     });
-    if (
-      generation !== this.generation ||
-      (!result.error && actor !== this.current?.user.id)
-    ) {
+    if (generation !== this.generation || (!result.error && actor !== this.current?.user.id)) {
       return this.cancelled();
     }
     return result;

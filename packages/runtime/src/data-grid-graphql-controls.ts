@@ -1,4 +1,5 @@
 import { WebToggle } from './controls.js';
+import { graphQLChoiceEditor } from './data-grid-editor-choices.js';
 import type {
   DataGridGraphQL,
   WebDataGridMutationKind,
@@ -249,15 +250,13 @@ function readInput(
 }
 
 type EditorFieldControl =
-  | HTMLInputElement
-  | HTMLSelectElement
-  | HTMLTextAreaElement
-  | HTMLButtonElement;
+  HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement;
 
 interface EditorFieldBinding {
   readonly control: EditorFieldControl;
   readonly content: HTMLElement;
   readonly nullAction?: HTMLButtonElement;
+  readonly accessory?: HTMLElement;
   readonly dispose?: () => void;
   readonly read: () => WebGraphQLValue;
 }
@@ -300,8 +299,11 @@ function booleanEditor(
     const hasValue = typeof value === 'boolean';
     toggle.checked = value === true;
     const booleanLabel = value ? labels.trueValue : labels.falseValue;
-    state.textContent =
-      hasValue ? booleanLabel : value === null && nullAction !== undefined ? '' : labels.noValue;
+    state.textContent = hasValue
+      ? booleanLabel
+      : value === null && nullAction !== undefined
+        ? ''
+        : labels.noValue;
     if (!hasValue) button.setAttribute('aria-description', labels.noValue);
     else button.removeAttribute('aria-description');
     nullAction?.setAttribute('aria-pressed', String(value === null));
@@ -396,18 +398,15 @@ function editorField(
       const option = document.createElement('option');
       option.value = value;
       option.textContent =
-        value === ''
-          ? parameter.required
-            ? labels.selectValue
-            : labels.noValue
-          : value;
+        value === '' ? (parameter.required ? labels.selectValue : labels.noValue) : value;
       select.append(option);
     }
     select.value = current === null || current === undefined ? '' : String(current);
     select.required = parameter.required;
     return bind(select);
   }
-  if (parameter.kind === 'boolean') return booleanEditor(document, parameter, current, text, labels);
+  if (parameter.kind === 'boolean')
+    return booleanEditor(document, parameter, current, text, labels);
   const input = document.createElement('input');
   const temporal = temporalInputType(parameter);
   if (temporal !== undefined) {
@@ -457,6 +456,7 @@ export function openGraphQLGridEditor(
   header.append(icon, heading);
   const body = document.createElement('div');
   body.className = 'wr-data-grid-graphql-editor-fields';
+  const choiceRequests = new AbortController();
   const feedback = document.createElement('p');
   feedback.setAttribute('role', 'alert');
   let invalidControl: EditorFieldControl | null = null;
@@ -468,8 +468,21 @@ export function openGraphQLGridEditor(
     const caption = document.createElement('span');
     const text = valueLabel(parameter, fieldLabels);
     caption.textContent = text;
-    const binding = editorField(document, parameter, current, text, labels);
-    const { control, content, nullAction } = binding;
+    const path = parameter.source.fieldPath;
+    const choice = operation.editorChoices?.[path];
+    const binding: EditorFieldBinding =
+      choice === undefined
+        ? editorField(document, parameter, current, text, labels)
+        : graphQLChoiceEditor(document, {
+            choice,
+            parameter,
+            current,
+            labels,
+            signal: choiceRequests.signal,
+            loadPage: (operationId, after) =>
+              grid.loadEditorChoicePage(operationId, after, choiceRequests.signal),
+          });
+    const { control, content, nullAction, accessory } = binding;
     control.dataset.webradGridInput = parameter.name;
     const field = { parameter, current, ...binding, changed: false };
     const changed = (): void => {
@@ -483,11 +496,14 @@ export function openGraphQLGridEditor(
     control.addEventListener('input', changed);
     control.addEventListener('change', changed);
     label.append(caption, content);
-    if (control instanceof HTMLButtonElement) {
+    if (control instanceof HTMLButtonElement || accessory !== undefined) {
       const wrapper = document.createElement('div');
-      wrapper.className = 'wr-data-grid-graphql-editor-boolean-field';
+      if (control instanceof HTMLButtonElement) {
+        wrapper.className = 'wr-data-grid-graphql-editor-boolean-field';
+      }
       wrapper.append(label);
       if (nullAction !== undefined) wrapper.append(nullAction);
+      if (accessory !== undefined) wrapper.append(accessory);
       body.append(wrapper);
     } else {
       body.append(label);
@@ -535,6 +551,7 @@ export function openGraphQLGridEditor(
   dialog.addEventListener(
     'close',
     () => {
+      choiceRequests.abort();
       for (const field of fields) field.dispose?.();
       dialog.remove();
       closed();

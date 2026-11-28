@@ -1036,7 +1036,8 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       }
       if (rowActions) {
         const cell = document.createElement('div');
-        cell.className = 'wr-data-grid-cell wr-data-grid-header-cell wr-data-grid-graphql-actions-header';
+        cell.className =
+          'wr-data-grid-cell wr-data-grid-header-cell wr-data-grid-graphql-actions-header';
         cell.setAttribute('role', 'columnheader');
         cell.setAttribute('aria-colindex', String(columnCount));
         actionsCaption = document.createElement('span');
@@ -1172,7 +1173,8 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       }
       if (rowActions) {
         const cell = document.createElement('div');
-        cell.className = 'wr-data-grid-cell wr-data-grid-footer-cell wr-data-grid-graphql-actions-footer';
+        cell.className =
+          'wr-data-grid-cell wr-data-grid-footer-cell wr-data-grid-graphql-actions-footer';
         cell.setAttribute('role', 'gridcell');
         cell.setAttribute('aria-colindex', String(columnCount));
         footer.append(cell);

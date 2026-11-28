@@ -590,9 +590,20 @@ function componentConstruction(
   );
   if (component.type === 'WebGraphQLClient') {
     delete props.graphQLOperationIds;
-    props.operations = selectComponentGraphQLOperations(component, graphQLOperations).map(
-      ({ runtime }) => runtime,
+    const operations = selectComponentGraphQLOperations(component, graphQLOperations);
+    props.operations = operations.map(({ runtime }) => runtime);
+    const lookupIds = new Set(
+      operations.flatMap(({ runtime }) =>
+        Object.values(runtime.editorChoices ?? {}).flatMap((choice) =>
+          choice.source === 'graphql' ? [choice.operationId] : [],
+        ),
+      ),
     );
+    if (lookupIds.size > 0) {
+      props.lookupOperations = graphQLOperations
+        .filter(({ id }) => lookupIds.has(id))
+        .map(({ runtime }) => runtime);
+    }
   }
   const configuration =
     elementId === quoted(component.id) || !definition.instanceScopedRuntimeId

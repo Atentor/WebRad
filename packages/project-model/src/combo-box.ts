@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { ApiClientResponseSchema, ApiClientSchemaNode } from './api-client.js';
+import type {
+  ApiClientFieldType,
+  ApiClientResponseSchema,
+  ApiClientSchemaNode,
+} from './api-client.js';
 
 export interface ComboBoxConfiguration {
   readonly schemaVersion: 1;
@@ -66,6 +70,7 @@ function choiceLabel(path: string, fallback: string): string {
 export function comboBoxSchemaChoices(
   schema: ApiClientResponseSchema | null | undefined,
   listPath: string,
+  includeField?: (fieldType: ApiClientFieldType) => boolean,
 ): {
   readonly lists: readonly ComboBoxSchemaChoice[];
   readonly fields: readonly ComboBoxSchemaChoice[];
@@ -87,6 +92,7 @@ export function comboBoxSchemaChoices(
     if (node.kind === 'list') return;
     if (
       node.kind === 'field' &&
+      includeField?.(node.fieldType) !== false &&
       ['string', 'number', 'integer', 'boolean', 'date', 'datetime'].includes(node.fieldType)
     ) {
       if (node.path === prefix || node.path.startsWith(`${prefix}/`)) {

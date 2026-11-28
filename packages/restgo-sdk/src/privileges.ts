@@ -1,5 +1,9 @@
 import { isRecord } from './errors';
-import type { RestGoManageableUsersPage, RestGoPrivilege, RestGoPrivilegeAssignment } from './types';
+import type {
+  RestGoManageableUsersPage,
+  RestGoPrivilege,
+  RestGoPrivilegeAssignment,
+} from './types';
 
 /** Matches RestGo's printable Unicode tags, including case and interior spaces. */
 export function isRestGoPrivilegeTag(value: unknown): value is string {

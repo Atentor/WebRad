@@ -1656,6 +1656,10 @@ ${WEB_LOGIN_CSS}
 .wr-data-grid-graphql-editor :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; background: var(--wr-theme-input, Field); background-image: linear-gradient(to bottom, var(--wr-theme-input, Field), var(--wr-theme-input-end, Field)); font-weight: 400; }
 .wr-data-grid-graphql-editor :is(input, select, textarea):is([aria-invalid='true'], :user-invalid) { border-color: var(--wr-theme-danger, #b91c1c); }
 .wr-data-grid-graphql-editor textarea { resize: vertical; min-height: 72px; }
+.wr-data-grid-graphql-choice-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--wr-theme-text-muted, CanvasText); font-size: .9em; }
+.wr-data-grid-graphql-choice-status > span:empty, .wr-data-grid-graphql-choice-action[hidden] { display: none; }
+.wr-data-grid-graphql-choice-status:not(:has(> span:not(:empty), > button:not([hidden]))) { display: none; }
+.wr-data-grid-graphql-choice-action { min-height: 26px; margin-block-start: 5px; padding: 3px 7px; }
 .wr-data-grid-graphql-editor-boolean-field { display: flex; align-items: flex-end; gap: 8px; }
 .wr-data-grid-graphql-editor-boolean-field > label { flex: 1; }
 .wr-data-grid-graphql-editor-boolean { display: flex; align-items: center; gap: 8px; min-height: 32px; }
@@ -1703,6 +1707,7 @@ ${WEB_LOGIN_CSS}
 @media (prefers-reduced-motion: reduce) { .wr-toggle-track, .wr-toggle-thumb { transition: none; } }
 
 .wr-data-grid-toggle { display: inline-block; width: 48px; height: 24px; vertical-align: middle; margin: 0; border-radius: var(--wr-square-radius, 6px); background: linear-gradient(to bottom, var(--wr-theme-surface-muted, #e2e8f0), var(--wr-theme-border, #cbd5e1)); border-color: var(--wr-theme-border, #bfdbfe); }
+.wr-data-grid-toggle:disabled { pointer-events: none; }
 .wr-data-grid-toggle[aria-checked='true'] > .wr-toggle-track { background: var(--wr-toggle-checked-color, var(--wr-theme-primary, #2563eb)); }
 .wr-data-grid-toggle > .wr-toggle-thumb { background: var(--wr-toggle-thumb-color, var(--wr-theme-control-thumb, #ffffff)); }
 

@@ -119,9 +119,7 @@ function MenuItemPrivilegesEditor({
   const query = tag.toLowerCase();
   const matches =
     catalog?.status === 'ready'
-      ? catalog.privileges.filter(({ name, tag }) =>
-          `${name} ${tag}`.toLowerCase().includes(query),
-        )
+      ? catalog.privileges.filter(({ name, tag }) => `${name} ${tag}`.toLowerCase().includes(query))
       : [];
 
   function removeTag(tag: string): void {

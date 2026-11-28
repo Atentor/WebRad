@@ -1,5 +1,16 @@
 # WebRAD delivery plan
 
+## ComboBox fields in GraphQL record editors
+
+Insert and Update inputs can enable a ComboBox in RestGO GraphQL. Each input
+uses a fixed list of labels and keys or a saved Query with separate display and
+key fields. The Data Grid sends the selected key in the mutation's input type.
+Query-backed lists use the application session and support cursor pagination
+and retry. The existing endpoint and compiled Data Grid smokes cover saved
+choices and typed mutation payloads. The focused compiled RestGO fixture passed
+on Windows after restoring the one-record page size following the external
+cursor scenario.
+
 ## GraphQL Data Grid record editing and layout
 
 The Actions column fits its heading and the widest group of visible row actions.
@@ -11,7 +22,9 @@ Record updates retain the current cursor page after saving. Pending edits apply
 their input fields to the latest returned row. Edit and Delete are available
 when the row supplies every identity field used by the mutation. The compiled
 Electron smoke covers the action width, both themes, typed input and Auto save
-on the second page. Validation was not requested or run.
+on the second page. A disabled cell toggle passes pointer input to the cell,
+preserving the cell-click event and the toggle's read-only state. The focused
+Chrome regression test passed in both Designer and compiled Preview.
 
 ## Native dropdown colors in application themes
 
@@ -28,6 +41,8 @@ tags and can load the catalog through the IDE's RestGO Development login. The
 application uses its own session to evaluate the rules on every Menu placement.
 Restricted Menus revalidate the session when shown again or when their mobile
 drawer opens, so changes made in RestGo are reflected on the next display.
+The compiled RestGO fixture hides the reusable Menu placement and verifies
+two privilege changes using the same application session.
 The SDK exposes the current tag, catalog and delegated assignments. See
 [Menu](docs/menu.md#restrict-an-item-by-restgo-privilege).
 

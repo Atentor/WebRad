@@ -1,7 +1,14 @@
-import type { GraphQLOperationChoice, GraphQLValueChoice } from '@webrad/project-model';
-import type { ReactElement } from 'react';
-import { Icon } from './Icon';
 import {
+  canUseGraphQLEditorChoices,
+  type GraphQLOperationChoice,
+  type GraphQLValueChoice,
+  type ProjectGraphQLOperation,
+} from '@webrad/project-model';
+import { useId, useState, type ReactElement } from 'react';
+import { Icon } from './Icon';
+import { RestGoGraphQLEditorChoices } from './RestGoGraphQLEditorChoices';
+import {
+  newFixedGraphQLEditorChoice,
   newGraphQLParameter,
   type ConditionDraft,
   type ConditionGroupDraft,
@@ -288,14 +295,18 @@ export function RestGoGraphQLConditionGroup({
 interface MutationInputsProps {
   readonly inputs: readonly ParameterDraft[];
   readonly operation: GraphQLOperationChoice;
+  readonly lookupQueries: readonly ProjectGraphQLOperation[];
   readonly onChange: (inputs: readonly ParameterDraft[]) => void;
 }
 
 export function RestGoGraphQLMutationInputs({
   inputs,
   operation,
+  lookupQueries,
   onChange,
 }: MutationInputsProps): ReactElement {
+  const optionsId = useId();
+  const [openOptions, setOpenOptions] = useState<string | null>(null);
   const available = operation.inputs.filter(
     (choice) => !inputs.some((input) => input.field === choice.field),
   );
@@ -304,8 +315,14 @@ export function RestGoGraphQLMutationInputs({
     <div className="wr-restgo-graphql-condition-group">
       {inputs.map((input, index) => {
         const choice = operation.inputs.find((candidate) => candidate.field === input.field);
+        const supportsChoices = choice !== undefined && canUseGraphQLEditorChoices(choice);
+        const editorChoice = input.editorChoice;
+        const optionsOpen = openOptions === input.field;
+        const inputOptionsId = `${optionsId}-${input.field}`;
+        const updateInput = (next: ParameterDraft): void =>
+          onChange(inputs.map((entry, at) => (at === index ? next : entry)));
         return (
-          <div className="wr-restgo-graphql-row" key={input.field}>
+          <div className="wr-restgo-graphql-row wr-restgo-graphql-input-row" key={input.field}>
             <div className="wr-restgo-graphql-row-fields">
               <label>
                 Input field
@@ -316,12 +333,7 @@ export function RestGoGraphQLMutationInputs({
                     const next = available.find(
                       (candidate) => candidate.field === event.currentTarget.value,
                     );
-                    if (next)
-                      onChange(
-                        inputs.map((entry, at) =>
-                          at === index ? newGraphQLParameter(next.field) : entry,
-                        ),
-                      );
+                    if (next) updateInput(newGraphQLParameter(next.field));
                   }}
                 >
                   <option value={input.field}>
@@ -338,9 +350,7 @@ export function RestGoGraphQLMutationInputs({
               draft={input}
               choice={choice}
               required={choice?.required ?? false}
-              onChange={(next) =>
-                onChange(inputs.map((entry, at) => (at === index ? next : entry)))
-              }
+              onChange={updateInput}
             />
             {!choice?.required && (
               <RemoveField
@@ -348,6 +358,53 @@ export function RestGoGraphQLMutationInputs({
                 onClick={() => onChange(inputs.filter((_, at) => at !== index))}
               />
             )}
+            {(supportsChoices || editorChoice !== undefined) && (
+              <div className="wr-restgo-graphql-choice-toolbar">
+                <label className="wr-restgo-graphql-check">
+                  <input
+                    type="checkbox"
+                    aria-label={`ComboBox for ${input.field}`}
+                    checked={editorChoice !== undefined}
+                    onChange={(event) => {
+                      const enabled = event.currentTarget.checked;
+                      updateInput({
+                        ...input,
+                        editorChoice: enabled ? newFixedGraphQLEditorChoice() : undefined,
+                      });
+                      setOpenOptions(enabled ? input.field : null);
+                    }}
+                  />
+                  ComboBox
+                </label>
+                {supportsChoices && editorChoice !== undefined && (
+                  <button
+                    type="button"
+                    className="wr-restgo-button is-quiet"
+                    title="Configure options"
+                    aria-label={`Configure ComboBox for ${input.field}`}
+                    aria-expanded={optionsOpen}
+                    aria-controls={optionsOpen ? inputOptionsId : undefined}
+                    onClick={() => setOpenOptions(optionsOpen ? null : input.field)}
+                  >
+                    <Icon name="settings" />
+                  </button>
+                )}
+              </div>
+            )}
+            {choice !== undefined &&
+              supportsChoices &&
+              editorChoice !== undefined &&
+              optionsOpen && (
+                <RestGoGraphQLEditorChoices
+                  id={inputOptionsId}
+                  configuration={editorChoice}
+                  field={choice}
+                  queries={lookupQueries}
+                  onChange={(configuration) =>
+                    updateInput({ ...input, editorChoice: configuration })
+                  }
+                />
+              )}
           </div>
         );
       })}

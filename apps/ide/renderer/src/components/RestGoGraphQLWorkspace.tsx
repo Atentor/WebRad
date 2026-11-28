@@ -1,5 +1,6 @@
 import {
   buildProjectGraphQLOperation,
+  canUseGraphQLEditorLookup,
   groupGraphQLEndpoints,
   type GraphQLOperationChoice,
   type GraphQLSchema,
@@ -23,6 +24,7 @@ import {
   editGraphQLTable,
   GRAPHQL_ACTIONS,
   graphQLActionName,
+  graphQLEditorChoices,
   newGraphQLAction,
   newGraphQLSpec,
   type GraphQLAction,
@@ -107,6 +109,17 @@ export function RestGoGraphQLWorkspace({
     }
   }, [schema]);
   const tableChoices = draft ? tables?.get(draft.table) : undefined;
+  const draftDatabase = draft?.database;
+  const draftTable = draft?.table;
+  const lookupQueries = useMemo(
+    () =>
+      operations.filter(
+        (operation) =>
+          (operation.database !== draftDatabase || operation.runtime.table !== draftTable) &&
+          canUseGraphQLEditorLookup(operation),
+      ),
+    [operations, draftDatabase, draftTable],
+  );
   const labelFields = [
     ...new Set([
       ...enabled.flatMap(({ spec }) => [
@@ -299,7 +312,13 @@ export function RestGoGraphQLWorkspace({
               throw new Error('The published operation is unavailable.');
             const built = buildProjectGraphQLOperation(
               schema,
-              { id, name, database: draft.database, spec: buildGraphQLSpec(spec, available) },
+              {
+                id,
+                name,
+                database: draft.database,
+                spec: buildGraphQLSpec(spec, available),
+                editorChoices: graphQLEditorChoices(spec),
+              },
               database.maxPageSize,
             );
             next.set(id, { ...built, endpointName, runtime: { ...built.runtime, fieldLabels } });
@@ -672,6 +691,7 @@ export function RestGoGraphQLWorkspace({
                       draft={selectedOperation}
                       database={database}
                       choice={choice}
+                      lookupQueries={lookupQueries}
                       onChange={(spec) => updateOperation({ ...selectedOperation, spec })}
                     />
                   )}
@@ -707,6 +727,7 @@ interface OperationFieldsProps {
   readonly draft: OperationDraft;
   readonly database: RestGoAdminGraphQLDatabase;
   readonly choice: GraphQLOperationChoice;
+  readonly lookupQueries: readonly ProjectGraphQLOperation[];
   readonly onChange: (spec: OperationDraft['spec']) => void;
 }
 
@@ -714,6 +735,7 @@ function GraphQLOperationFields({
   draft: { spec },
   database,
   choice,
+  lookupQueries,
   onChange,
 }: OperationFieldsProps): ReactElement {
   const availableOrder = choice.orderBy.filter(
@@ -731,6 +753,7 @@ function GraphQLOperationFields({
           <RestGoGraphQLMutationInputs
             operation={choice}
             inputs={spec.inputs}
+            lookupQueries={lookupQueries}
             onChange={(inputs) => onChange({ ...spec, inputs })}
           />
         </section>

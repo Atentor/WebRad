@@ -261,15 +261,15 @@ Failed login returns `sucess: false` even if an earlier session is still valid.
 The optional third argument, `remember`, defaults to `false`; the server determines
 credential lifetime, while Project Settings controls browser persistence.
 
-| Shortcut                            | Result in `data`                         |
-| ----------------------------------- | ---------------------------------------- |
-| `login(email, password, remember?)` | Authenticated session, user, and tokens. |
-| `logout()`                          | Session revocation result.               |
-| `getSession()`                      | Server-validated session or `null`.      |
-| `getUser()`                         | Server-validated user or `null`.         |
+| Shortcut                            | Result in `data`                          |
+| ----------------------------------- | ----------------------------------------- |
+| `login(email, password, remember?)` | Authenticated session, user, and tokens.  |
+| `logout()`                          | Session revocation result.                |
+| `getSession()`                      | Server-validated session or `null`.       |
+| `getUser()`                         | Server-validated user or `null`.          |
 | `getPrivilegeTag()`                 | Server-validated privilege tag or `null`. |
-| `refreshSession()`                  | Rotated session and credentials.         |
-| `onAuthStateChange(callback)`       | Directly returns `{ unsubscribe }`.      |
+| `refreshSession()`                  | Rotated session and credentials.          |
+| `onAuthStateChange(callback)`       | Directly returns `{ unsubscribe }`.       |
 
 Async methods return `{ data, error }`; `login()` also includes `sucess`. The same
 shortcuts exist on clients created with `createClient()`, alongside `auth` methods.
@@ -422,11 +422,11 @@ Message(privilege.data ?? 'No privilege assigned');
 These methods are available on `RestGO`, on `RestGO.auth`, and on independent
 SDK clients. Catalog and delegation requests use the signed-in user's JWT.
 
-| Method | RestGo endpoint | Result |
-| --- | --- | --- |
-| `listPrivileges({ signal? })` | `GET /auth/privileges` | Catalog entries with `tag`, `name`, and `description`. |
-| `listManageableUsers({ page?, pageSize?, q?, signal? })` | `GET /auth/delegation/users` | A page of users the caller may manage and `assignablePrivileges` for this caller. |
-| `updateUserPrivilege(userId, privilegeTag, { signal? })` | `PUT /auth/delegation/users/{id}/role` | The target user's UUID and assigned tag. |
+| Method                                                   | RestGo endpoint                        | Result                                                                            |
+| -------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------- |
+| `listPrivileges({ signal? })`                            | `GET /auth/privileges`                 | Catalog entries with `tag`, `name`, and `description`.                            |
+| `listManageableUsers({ page?, pageSize?, q?, signal? })` | `GET /auth/delegation/users`           | A page of users the caller may manage and `assignablePrivileges` for this caller. |
+| `updateUserPrivilege(userId, privilegeTag, { signal? })` | `PUT /auth/delegation/users/{id}/role` | The target user's UUID and assigned tag.                                          |
 
 For example, to load the first page of manageable accounts and assign a tag
 selected by the operator:

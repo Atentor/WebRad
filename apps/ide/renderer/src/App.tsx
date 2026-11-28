@@ -1757,6 +1757,16 @@ export function App(): ReactElement {
           .map((operation) => operation.id)
           .filter((id) => !ids.has(id)),
       );
+      for (const operation of operations) {
+        const usesRemovedQuery = Object.values(operation.runtime.editorChoices ?? {}).some(
+          (choice) => choice.source === 'graphql' && removed.has(choice.operationId),
+        );
+        if (usesRemovedQuery) {
+          throw new Error(
+            `Remove the ComboBox query binding from ${operation.name} before deleting its source query.`,
+          );
+        }
+      }
       const documents =
         removed.size === 0 || project === null
           ? []

@@ -38,6 +38,20 @@ export interface WebGraphQLSelection {
   readonly children: readonly WebGraphQLSelection[];
 }
 
+export type WebGraphQLEditorChoice =
+  | {
+      readonly source: 'static';
+      readonly items: readonly { readonly label: string; readonly value: string }[];
+    }
+  | {
+      readonly source: 'graphql';
+      readonly operationId: string;
+      readonly displayField: string;
+      readonly keyField: string;
+    };
+
+export type WebGraphQLEditorChoices = Readonly<Record<string, WebGraphQLEditorChoice>>;
+
 export interface WebGraphQLRuntimeOperation {
   readonly id: string;
   readonly name: string;
@@ -51,6 +65,8 @@ export interface WebGraphQLRuntimeOperation {
   readonly selections: readonly WebGraphQLSelection[];
   /** Display labels keyed by the record field path used by mutation inputs. */
   readonly fieldLabels?: Readonly<Record<string, string>>;
+  /** Optional list editors keyed by their mutation input field path. */
+  readonly editorChoices?: WebGraphQLEditorChoices;
   readonly pagination?: { readonly defaultSize: number; readonly maxSize: number };
 }
 
@@ -106,6 +122,10 @@ export interface WebGraphQLSource {
   getPage(idOrName: string): WebGraphQLPage | undefined;
   subscribe(listener: (change: WebGraphQLChange) => void): () => void;
   executePageById(idOrName: string, options?: WebGraphQLPageOptions): Promise<WebGraphQLPage>;
+  executeLookupPageById?(
+    id: string,
+    options?: Pick<WebGraphQLPageOptions, 'after' | 'signal'>,
+  ): Promise<WebGraphQLPage>;
   executeMutationById(
     idOrName: string,
     variables?: WebGraphQLParameters,
@@ -117,6 +137,8 @@ type GraphQLRequestPhase = 'Request' | 'Success' | 'Error' | 'Complete';
 
 export interface WebGraphQLConfig extends WebNonvisualComponentOptions {
   readonly operations?: readonly WebGraphQLRuntimeOperation[];
+  /** Saved queries referenced by mutation field editors. These are separate from the client API. */
+  readonly lookupOperations?: readonly WebGraphQLRuntimeOperation[];
 }
 
 export class WebGraphQLRequestError extends Error {
@@ -235,6 +257,14 @@ function isParameterValue(
   }
 }
 
+function operationDefaults(operation: WebGraphQLRuntimeOperation): WebGraphQLParameters {
+  return Object.fromEntries(
+    operation.parameters
+      .filter(({ defaultValue }) => defaultValue !== undefined)
+      .map(({ name, defaultValue }) => [name, defaultValue]),
+  );
+}
+
 type OperationName<TParameters, TResults> = Extract<keyof TParameters & keyof TResults, string>;
 const graphQLOperationReference: unique symbol = Symbol('GraphQL operation reference');
 
@@ -275,6 +305,7 @@ export class WebGraphQLClient<
     >;
   };
   readonly #variables = new Map<string, WebGraphQLParameters>();
+  readonly #lookupOperations: ReadonlyMap<string, WebGraphQLRuntimeOperation>;
   readonly #preparedParameters = new Map<string, WebGraphQLParameters>();
   readonly #pages = new Map<string, WebGraphQLPage>();
   readonly #revisions = new Map<string, number>();
@@ -289,6 +320,11 @@ export class WebGraphQLClient<
   public constructor(configuration: WebGraphQLConfig = {}) {
     super(configuration);
     this.operations = Object.freeze([...(configuration.operations ?? [])]);
+    this.#lookupOperations = new Map(
+      (configuration.lookupOperations ?? [])
+        .filter(({ kind }) => kind === 'query')
+        .map((operation) => [operation.id, operation]),
+    );
     const references: Record<
       string,
       WebGraphQLOperationReference<string, WebGraphQLParameters, WebGraphQLResult>
@@ -329,11 +365,7 @@ export class WebGraphQLClient<
   public getVariables(idOrName: string): WebGraphQLParameters {
     const operation = this.#requireOperation(idOrName);
     return structuredClone({
-      ...Object.fromEntries(
-        operation.parameters
-          .filter((parameter) => parameter.defaultValue !== undefined)
-          .map((parameter) => [parameter.name, parameter.defaultValue]),
-      ),
+      ...operationDefaults(operation),
       ...this.#variables.get(operation.id),
     });
   }
@@ -424,22 +456,11 @@ export class WebGraphQLClient<
         true,
       );
       const pagination = this.#pageVariables(operation, options);
-      const response = await this.#request(
+      const result = await this.#readQueryPage(
         operation,
         { ...variables, ...pagination },
         options.signal,
       );
-      const rawPage = record(response.pageInfo);
-      const result: WebGraphQLPage = {
-        rows: connectionRows(response, operation.selections),
-        pageInfo: rawPage
-          ? {
-              endCursor: typeof rawPage.endCursor === 'string' ? rawPage.endCursor : null,
-              hasNextPage: rawPage.hasNextPage === true,
-            }
-          : emptyPageInfo,
-        totalCount: typeof response.totalCount === 'number' ? response.totalCount : null,
-      };
       if (!this.#disposed && publish && this.#revisions.get(operation.id) === revision) {
         this.#pages.set(operation.id, result);
         this.#notify({
@@ -453,6 +474,45 @@ export class WebGraphQLClient<
       }
       return result;
     });
+  }
+
+  /** Read a field editor's saved Query without changing page code's GraphQL state or events. */
+  public async executeLookupPageById(
+    id: string,
+    options: Pick<WebGraphQLPageOptions, 'after' | 'signal'> = {},
+  ): Promise<WebGraphQLPage> {
+    const operation = this.#lookupOperations.get(id);
+    if (this.#disposed || operation === undefined || !this.authenticated) {
+      throw new WebGraphQLRequestError(
+        'The GraphQL choices query is unavailable.',
+        'LOOKUP_UNAVAILABLE',
+      );
+    }
+    const variables = this.#checkedVariables(operation, operationDefaults(operation), true);
+    return this.#readQueryPage(
+      operation,
+      { ...variables, ...this.#pageVariables(operation, options) },
+      options.signal,
+    );
+  }
+
+  async #readQueryPage(
+    operation: WebGraphQLRuntimeOperation,
+    variables: WebGraphQLParameters,
+    signal?: AbortSignal,
+  ): Promise<WebGraphQLPage> {
+    const response = await this.#request(operation, variables, signal);
+    const rawPage = record(response.pageInfo);
+    return {
+      rows: connectionRows(response, operation.selections),
+      pageInfo: rawPage
+        ? {
+            endCursor: typeof rawPage.endCursor === 'string' ? rawPage.endCursor : null,
+            hasNextPage: rawPage.hasNextPage === true,
+          }
+        : emptyPageInfo,
+      totalCount: typeof response.totalCount === 'number' ? response.totalCount : null,
+    };
   }
 
   public async executeMutationById(

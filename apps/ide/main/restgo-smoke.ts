@@ -8,6 +8,7 @@ import {
   bindComponentEvent,
   createDefaultDataGridConfiguration,
   createProject,
+  createReusableElement,
   DEFAULT_REST_GO_PROJECT_SETTINGS,
   type ApiClientResponseSchema,
   type ProjectGraphQLOperation,
@@ -29,6 +30,8 @@ interface RestGoSettingsSmokeOptions {
 
 const gridQueryId = 'restgo-smoke-grid-query';
 const gridUpdateId = 'restgo-smoke-grid-update';
+const gridInsertId = 'restgo-smoke-grid-insert';
+const gridTierQueryId = 'restgo-smoke-grid-tier-query';
 
 function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
   const responseSchema: ApiClientResponseSchema = {
@@ -86,17 +89,84 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
           nullable: false,
           children: [],
         },
+        {
+          id: 'row-status',
+          name: 'status',
+          path: '/*/status',
+          kind: 'field',
+          fieldType: 'string',
+          nullable: false,
+          children: [],
+        },
+        {
+          id: 'row-tier-id',
+          name: 'tierId',
+          path: '/*/tierId',
+          kind: 'field',
+          fieldType: 'integer',
+          nullable: false,
+          children: [],
+        },
       ],
     },
   };
-  const selectionPaths = ['id', 'name', 'active', 'featured', 'followUp'];
+  const selectionPaths = ['id', 'name', 'active', 'featured', 'followUp', 'status', 'tierId'];
   const database = 'demo';
   const table = 'customers';
   const fieldLabels = { '/name': 'Endpoint customer name' };
   const query = { id: gridQueryId, name: 'GridCustomers', database };
   const mutation = { id: gridUpdateId, name: 'UpdateGridCustomer', database };
+  const insert = { id: gridInsertId, name: 'InsertGridCustomer', database };
+  const tierQuery = { id: gridTierQueryId, name: 'GridCustomerTiers', database };
   const queryRoot = 'customersCollection';
   const mutationRoot = 'updatecustomersCollection';
+  const insertRoot = 'insertIntocustomersCollection';
+  const tierQueryRoot = 'customerTiersCollection';
+  const nameParameter = {
+    name: 'customerName',
+    type: 'String!',
+    kind: 'string',
+    required: true,
+    enumValues: [],
+    source: { role: 'input', fieldPath: '/name' },
+  } as const;
+  const choiceInputs = [
+    { field: 'status', parameter: 'status', required: false },
+    { field: 'tierId', parameter: 'tierId', required: false },
+  ] as const;
+  const choiceParameters = [
+    {
+      name: 'status',
+      type: 'String',
+      kind: 'string',
+      required: false,
+      enumValues: [],
+      source: { role: 'input', fieldPath: '/status' },
+    },
+    {
+      name: 'tierId',
+      type: 'Int',
+      kind: 'integer',
+      required: false,
+      enumValues: [],
+      source: { role: 'input', fieldPath: '/tierId' },
+    },
+  ] as const;
+  const editorChoices = {
+    '/status': {
+      source: 'static',
+      items: [
+        { label: 'Trial account', value: 'trial' },
+        { label: 'Member account', value: 'member' },
+      ],
+    },
+    '/tierId': {
+      source: 'graphql',
+      operationId: gridTierQueryId,
+      displayField: '/tierTitle',
+      keyField: '/tierCode',
+    },
+  } as const;
   return [
     {
       ...query,
@@ -131,7 +201,7 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
         ],
         pagination: { defaultSize: 1, maxSize: 20 },
         document:
-          'query GridCustomers($_wrFirst: Int, $_wrAfter: Cursor, $customerId: Int) { customersCollection(first: $_wrFirst, after: $_wrAfter, filter: { id: { eq: $customerId } }) { edges { node { id name active featured followUp } } pageInfo { endCursor hasNextPage } totalCount } }',
+          'query GridCustomers($_wrFirst: Int, $_wrAfter: Cursor, $customerId: Int) { customersCollection(first: $_wrFirst, after: $_wrAfter, filter: { id: { eq: $customerId } }) { edges { node { id name active featured followUp status tierId } } pageInfo { endCursor hasNextPage } totalCount } }',
       },
       responseSchema,
     },
@@ -152,11 +222,13 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
           { field: 'active', parameter: 'active', required: false },
           { field: 'featured', parameter: 'featured', required: false },
           { field: 'followUp', parameter: 'followUp', required: false },
+          ...choiceInputs,
         ],
       },
       runtime: {
         ...mutation,
         fieldLabels,
+        editorChoices,
         kind: 'update',
         table,
         rootField: mutationRoot,
@@ -170,14 +242,7 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
             enumValues: [],
             source: { role: 'filter', fieldPath: '/id', operator: 'eq', identityEligible: true },
           },
-          {
-            name: 'customerName',
-            type: 'String!',
-            kind: 'string',
-            required: true,
-            enumValues: [],
-            source: { role: 'input', fieldPath: '/name' },
-          },
+          nameParameter,
           {
             name: 'active',
             type: 'Boolean',
@@ -202,11 +267,92 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
             enumValues: [],
             source: { role: 'input', fieldPath: '/followUp' },
           },
+          ...choiceParameters,
         ],
         document:
-          'mutation UpdateGridCustomer($customerId: Int!, $customerName: String!, $active: Boolean, $featured: Boolean, $followUp: Date) { updatecustomersCollection(filter: { id: { eq: $customerId } }, set: { name: $customerName, active: $active, featured: $featured, followUp: $followUp }, atMost: 1) { affectedCount records { id name active featured followUp } } }',
+          'mutation UpdateGridCustomer($customerId: Int!, $customerName: String!, $active: Boolean, $featured: Boolean, $followUp: Date, $status: String, $tierId: Int) { updatecustomersCollection(filter: { id: { eq: $customerId } }, set: { name: $customerName, active: $active, featured: $featured, followUp: $followUp, status: $status, tierId: $tierId }, atMost: 1) { affectedCount records { id name active featured followUp status tierId } } }',
       },
       responseSchema,
+    },
+    {
+      ...insert,
+      spec: {
+        kind: 'insert',
+        rootField: insertRoot,
+        selectionPaths,
+        orderBy: [],
+        pageSize: 1,
+        conditions: { logic: 'and', items: [] },
+        inputs: [{ field: 'name', parameter: 'customerName', required: true }, ...choiceInputs],
+      },
+      runtime: {
+        ...insert,
+        fieldLabels,
+        editorChoices,
+        kind: 'insert',
+        table,
+        rootField: insertRoot,
+        selections: [],
+        parameters: [nameParameter, ...choiceParameters],
+        document:
+          'mutation InsertGridCustomer($customerName: String!, $status: String, $tierId: Int) { insertIntocustomersCollection(objects: [{name: $customerName, status: $status, tierId: $tierId}]) { affectedCount records { id name active featured followUp status tierId } } }',
+      },
+      responseSchema,
+    },
+    {
+      ...tierQuery,
+      endpointName: 'Customer Tiers',
+      spec: {
+        kind: 'query',
+        rootField: tierQueryRoot,
+        selectionPaths: ['tierCode', 'tierTitle'],
+        orderBy: [],
+        inputs: [],
+        pageSize: 10,
+        conditions: { logic: 'and', items: [] },
+      },
+      runtime: {
+        ...tierQuery,
+        kind: 'query',
+        table: 'customerTiers',
+        rootField: tierQueryRoot,
+        selections: [],
+        parameters: [],
+        pagination: { defaultSize: 10, maxSize: 20 },
+        document:
+          'query GridCustomerTiers($_wrFirst: Int, $_wrAfter: Cursor) { customerTiersCollection(first: $_wrFirst, after: $_wrAfter) { edges { node { tierCode tierTitle } } pageInfo { endCursor hasNextPage } } }',
+      },
+      responseSchema: {
+        version: 1,
+        root: {
+          id: 'tier-rows',
+          name: 'Response',
+          path: '',
+          kind: 'list',
+          fieldType: 'list',
+          nullable: false,
+          children: [
+            {
+              id: 'row-tier-code',
+              name: 'tierCode',
+              path: '/*/tierCode',
+              kind: 'field',
+              fieldType: 'integer',
+              nullable: false,
+              children: [],
+            },
+            {
+              id: 'row-tier-title',
+              name: 'tierTitle',
+              path: '/*/tierTitle',
+              kind: 'field',
+              fieldType: 'string',
+              nullable: false,
+              children: [],
+            },
+          ],
+        },
+      },
     },
   ];
 }
@@ -792,15 +938,34 @@ export async function runRestGoBrowserSmoke(
   const paymentNavigations: string[] = [];
   const paymentHistoryCursors: string[] = [];
   const graphQLRows = [
-    { id: 1, name: 'Grid Alpha', active: true, featured: false, followUp: '2026-11-20' },
-    { id: 2, name: 'Grid Beta', active: false, featured: true, followUp: '2026-11-23' },
+    {
+      id: 1,
+      name: 'Grid Alpha',
+      active: true,
+      featured: false,
+      followUp: '2026-11-20',
+      status: 'trial',
+      tierId: 1001,
+    },
+    {
+      id: 2,
+      name: 'Grid Beta',
+      active: false,
+      featured: true,
+      followUp: '2026-11-23',
+      status: 'member',
+      tierId: 2002,
+    },
   ];
   const graphQLMutations: {
     readonly rowId: unknown;
     readonly name: unknown;
     readonly featured: unknown;
     readonly followUp: unknown;
+    readonly status: unknown;
+    readonly tierId: unknown;
   }[] = [];
+  const graphQLInsertions: Readonly<Record<string, unknown>>[] = [];
   const historicalPaymentId = '00000000-0000-4000-8000-000000000009';
   const paymentResponse = (slug: string) => {
     const attempt = paymentAttempts.get(slug);
@@ -1041,6 +1206,25 @@ export async function runRestGoBrowserSmoke(
       };
       capturedRequest.body = body;
       const variables = body.variables ?? {};
+      if (body.operationName === 'GridCustomerTiers') {
+        const secondPage = variables._wrAfter === 'tier-cursor-1';
+        response.end(
+          JSON.stringify({
+            data: {
+              customerTiersCollection: {
+                edges: secondPage
+                  ? [{ node: { tierCode: 2002, tierTitle: 'Premium tier' } }]
+                  : [{ node: { tierCode: 1001, tierTitle: 'Standard tier' } }],
+                pageInfo: {
+                  endCursor: secondPage ? null : 'tier-cursor-1',
+                  hasNextPage: !secondPage,
+                },
+              },
+            },
+          }),
+        );
+        return;
+      }
       if (body.operationName === 'GridCustomers') {
         const rows =
           variables.customerId === undefined
@@ -1066,15 +1250,46 @@ export async function runRestGoBrowserSmoke(
       }
       if (body.operationName === 'UpdateGridCustomer') {
         const row = graphQLRows.find(({ id }) => id === variables.customerId);
-        const { customerName: name, featured, followUp } = variables;
-        graphQLMutations.push({ rowId: variables.customerId, name, featured, followUp });
+        const { customerName: name, featured, followUp, status, tierId } = variables;
+        graphQLMutations.push({
+          rowId: variables.customerId,
+          name,
+          featured,
+          followUp,
+          status,
+          tierId,
+        });
         if (row !== undefined && typeof name === 'string') {
           row.name = name;
           if (typeof featured === 'boolean') row.featured = featured;
           if (typeof followUp === 'string') row.followUp = followUp;
+          if (typeof status === 'string') row.status = status;
+          if (typeof tierId === 'number') row.tierId = tierId;
           response.end(
             JSON.stringify({
               data: { updatecustomersCollection: { affectedCount: 1, records: [row] } },
+            }),
+          );
+          return;
+        }
+      }
+      if (body.operationName === 'InsertGridCustomer') {
+        graphQLInsertions.push(variables);
+        const { customerName: name, status, tierId } = variables;
+        if (typeof name === 'string' && typeof status === 'string' && typeof tierId === 'number') {
+          const row = {
+            id: 3,
+            name,
+            status,
+            tierId,
+            active: true,
+            featured: false,
+            followUp: '2026-12-03',
+          };
+          graphQLRows.push(row);
+          response.end(
+            JSON.stringify({
+              data: { insertIntocustomersCollection: { affectedCount: 1, records: [row] } },
             }),
           );
           return;
@@ -1194,10 +1409,12 @@ export async function runRestGoBrowserSmoke(
       return;
     }
     if (route === '/auth/privileges' && request.method === 'GET') {
-      response.end(JSON.stringify([
-        { tag: 'financeiro', name: 'Financeiro', description: 'Finance reports' },
-        { tag: 'usuario', name: 'Usuário', description: '' },
-      ]));
+      response.end(
+        JSON.stringify([
+          { tag: 'financeiro', name: 'Financeiro', description: 'Finance reports' },
+          { tag: 'usuario', name: 'Usuário', description: '' },
+        ]),
+      );
     } else if (route === '/auth/session') response.end(JSON.stringify({ success: true, user }));
     else if (route === '/auth/logout' && request.method === 'POST') {
       revoked = true;
@@ -1382,7 +1599,7 @@ export async function runRestGoBrowserSmoke(
             pageSize: 1,
             showPager: true,
             crudEnabled: true,
-            insertOperationId: null,
+            insertOperationId: gridInsertId,
             updateOperationId: gridUpdateId,
             deleteOperationId: null,
           },
@@ -1418,18 +1635,19 @@ export async function runRestGoBrowserSmoke(
         },
       },
     });
-    const privilegeMenuHost = defaultComponentRegistry.createComponent('WebPanel', {
+    const privilegeMenuDefinition = createReusableElement('PrivilegeMenuContainer');
+    const privilegeMenuRoot = privilegeMenuDefinition.components[0]!;
+    const privilegeMenuHost = defaultComponentRegistry.createComponent('WebReusableElement', {
       name: 'PrivilegeMenuHost',
       parentId: boundPage.rootComponentId,
       existingNames: boundPage.components,
-      props: { visible: false },
+      props: { reusableElementId: privilegeMenuDefinition.id, visible: false },
     });
     const privilegeMenu = defaultComponentRegistry.createComponent('WebMenu', {
       name: 'PrivilegeMenu',
-      parentId: privilegeMenuHost.id,
-      existingNames: boundPage.components,
+      parentId: privilegeMenuRoot.id,
+      existingNames: privilegeMenuDefinition.components,
       props: {
-        placement: 'in-flow',
         configuration: {
           ...createDefaultWebMenuConfiguration(),
           mobileBreakpoint: 0,
@@ -1451,8 +1669,7 @@ export async function runRestGoBrowserSmoke(
       graphQLClient,
       applyDefaultComponentStyle(graphQLGrid, original.styles),
       applyDefaultComponentStyle(graphQLCombo, original.styles),
-      { ...privilegeMenuHost, children: [privilegeMenu.id] },
-      privilegeMenu,
+      privilegeMenuHost,
     ];
     const loginPage = {
       ...boundPage,
@@ -1473,7 +1690,17 @@ export async function runRestGoBrowserSmoke(
         ...fixtureComponents,
       ],
     };
-    const project = { ...original, pages: [loginPage] };
+    const project = {
+      ...original,
+      pages: [loginPage],
+      reusableElements: [
+        ...original.reusableElements,
+        {
+          ...privilegeMenuDefinition,
+          components: [{ ...privilegeMenuRoot, children: [privilegeMenu.id] }, privilegeMenu],
+        },
+      ],
+    };
     const result = await compileProjectToMemory(project, {
       userSources: {
         'pages/index.ts': `import { RestGO, getRestGoClient, type WebPage, type WebPageLoginEventDetail, type WebPageLogoutEventDetail, type WebLogin, type WebLoginUserEvent, type WebLoginRecoveryEvent, type WebPayments, type WebPaymentsOperationEventDetail, type WebPaymentsCheckoutEventDetail, type WebPaymentsHistoryEventDetail, type WebPaymentsResumeEventDetail, type WebGraphQLEventDetail, type WebDataGrid, type WebDataGridChangesEventDetail, type WebDataGridSaveChangesEventDetail } from '@webrad/runtime';
@@ -1726,9 +1953,28 @@ export class index extends indexGenerated {
         if (!session.refreshToken || !session.refreshExpiresAt) throw new Error('Missing refresh pair');
         const page = document.querySelector('[data-restgo-identity="true"]');
         if (page.dataset.loginUser !== session.user.id) throw new Error('OnLogin did not save the current user');
-        const privilegeMenu = document.querySelector('[data-webrad-name="PrivilegeMenuHost"] [data-webrad-name="PrivilegeMenu"]');
-        if (!privilegeMenu || privilegeMenu.getClientRects().length !== 0)
-          throw new Error('Privilege Menu fixture must be hidden by its parent');
+        const privilegeHost = document.querySelector('[data-webrad-name="PrivilegeMenuHost"]');
+        const privilegeMenu = document.querySelector('[data-webrad-name="PrivilegeMenu"]');
+        if (!privilegeHost || !privilegeMenu || !privilegeHost.contains(privilegeMenu)) {
+          throw new Error('Privilege Menu fixture did not mount inside its parent: ' + JSON.stringify({
+            hostMounted: Boolean(privilegeHost),
+            menuMounted: Boolean(privilegeMenu),
+            menuParent: privilegeMenu?.parentElement?.className,
+          }));
+        }
+        const isShown = (element) =>
+          element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible';
+        const assertPrivilegeMenuHidden = () => {
+          if (isShown(privilegeHost) || isShown(privilegeMenu)) {
+            throw new Error('Privilege Menu fixture must be hidden by its parent: ' + JSON.stringify({
+              hostHidden: privilegeHost.hidden,
+              hostVisible: privilegeHost.dataset.webradVisible,
+              hostDisplay: getComputedStyle(privilegeHost).display,
+              menuShown: isShown(privilegeMenu),
+            }));
+          }
+        };
+        assertPrivilegeMenuHidden();
         const showPrivilegeMenu = (visible) => {
           page.dispatchEvent(new CustomEvent('webrad:smoke-menu-visibility', { detail: visible }));
         };
@@ -1736,7 +1982,7 @@ export class index extends indexGenerated {
           const canAccess = tag === 'financeiro';
           const reports = privilegeMenu.querySelector('[data-menu-item="reports"]');
           const invoices = privilegeMenu.querySelector('[data-menu-item="invoices"]');
-          return privilegeMenu.getClientRects().length > 0 &&
+          return isShown(privilegeHost) && isShown(privilegeMenu) &&
             RestGO.CurrentUser?.privilegeTag === tag && Boolean(reports) === canAccess &&
             invoices instanceof HTMLButtonElement && invoices.disabled === !canAccess;
         };
@@ -1750,6 +1996,7 @@ export class index extends indexGenerated {
         await waitForPrivilege('financeiro');
         for (const tag of ['usuario', 'financeiro']) {
           showPrivilegeMenu(false);
+          assertPrivilegeMenuHidden();
           const changed = await fetch(${JSON.stringify(`${baseUrl}/smoke/privilege`)}, {
             method: 'POST',
             headers: { Authorization: 'Bearer ' + session.token },
@@ -1871,6 +2118,9 @@ export class index extends indexGenerated {
         gridAction('previous').click();
         await waitForGrid(() => gridCell() === 'Grid Alpha' && pageSummary().startsWith('Results page 1') &&
           gridAction('previous').disabled === true, 'The unknown cursor did not return to the first page');
+        setGridPageSize('1');
+        await waitForGrid(() => gridCell() === 'Grid Alpha' && gridAction('page-size').value === '1' &&
+          gridAction('next').disabled === false, 'The grid did not restore its one-record page size after the external cursor');
         const hasLargeGridIcon = (icon) => icon !== null && icon !== undefined &&
           icon.classList.contains('wr-icon-graphic') &&
           Number.parseFloat(getComputedStyle(icon).width) >=
@@ -1987,7 +2237,28 @@ export class index extends indexGenerated {
         await waitForGrid(() => document.activeElement === gridAction('edit-1') &&
           !document.querySelector('.wr-data-grid-graphql-editor'), 'Cancel did not restore focus to Edit');
         if (grid.querySelector('[data-webrad-grid-draft]')) throw new Error('Cancel staged a grid edit');
-        const stageGridEdit = (value, current = 'Grid Alpha', fieldLabel = 'Customer name', editFields) => {
+        const readEditorChoices = async (editor) => {
+          const status = editor.querySelector('select[data-webrad-grid-input="status"]');
+          const tier = editor.querySelector('select[data-webrad-grid-input="tierId"]');
+          if (!status || !tier) throw new Error('The grid editor did not render both configured ComboBoxes');
+          const optionLabel = (control, key) => [...control.options].find(option => option.value === key)?.textContent;
+          if (optionLabel(status, 'trial') !== 'Trial account' || optionLabel(status, 'member') !== 'Member account')
+            throw new Error('The fixed ComboBox did not preserve its labels and values');
+          const next = editor.querySelector('.wr-data-grid-graphql-choice-action');
+          await waitForGrid(() => optionLabel(tier, '1001') === 'Standard tier' &&
+            next && !next.hidden && !next.disabled && next.textContent === 'Load more options',
+            'The separate GraphQL endpoint did not supply its first page of options');
+          next.click();
+          await waitForGrid(() => optionLabel(tier, '2002') === 'Premium tier' && next.hidden,
+            'The GraphQL ComboBox did not load the next page');
+          return { status, tier };
+        };
+        const chooseEditorValue = (select, value) => {
+          select.value = value;
+          if (select.value !== value) throw new Error('The grid ComboBox did not accept key ' + value);
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const stageGridEdit = async (value, current = 'Grid Alpha', fieldLabel = 'Customer name', editFields) => {
           const lastSave = page.dataset.graphQlSaveCount;
           if (gridAction('edit-1').textContent !== 'Change customer') throw new Error('Grid edit caption was not applied');
           gridAction('edit-1').click();
@@ -2006,7 +2277,7 @@ export class index extends indexGenerated {
           }
           input.value = value;
           input.dispatchEvent(new Event('input', { bubbles: true }));
-          editFields?.(editor);
+          if (editFields !== undefined) await editFields(editor);
           const applyButton = editor.querySelector('button[data-webrad-grid-action="apply"]');
           const cancel = editor.querySelector('button[data-webrad-grid-action="cancel-editor"]');
           const primaryStyle = getComputedStyle(applyButton);
@@ -2017,7 +2288,7 @@ export class index extends indexGenerated {
           applyButton.click();
           if (gridCell() !== value || page.dataset.graphQlDraftCount !== '1' || page.dataset.graphQlSaveCount !== lastSave) throw new Error('Editing did not remain a local grid draft');
         };
-        stageGridEdit('Discarded Grid Draft');
+        await stageGridEdit('Discarded Grid Draft');
         compactActions.push(measureActionsColumn(2));
         const draftStatus = grid.querySelector('.wr-data-grid-graphql-draft');
         const undoButton = gridAction('undo-1');
@@ -2036,12 +2307,19 @@ export class index extends indexGenerated {
         await waitForGrid(() => document.querySelector('.wr-data-grid-graphql-editor') === null, 'Grid edit dialog did not close');
         document.querySelector('[data-graphql-inherit-labels="true"]').click();
         await waitForGrid(() => gridCell() === 'Grid Alpha' && gridAction('edit-1') !== null, 'Grid did not restore row actions after inheriting endpoint labels');
-        stageGridEdit('Grid Alpha Saved', 'Grid Alpha', 'Endpoint customer name', (editor) => {
+        await stageGridEdit('Grid Alpha Saved', 'Grid Alpha', 'Endpoint customer name', async (editor) => {
           const date = editor.querySelector('[data-webrad-grid-input="followUp"]');
           const toggle = editor.querySelector('[data-webrad-grid-input="featured"]');
+          const existingComboItems = [...combo.options].map(option => option.value + ':' + option.textContent).join('|');
+          const { status, tier } = await readEditorChoices(editor);
+          if (status.value !== 'trial' || tier.value !== '1001' || gridCell() !== 'Grid Alpha' ||
+              [...combo.options].map(option => option.value + ':' + option.textContent).join('|') !== existingComboItems)
+            throw new Error('The lookup did not preserve the row selection or affected the page query results');
           date.value = '2026-12-01';
           date.dispatchEvent(new Event('input', { bubbles: true }));
           toggle.click();
+          chooseEditorValue(status, 'member');
+          chooseEditorValue(tier, '2002');
           if (toggle.getAttribute('aria-checked') !== 'true') throw new Error('Booleans did not toggle in the grid editor');
         });
         if (grid.querySelector('.wr-data-grid-toggle')?.getAttribute('aria-checked') !== 'true')
@@ -2050,11 +2328,13 @@ export class index extends indexGenerated {
         await waitForGrid(() => !!page.dataset.graphQlSaveError || (page.dataset.graphQlSaved === '1' && gridCell() === 'Grid Alpha Saved'), 'GraphQL Data Grid did not reload after SaveChanges');
         if (page.dataset.graphQlSaveError || grid.querySelector('[data-webrad-grid-draft]')) throw new Error(page.dataset.graphQlSaveError || 'A saved grid edit retained its draft');
         await waitForGrid(() => document.querySelector('.wr-data-grid-graphql-editor') === null, 'Grid edit dialog did not close after staging the saved draft');
-        stageGridEdit('Grid Alpha Saved Again', 'Grid Alpha Saved', 'Endpoint customer name', (editor) => {
+        await stageGridEdit('Grid Alpha Saved Again', 'Grid Alpha Saved', 'Endpoint customer name', async (editor) => {
           const date = editor.querySelector('[data-webrad-grid-input="followUp"]');
           const toggle = editor.querySelector('[data-webrad-grid-input="featured"]');
-          if (date.value !== '2026-12-01' || toggle.getAttribute('aria-checked') !== 'true')
-            throw new Error('The grid editor did not reopen with the saved date and Boolean');
+          const { status, tier } = await readEditorChoices(editor);
+          if (date.value !== '2026-12-01' || toggle.getAttribute('aria-checked') !== 'true' ||
+              status.value !== 'member' || tier.value !== '2002')
+            throw new Error('The grid editor did not reopen with the saved date, Boolean, and ComboBox values');
         });
         const saveCountBeforeButton = Number(page.dataset.graphQlSaveCount);
         const saveAction = gridAction('save');
@@ -2081,11 +2361,12 @@ export class index extends indexGenerated {
           throw new Error('The GraphQL Data Grid Auto save fixture button is unavailable');
         }
         autoSaveButton.click();
-        await waitForGrid(() => gridAction('save') === null, 'The grid did not enter Auto save mode');
+        await waitForGrid(() => gridAction('save') === null && gridAction('next')?.disabled === false,
+          'The first page was not ready to navigate after enabling Auto save');
         gridAction('next').click();
         await waitForGrid(() => gridCell() === 'Grid Beta' && pageSummary().startsWith('Results page 2'),
           'The Auto save grid did not reach the second page');
-        stageGridEdit('Grid Beta Auto Saved', 'Grid Beta', 'Endpoint customer name');
+        await stageGridEdit('Grid Beta Auto Saved', 'Grid Beta', 'Endpoint customer name');
         if (gridAction('save') !== null || gridAction('discard') !== null || gridAction('undo-1') !== null) {
           throw new Error('Auto save exposed manual Save, Discard, or Undo actions');
         }
@@ -2093,12 +2374,31 @@ export class index extends indexGenerated {
           () =>
             !!page.dataset.graphQlSaveError ||
             (Number(page.dataset.graphQlSaveCount) === saveCountBeforeAutoSave + 1 &&
-              gridCell() === 'Grid Beta Auto Saved' && pageSummary().startsWith('Results page 2')),
+              gridCell() === 'Grid Beta Auto Saved' && pageSummary().startsWith('Results page 2') &&
+              !document.querySelector('.wr-data-grid-graphql-editor')),
           'Auto save did not persist the staged GraphQL edit on the second page',
         );
         if (page.dataset.graphQlSaveError || grid.querySelector('[data-webrad-grid-draft]')) {
           throw new Error(page.dataset.graphQlSaveError || 'Auto save retained a saved grid draft');
         }
+        const saveCountBeforeInsert = Number(page.dataset.graphQlSaveCount);
+        await waitForGrid(() => document.querySelector('.wr-data-grid-graphql-editor') === null &&
+          gridAction('insert')?.disabled === false, 'The grid edit dialog did not release the Insert action');
+        gridAction('insert').click();
+        const insertEditor = document.querySelector('.wr-data-grid-graphql-editor[open]');
+        if (!insertEditor) throw new Error('The GraphQL grid did not open its Insert editor');
+        const insertChoices = await readEditorChoices(insertEditor);
+        const insertName = insertEditor.querySelector('[data-webrad-grid-input="customerName"]');
+        insertName.value = 'Grid Gamma';
+        insertName.dispatchEvent(new Event('input', { bubbles: true }));
+        chooseEditorValue(insertChoices.status, 'trial');
+        chooseEditorValue(insertChoices.tier, '1001');
+        insertEditor.querySelector('button[type="submit"]').click();
+        await waitForGrid(() => !!page.dataset.graphQlSaveError ||
+          (Number(page.dataset.graphQlSaveCount) === saveCountBeforeInsert + 1 &&
+            !document.querySelector('.wr-data-grid-graphql-editor') && !grid.querySelector('[data-webrad-grid-draft]')),
+          'Auto save did not insert the record with both ComboBox values');
+        if (page.dataset.graphQlSaveError) throw new Error(page.dataset.graphQlSaveError);
         document.querySelector('[data-payments-exercise="true"]').click();
         const paymentsDeadline = Date.now() + 5000;
         while (Date.now() < paymentsDeadline && page.dataset.paymentsComplete !== 'true' && !page.dataset.paymentsError)
@@ -2165,14 +2465,31 @@ export class index extends indexGenerated {
       graphQLMutations[0]?.name !== 'Grid Alpha Saved' ||
       graphQLMutations[0]?.featured !== true ||
       graphQLMutations[0]?.followUp !== '2026-12-01' ||
+      graphQLMutations[0]?.status !== 'member' ||
+      graphQLMutations[0]?.tierId !== 2002 ||
       graphQLMutations[1]?.rowId !== 1 ||
       graphQLMutations[1]?.name !== 'Grid Alpha Saved Again' ||
       graphQLMutations[1]?.featured !== undefined ||
       graphQLMutations[1]?.followUp !== undefined ||
+      graphQLMutations[1]?.status !== undefined ||
+      graphQLMutations[1]?.tierId !== undefined ||
       graphQLMutations[2]?.rowId !== 2 ||
       graphQLMutations[2]?.name !== 'Grid Beta Auto Saved' ||
       graphQLMutations[2]?.featured !== undefined ||
       graphQLMutations[2]?.followUp !== undefined ||
+      graphQLMutations[2]?.status !== undefined ||
+      graphQLMutations[2]?.tierId !== undefined ||
+      graphQLInsertions.length !== 1 ||
+      graphQLInsertions[0]?.customerName !== 'Grid Gamma' ||
+      graphQLInsertions[0]?.status !== 'trial' ||
+      graphQLInsertions[0]?.tierId !== 1001 ||
+      !requests.some(
+        (request) =>
+          request.route === '/gql/demo' &&
+          request.body?.operationName === 'GridCustomerTiers' &&
+          (request.body?.variables as Readonly<Record<string, unknown>> | undefined)?._wrAfter ===
+            'tier-cursor-1',
+      ) ||
       !requests.some(
         (request) =>
           request.route === '/gql/demo' &&
@@ -2182,7 +2499,7 @@ export class index extends indexGenerated {
     )
       throw new Error('GraphQL Data Grid cursor or mutation request mismatch.');
     log(
-      'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from a grouped endpoint, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, typed text/date/Boolean editor and mutation fields, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
+      'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from a grouped endpoint, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, typed text/date/Boolean editor and mutation fields, fixed and cross-endpoint ComboBox labels and typed keys in Update and Insert, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
         JSON.stringify({
           compactActions: Reflect.get(evidence, 'compactActions'),
           dataGridTheme: Reflect.get(evidence, 'dataGridTheme'),

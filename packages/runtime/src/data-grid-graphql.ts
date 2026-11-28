@@ -216,6 +216,19 @@ export class DataGridGraphQL {
   public get generation(): number {
     return this.#generation;
   }
+
+  public async loadEditorChoicePage(
+    operationId: string,
+    after: string | null,
+    signal: AbortSignal,
+  ): Promise<WebGraphQLPage> {
+    const source = this.#source;
+    if (source?.authenticated !== true || source.executeLookupPageById === undefined) {
+      throw new Error('The GraphQL choices query is unavailable.');
+    }
+    return source.executeLookupPageById(operationId, { after, signal });
+  }
+
   public get authenticated(): boolean {
     return this.#source?.authenticated === true;
   }

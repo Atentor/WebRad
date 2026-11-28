@@ -16,6 +16,10 @@
       "types": "./src/data-grid-labels.ts",
       "default": "./src/data-grid-labels.ts"
     },
+    "./graphql-editor-choice": {
+      "types": "./src/graphql-editor-choice.ts",
+      "default": "./src/graphql-editor-choice.ts"
+    },
     "./theme": {
       "types": "./src/theme.ts",
       "default": "./src/theme.ts"

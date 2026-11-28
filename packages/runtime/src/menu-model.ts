@@ -422,8 +422,7 @@ export function parseWebMenuConfiguration(value: unknown): WebMenuConfiguration 
         )
           fail('item allowedPrivilegeTags must contain distinct RestGO privilege tags');
       }
-      if (item.deniedBehavior !== undefined)
-        choice(item, 'deniedBehavior', ['hide', 'disable']);
+      if (item.deniedBehavior !== undefined) choice(item, 'deniedBehavior', ['hide', 'disable']);
       if (item.children !== undefined) {
         if (kind !== 'item' && Array.isArray(item.children) && item.children.length > 0)
           fail('only items can own submenus');

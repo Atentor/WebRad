@@ -27,7 +27,10 @@ export function normalizeWebComboBoxConfiguration(value: unknown): WebComboBoxCo
 }
 
 /** An empty pointer selects the item itself, including lists of scalar values. */
-export function comboBoxItemText(item: unknown, path: string): string | undefined {
+export function comboBoxItemScalar(
+  item: unknown,
+  path: string,
+): string | number | boolean | undefined {
   let value = item;
   if (path !== '') {
     if (!path.startsWith('/') || /~(?![01])/u.test(path)) return undefined;
@@ -38,7 +41,12 @@ export function comboBoxItemText(item: unknown, path: string): string | undefine
       value = (value as Readonly<Record<string, unknown>>)[token];
     }
   }
-  if (typeof value === 'string' || typeof value === 'boolean') return String(value);
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
   return undefined;
+}
+
+export function comboBoxItemText(item: unknown, path: string): string | undefined {
+  const value = comboBoxItemScalar(item, path);
+  return value === undefined ? undefined : String(value);
 }

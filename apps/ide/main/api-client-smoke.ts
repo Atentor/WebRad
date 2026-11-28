@@ -254,6 +254,13 @@ async function exerciseRestGoGraphQL(
     window,
     `document.querySelector('${workspace} [aria-label="Enable Delete"]')?.disabled === true`,
   );
+  const comboBox = `${workspace} input[aria-label="ComboBox for name"]`;
+  const optionLabel = `${workspace} input[aria-label="ComboBox option 1 label"]`;
+  const optionValue = `${workspace} input[aria-label="ComboBox option 1 value"]`;
+  await clickText(window, 'Insert', `${workspace} .wr-restgo-graphql-action-settings`);
+  await click(window, comboBox);
+  await setControl(window, optionLabel, 'Guest account');
+  await setControl(window, optionValue, 'guest');
   await clickText(window, 'Query', `${workspace} .wr-restgo-graphql-action-settings`);
   await clickText(window, 'Save endpoint', workspace);
   await ready(
@@ -268,6 +275,7 @@ async function exerciseRestGoGraphQL(
   );
   const query = actions?.find(({ name }) => name === 'Smoke_Customers_query');
   const insert = actions?.find(({ name }) => name === 'Smoke_Customers_insert');
+  const nameChoice = insert?.runtime.editorChoices?.['/name'];
   if (
     actions?.length !== 2 ||
     !actions.every(({ endpointName }) => endpointName === 'Smoke Customers') ||
@@ -279,7 +287,11 @@ async function exerciseRestGoGraphQL(
     !query.spec.selectionPaths.includes('id') ||
     !query.spec.selectionPaths.includes('name') ||
     insert?.spec.rootField !== 'insertIntocustomersCollection' ||
-    !insert.spec.inputs.some((item) => item.parameter === 'name' && item.required)
+    !insert.spec.inputs.some((item) => item.parameter === 'name' && item.required) ||
+    nameChoice?.source !== 'static' ||
+    nameChoice.items.length !== 1 ||
+    nameChoice.items[0]?.label !== 'Guest account' ||
+    nameChoice.items[0]?.value !== 'guest'
   ) {
     throw new Error(
       'The endpoint save did not persist its name and both GraphQL action contracts.',
@@ -297,6 +309,15 @@ async function exerciseRestGoGraphQL(
     && document.querySelector('${workspace} [aria-label="Enable Insert"]')?.checked === true
     && document.querySelector(${JSON.stringify(operator)})?.selectedOptions[0]?.text === '<>'`,
   );
+  await clickText(window, 'Insert', `${workspace} .wr-restgo-graphql-action-settings`);
+  await ready(window, `document.querySelector(${JSON.stringify(comboBox)})?.checked === true`);
+  await click(window, `${workspace} button[aria-label="Configure ComboBox for name"]`);
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(optionLabel)})?.value === 'Guest account' &&
+    document.querySelector(${JSON.stringify(optionValue)})?.value === 'guest'`,
+  );
+  await clickText(window, 'Query', `${workspace} .wr-restgo-graphql-action-settings`);
   const nestedGroup = `${workspace} .wr-restgo-graphql-condition-group.is-nested`;
   await clickText(window, 'Add condition group', workspace);
   await clickText(window, 'Add condition', nestedGroup);
@@ -2155,7 +2176,7 @@ export async function runApiClientDesignerSmoke(
       throw new Error('GraphQL operation authoring wrote to the RestGO instance.');
     }
     log(
-      `renderer RestGO GraphQL operation editor passed: published schema, one named endpoint with Query and Insert, continuous editor surface, responsive typed filter rows, indented groups, field selection, separate REST API Client editor, searchable grouped GraphQL Client selection and aligned dialog, Data Grid automatic endpoint and Insert binding, protected Data Grid and ComboBox bindings; screenshot ${graphQLClientEvidence}`,
+      `renderer RestGO GraphQL operation editor passed: published schema, one named endpoint with Query and Insert, saved and reopened a fixed Insert ComboBox, continuous editor surface, responsive typed filter rows, indented groups, field selection, separate REST API Client editor, searchable grouped GraphQL Client selection and aligned dialog, Data Grid automatic endpoint and Insert binding, protected Data Grid and ComboBox bindings; screenshot ${graphQLClientEvidence}`,
     );
     log(
       `renderer API Client designer passed: request, settings and response layout, readable controls, tabs, all methods, light/dark theme, 1080/740 viewport, custom HTTP test, delete final endpoint, save/reopen empty list, recreate endpoint, fixed RestGO URL, Bearer test, safe persistence; screenshots ${screenshotRoot}-custom.png, ${screenshotRoot}-custom-light.png, ${screenshotRoot}-custom-compact.png, ${screenshotRoot}-custom-narrow.png, ${screenshotRoot}-response.png, ${screenshotRoot}-empty.png and ${screenshotRoot}-restgo.png`,

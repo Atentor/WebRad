@@ -673,7 +673,10 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.#patchConfiguration({ appearance: value });
   }
   public get selectedItemId(): string {
-    if (this.#observePrivileges && !activeItemPath(this.#visibleItems(), this.#selectedItemId).length)
+    if (
+      this.#observePrivileges &&
+      !activeItemPath(this.#visibleItems(), this.#selectedItemId).length
+    )
       return '';
     return this.#selectedItemId;
   }
@@ -910,7 +913,10 @@ export class WebMenu extends WebComponent<HTMLElement> {
     const authoredItem = webMenuItemPath(this.#configuration.items, id).at(-1) ?? item;
     this.#render();
     this.focusItem(id);
-    if (this.#disposed || (this.#observePrivileges && !activeItemPath(this.#visibleItems(), id).length))
+    if (
+      this.#disposed ||
+      (this.#observePrivileges && !activeItemPath(this.#visibleItems(), id).length)
+    )
       return;
     this.emit('OnItemToggle', {
       item: structuredClone(authoredItem),
@@ -1122,7 +1128,9 @@ export class WebMenu extends WebComponent<HTMLElement> {
         const fallback = panel.querySelectorAll<HTMLElement>(
           '.wr-menu-item:not([aria-disabled="true"]), .wr-menu-search-input, button:not(:disabled)',
         );
-        Array.from(fallback).find((control) => control.getClientRects().length > 0)?.focus();
+        Array.from(fallback)
+          .find((control) => control.getClientRects().length > 0)
+          ?.focus();
       }
     } else if (focusedAction && focused && !focused.isConnected)
       for (const control of this.element.querySelectorAll<HTMLElement>('[data-menu-action]'))

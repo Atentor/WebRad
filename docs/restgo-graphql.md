@@ -179,3 +179,22 @@ public async SaveGridEdit(sender: WebDataGrid): Promise<void> {
 ```
 
 Handle **OnSaveChanges** to confirm writes and **OnSaveError** to present failures. Individual writes are sent in order. Confirmed writes are removed from the queue even if a later one fails. A write with an uncertain outcome stays marked in the grid. Check the server state before making that change again.
+
+### Choose values with a ComboBox
+
+In **RestGO > GraphQL**, open the endpoint's **Insert** or **Update** action.
+Under **Values to write**, turn on **ComboBox** for a compatible field and
+choose its source. Each mutation action has its own field configuration.
+
+- **Fixed list** pairs a visible **Label** with the **Value** sent to GraphQL.
+  For example, use `Active member` as the label and `member` as the value.
+- **GraphQL endpoint** uses the saved Query of another endpoint. For a
+  `categoryId` input, select `/name` as the **Display field** and `/id` as the
+  **Key field**. Required Query parameters need saved defaults.
+
+Save the endpoint and the project. The Data Grid's Add or Edit dialog shows
+the configured control and sends its key using the input's GraphQL type.
+Optional fields have a **No value** choice. The published application loads
+options using its current user session. If the query has another cursor page,
+use **Load more options** to extend the list. The current value remains
+selected while options load, including when its key is on a later page.
