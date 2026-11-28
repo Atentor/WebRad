@@ -44,6 +44,7 @@ export function registerRestGoAdminIpc(
   handle('webrad:restgo-development:login', development.login.bind(development));
   handle('webrad:restgo-development:logout', development.logout.bind(development));
   handle('webrad:restgo-development:token', development.token.bind(development));
+  handle('webrad:restgo-development:privileges', development.privileges.bind(development));
   handle('webrad:restgo-admin:connect', service.connect.bind(service));
   handle('webrad:restgo-admin:disconnect', service.disconnect.bind(service));
   handle('webrad:restgo-admin:catalog', service.catalog.bind(service));

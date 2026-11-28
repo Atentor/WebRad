@@ -9,6 +9,7 @@ import type {
 } from '../shared/package-contracts';
 import type { NativeBuildProgress, NativeBuildResponse } from '../shared/native-build-contracts';
 import type { NativePrerequisiteReport } from '@webrad/native-build/contracts';
+import type { RestGoPrivilege } from '@webrad/restgo-sdk';
 import type { RestGoDevelopmentStatus } from '../shared/restgo-development';
 import type { GraphQLSchema, ProjectAsset } from '@webrad/project-model';
 import type { ExternalLinkTarget } from '../shared/external-links';
@@ -145,6 +146,10 @@ const bridge: WebRadBridge = {
       ipcRenderer.invoke('webrad:restgo-development:logout', request) as Promise<void>,
     token: (request) =>
       ipcRenderer.invoke('webrad:restgo-development:token', request) as Promise<string>,
+    privileges: (request) =>
+      ipcRenderer.invoke('webrad:restgo-development:privileges', request) as Promise<
+        readonly RestGoPrivilege[]
+      >,
   },
   updates: {
     getState: () => ipcRenderer.invoke('webrad:updates:state') as Promise<UpdateState>,

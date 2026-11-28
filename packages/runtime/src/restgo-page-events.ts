@@ -25,8 +25,12 @@ interface SessionMonitor {
 
 const monitors = new WeakMap<RestGoClient, SessionMonitor>();
 
-/** One validation cadence per project client, including its mounted reusable scopes. */
-function observeSession(client: RestGoClient, document: Document, check: () => void): () => void {
+/** One validation cadence per project client, shared by mounted pages and components. */
+export function observeSession(
+  client: RestGoClient,
+  document: Document,
+  check: () => void,
+): () => void {
   const view = document.defaultView;
   if (!view) return () => {};
   let monitor = monitors.get(client);

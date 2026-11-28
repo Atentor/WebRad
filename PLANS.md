@@ -1,5 +1,14 @@
 # WebRAD delivery plan
 
+## RestGO privileges in Menu
+
+Menu items support a list of RestGo tags and a choice of hiding or disabling
+the item for users without a match. The selected-item editor accepts manual
+tags and can load the catalog through the IDE's RestGO Development login. The
+application uses its own session to evaluate the rules on every Menu placement.
+The SDK exposes the current tag, catalog and delegated assignments. See
+[Menu](docs/menu.md#restrict-an-item-by-restgo-privilege).
+
 ## GitHub Actions after v0.0.43
 
 The tag passed validation, security, and the six-target release workflow.

@@ -1,3 +1,4 @@
+import type { RestGoPrivilege } from '@webrad/restgo-sdk';
 import type { RestGoAdminStatus, RestGoAdminTarget } from './restgo-admin';
 
 /** IDE-only user session. No password or refresh token crosses back to the renderer. */
@@ -17,4 +18,6 @@ export interface RestGoDevelopmentBridge {
   logout(request: RestGoAdminTarget): Promise<void>;
   /** Validates/renews the saved session before a design-time JWT request. */
   token(request: RestGoAdminTarget): Promise<string>;
+  /** Reads the catalog using the development login and returns only privilege metadata. */
+  privileges(request: RestGoAdminTarget): Promise<readonly RestGoPrivilege[]>;
 }

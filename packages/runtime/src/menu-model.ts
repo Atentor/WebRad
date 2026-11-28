@@ -1,3 +1,4 @@
+import { isRestGoPrivilegeTag } from '@webrad/restgo-sdk';
 import { isLucideIconName, type LucideIconName } from './icon.js';
 import { themeColorReference } from './theme.js';
 
@@ -14,6 +15,10 @@ export interface WebMenuItem {
   readonly target?: '_self' | '_blank';
   readonly visible?: boolean;
   readonly disabled?: boolean;
+  /** Exact RestGO privilege tags. An empty or omitted list allows every visitor. */
+  readonly allowedPrivilegeTags?: readonly string[];
+  /** By default an item and its submenu are hidden when the privilege does not match. */
+  readonly deniedBehavior?: 'hide' | 'disable';
   readonly expanded?: boolean;
   readonly children?: readonly WebMenuItem[];
 }
@@ -386,6 +391,8 @@ export function parseWebMenuConfiguration(value: unknown): WebMenuConfiguration 
           'target',
           'visible',
           'disabled',
+          'allowedPrivilegeTags',
+          'deniedBehavior',
           'expanded',
           'children',
         ],
@@ -406,6 +413,17 @@ export function parseWebMenuConfiguration(value: unknown): WebMenuConfiguration 
       if (item.target !== undefined) choice(item, 'target', ['_self', '_blank']);
       for (const key of ['visible', 'disabled', 'expanded'])
         if (item[key] !== undefined && typeof item[key] !== 'boolean') fail(`item ${key}`);
+      if (item.allowedPrivilegeTags !== undefined) {
+        const tags = item.allowedPrivilegeTags;
+        if (
+          !Array.isArray(tags) ||
+          !Array.from(tags).every(isRestGoPrivilegeTag) ||
+          new Set(tags).size !== tags.length
+        )
+          fail('item allowedPrivilegeTags must contain distinct RestGO privilege tags');
+      }
+      if (item.deniedBehavior !== undefined)
+        choice(item, 'deniedBehavior', ['hide', 'disable']);
       if (item.children !== undefined) {
         if (kind !== 'item' && Array.isArray(item.children) && item.children.length > 0)
           fail('only items can own submenus');

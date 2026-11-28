@@ -753,6 +753,7 @@ export async function runRestGoBrowserSmoke(
     avatarUrl: null,
     active: true,
     emailConfirmed: true,
+    privilegeTag: 'financeiro',
   };
   const fileId = '00000000-0000-4000-8000-000000000002';
   const paymentAttempts = new Map<
@@ -1160,7 +1161,12 @@ export async function runRestGoBrowserSmoke(
         .end(JSON.stringify(operation));
       return;
     }
-    if (route === '/auth/session') response.end(JSON.stringify({ success: true, user }));
+    if (route === '/auth/privileges' && request.method === 'GET') {
+      response.end(JSON.stringify([
+        { tag: 'financeiro', name: 'Financeiro', description: 'Finance reports' },
+        { tag: 'usuario', name: 'Usuário', description: '' },
+      ]));
+    } else if (route === '/auth/session') response.end(JSON.stringify({ success: true, user }));
     else if (route === '/auth/logout' && request.method === 'POST') {
       revoked = true;
       response.end(JSON.stringify({ success: true }));
@@ -1906,6 +1912,11 @@ export class index extends indexGenerated {
         if (validated.user.id !== session.user.id) throw new Error('Server validation mismatch');
         const currentUser = check(await RestGO.getUser());
         if (currentUser.id !== session.user.id) throw new Error('Direct getUser mismatch');
+        const privilegeTag = check(await RestGO.auth.getPrivilegeTag());
+        const privileges = check(await RestGO.listPrivileges());
+        if (privilegeTag !== 'financeiro' || RestGO.CurrentUser?.privilegeTag !== privilegeTag ||
+            !privileges.some(privilege => privilege.tag === privilegeTag))
+          throw new Error('RestGO privilege identity or catalog mismatch');
         const file = check(await RestGO.storage.upload(new Blob(['Ol\u00E1 RestGO'], { type: 'text/plain' }), { name: 'documento.txt', isPublic: true }));
         const url = check(RestGO.storage.getPublicUrl(file.id)).publicUrl;
         if (!url.startsWith(${JSON.stringify(baseUrl)})) throw new Error('Public URL base mismatch');
@@ -1926,7 +1937,7 @@ export class index extends indexGenerated {
         if (page.dataset.loginCount !== '1') throw new Error('Validation or refresh repeated OnLogin');
         if (page.dataset.logoutUser !== session.user.id || page.dataset.currentUser !== '') throw new Error('OnLogout did not clear page variables');
         if (page.dataset.unauthenticatedCount !== '2') throw new Error('OnUnauthenticated missed anonymous entry or sign out');
-        return { nativeIdentity: true, auth: true, pageEvents: true, refresh: true, multipart: true, download: true, dynamicApi: true, signedOut: true };
+        return { nativeIdentity: true, auth: true, privileges: true, pageEvents: true, refresh: true, multipart: true, download: true, dynamicApi: true, signedOut: true };
       })()`,
       true,
     );
@@ -1991,6 +2002,7 @@ export class index extends indexGenerated {
       'POST /auth/users',
       'POST /auth/token',
       'GET /auth/session',
+      'GET /auth/privileges',
       'POST /auth/refresh',
       'POST /storage/files',
       `GET /storage/files/${fileId}/download`,

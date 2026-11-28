@@ -22,6 +22,8 @@ import {
 export interface WebMenuOptions {
   /** Static projections still use the identical DOM and appearance. */
   readonly interactive?: boolean;
+  /** Show authored items while demonstrating Menu behavior in the IDE. */
+  readonly designTime?: boolean;
   readonly viewportWidth?: number;
   /** Allows embedded previews to change their local theme without changing the application. */
   readonly onThemeToggle?: () => void;
@@ -31,6 +33,57 @@ const scrollLocks = new WeakMap<Document, { count: number; overflow: string }>()
 const menuInstances = new WeakMap<HTMLElement, WebMenu>();
 const menuInitializers = new WeakMap<HTMLElement, (menu: WebMenu) => void>();
 let menuSequence = 0;
+
+function isActionableItem(item: WebMenuItem): boolean {
+  return item.kind === undefined || item.kind === 'item';
+}
+
+function hasPrivilegeRules(items: readonly WebMenuItem[]): boolean {
+  return items.some(
+    (item) =>
+      isActionableItem(item) &&
+      (Boolean(item.allowedPrivilegeTags?.length) || hasPrivilegeRules(item.children ?? [])),
+  );
+}
+
+function projectItems(
+  items: readonly WebMenuItem[],
+  privilegeTag: string | undefined,
+): readonly WebMenuItem[] {
+  const projected: WebMenuItem[] = [];
+  for (const item of items) {
+    if (item.visible === false || !isActionableItem(item)) {
+      projected.push(item);
+      continue;
+    }
+    const allowed = item.allowedPrivilegeTags;
+    if (allowed?.length && (privilegeTag === undefined || !allowed.includes(privilegeTag))) {
+      if (item.deniedBehavior === 'disable')
+        projected.push({ ...item, disabled: true, children: [] });
+      continue;
+    }
+    const children = item.children && projectItems(item.children, privilegeTag);
+    // An empty disclosure has no destination to activate when its submenu is unavailable.
+    if (children === item.children) projected.push(item);
+    else if (children && (item.page || item.href || children.some(isActionableItem)))
+      projected.push({ ...item, children });
+  }
+  if (projected.length === items.length)
+    return projected.every((item, index) => item === items[index]) ? items : projected;
+  const visible = projected.filter((item) => item.visible !== false);
+  while (visible.at(-1)?.kind === 'separator') visible.pop();
+  return visible.filter(
+    (item, index) =>
+      item.kind !== 'separator' || (index > 0 && visible[index - 1]?.kind !== 'separator'),
+  );
+}
+
+function activeItemPath(items: readonly WebMenuItem[], id: string): readonly WebMenuItem[] {
+  const path = webMenuItemPath(items, id);
+  return path.some((item) => item.visible === false || item.disabled || !isActionableItem(item))
+    ? []
+    : path;
+}
 
 /** Responsive navigation with per-instance state, disclosure submenus and a modal mobile drawer. */
 export class WebMenu extends WebComponent<HTMLElement> {
@@ -222,25 +275,60 @@ export class WebMenu extends WebComponent<HTMLElement> {
   }
 
   #configuration = createDefaultWebMenuConfiguration();
-  #unbindRestGoUser: (() => void) | undefined;
+  #restGoBinding: ReturnType<typeof bindWebMenuRestGoUser> | undefined;
   #closeUserSettings: (() => void) | undefined;
   #restGoUser: WebMenuConfiguration['user'] | null = null;
+  #observePrivileges = false;
+  #projectedItems:
+    | {
+        readonly source: readonly WebMenuItem[];
+        readonly privilegeTag: string | undefined;
+        readonly items: readonly WebMenuItem[];
+      }
+    | undefined;
+  #renderedPrivilegeItems: readonly WebMenuItem[] | undefined;
+  #renderedPrivilegeTag: string | undefined;
 
   #syncRestGoUser(): void {
     if (this.#disposed) return;
-    if (this.#configuration.user.bindToCurrentUser && this.#options.interactive !== false) {
-      this.#unbindRestGoUser ??= bindWebMenuRestGoUser((user) => {
-        if (JSON.stringify(user) === JSON.stringify(this.#restGoUser)) return;
-        this.#restGoUser = user;
-        this.#render();
-      });
-    } else {
-      this.#unbindRestGoUser?.();
-      this.#unbindRestGoUser = undefined;
-      this.#restGoUser = null;
+    const interactive = this.#options.interactive !== false;
+    const observePrivileges =
+      interactive && !this.#options.designTime && hasPrivilegeRules(this.#configuration.items);
+    const bindUser = interactive && this.#configuration.user.bindToCurrentUser === true;
+    const shouldBind = observePrivileges || bindUser;
+    if (
+      observePrivileges !== this.#observePrivileges ||
+      shouldBind !== Boolean(this.#restGoBinding)
+    ) {
+      this.#restGoBinding?.dispose();
+      if (!shouldBind) this.#restGoUser = null;
+      this.#observePrivileges = observePrivileges;
+      this.#restGoBinding = shouldBind
+        ? bindWebMenuRestGoUser(this.element.ownerDocument, observePrivileges, (user) => {
+            const userChanged = JSON.stringify(user) !== JSON.stringify(this.#restGoUser);
+            const privilegeChanged =
+              this.#observePrivileges &&
+              this.#restGoBinding?.privilegeTag !== this.#renderedPrivilegeTag;
+            this.#restGoUser = user;
+            if (privilegeChanged && this.#routeId && this.#selectRouteItem(this.#routeId)) return;
+            if (privilegeChanged || (userChanged && this.#configuration.user.bindToCurrentUser))
+              this.#render();
+          })
+        : undefined;
     }
     if (!this.#configuration.user.settings || !this.#configuration.user.bindToCurrentUser)
       this.closeUserSettings();
+  }
+
+  #visibleItems(): readonly WebMenuItem[] {
+    const source = this.#configuration.items;
+    if (!this.#observePrivileges) return source;
+    const privilegeTag = this.#restGoBinding?.privilegeTag;
+    const cached = this.#projectedItems;
+    if (cached?.source === source && cached.privilegeTag === privilegeTag) return cached.items;
+    const items = projectItems(source, privilegeTag);
+    this.#projectedItems = { source, privilegeTag, items };
+    return items;
   }
 
   #projectedUser(): WebMenuConfiguration['user'] {
@@ -269,6 +357,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
   #dialog: HTMLDialogElement | null = null;
   readonly #options: WebMenuOptions;
   readonly #idPrefix: string;
+  #routeId = '';
   readonly #onRouteChange = (event: Event): void => {
     if (
       !(event instanceof CustomEvent) ||
@@ -276,17 +365,24 @@ export class WebMenu extends WebComponent<HTMLElement> {
       !this.element.isConnected
     )
       return;
+    this.#routeId = event.detail;
+    this.#selectRouteItem(this.#routeId);
+  };
+  #selectRouteItem(routeId: string): boolean {
     const find = (items: readonly WebMenuItem[]): WebMenuItem | undefined => {
       for (const item of items) {
-        if (item.page === event.detail && item.visible !== false && !item.disabled) return item;
+        if (item.visible === false || item.disabled || !isActionableItem(item)) continue;
+        if (item.page === routeId) return item;
         const child = find(item.children ?? []);
-        if (child && item.visible !== false && !item.disabled) return child;
+        if (child) return child;
       }
       return undefined;
     };
-    const active = find(this.#configuration.items);
-    if (active) this.selectedItemId = active.id;
-  };
+    const active = find(this.#visibleItems());
+    if (!active) return false;
+    this.selectedItemId = active.id;
+    return true;
+  }
   readonly #onResize = (): void => {
     if (!this.#disposed) this.#render();
   };
@@ -374,7 +470,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
           event.target instanceof Element
             ? event.target.closest<HTMLElement>('[data-menu-item]')
             : null;
-        const path = webMenuItemPath(this.items, control?.dataset.menuItem ?? '');
+        const path = activeItemPath(this.#visibleItems(), control?.dataset.menuItem ?? '');
         const owner = path.length > 1 ? path.at(-2) : path[0];
         if (owner) {
           this.collapseItem(owner.id);
@@ -401,22 +497,27 @@ export class WebMenu extends WebComponent<HTMLElement> {
     const control = event.target.closest<HTMLElement>('[data-menu-item]');
     if (control === null) return;
     const id = control.dataset.menuItem ?? '';
-    const path = webMenuItemPath(this.items, id);
+    const items = this.#visibleItems();
+    const path = activeItemPath(items, id);
     const item = path.at(-1);
+    if (!item) return;
     if (
       event.key === 'ArrowDown' &&
       this.orientation === 'horizontal' &&
       !this.#mobile &&
       path.length === 1 &&
-      item?.children?.length
+      item.children?.length
     ) {
       event.preventDefault();
       this.expandItem(id);
-      const first = item.children.find((child) => child.visible !== false && !child.disabled);
-      if (first) this.focusItem(first.id);
+      for (const child of item.children) {
+        const next = this.#itemControl(child.id);
+        if (!next?.getClientRects().length) continue;
+        next.focus();
+        break;
+      }
       return;
     }
-    if (!item) return;
     if (event.key === 'ArrowRight' && item.children?.length) {
       event.preventDefault();
       this.expandItem(id);
@@ -443,7 +544,8 @@ export class WebMenu extends WebComponent<HTMLElement> {
         : event.key === 'End'
           ? controls.length - 1
           : (index + (event.key === 'ArrowDown' ? 1 : -1) + controls.length) % controls.length;
-    controls[next]?.focus();
+    const nextControl = controls[next];
+    if (nextControl) this.focusItem(nextControl.dataset.menuItem ?? '');
   };
 
   public constructor(element: HTMLElement, options: WebMenuOptions = {}) {
@@ -504,7 +606,6 @@ export class WebMenu extends WebComponent<HTMLElement> {
     const parsed = parseWebMenuConfiguration(value);
     this.close();
     this.#configuration = parsed;
-    this.#syncRestGoUser();
     this.#selectedItemId = parsed.selectedItemId;
     this.#collapsed = parsed.collapsed;
     this.#query = '';
@@ -519,6 +620,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     if (parsed.orientation === 'vertical')
       for (const item of webMenuItemPath(parsed.items, this.#selectedItemId).slice(0, -1))
         this.#expanded.add(item.id);
+    this.#syncRestGoUser();
     this.#render();
   }
   public get items(): readonly WebMenuItem[] {
@@ -539,6 +641,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.#expanded = new Set(
       [...expanded].filter((id) => webMenuItemPath(parsed.items, id).length > 0),
     );
+    this.#syncRestGoUser();
     this.#render();
   }
   public get orientation(): WebMenuConfiguration['orientation'] {
@@ -566,15 +669,18 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.#patchConfiguration({ appearance: value });
   }
   public get selectedItemId(): string {
+    if (this.#observePrivileges && !activeItemPath(this.#visibleItems(), this.#selectedItemId).length)
+      return '';
     return this.#selectedItemId;
   }
   public set selectedItemId(value: string) {
-    if (value && !webMenuItemPath(this.#configuration.items, value).length)
-      throw new RangeError(`Unknown menu item: ${value}`);
+    const path = webMenuItemPath(this.#configuration.items, value);
+    if (value && !path.length) throw new RangeError(`Unknown menu item: ${value}`);
+    if (value && this.#observePrivileges && !activeItemPath(this.#visibleItems(), value).length)
+      return;
     this.#selectedItemId = value;
     if (this.orientation === 'vertical')
-      for (const item of webMenuItemPath(this.#configuration.items, value).slice(0, -1))
-        this.#expanded.add(item.id);
+      for (const item of path.slice(0, -1)) this.#expanded.add(item.id);
     this.#render();
   }
   public get collapsed(): boolean {
@@ -638,33 +744,33 @@ export class WebMenu extends WebComponent<HTMLElement> {
   public toggleItem(id: string): void {
     this.#setExpanded(id, !this.#expanded.has(id));
   }
+  #itemControl(id: string): HTMLElement | undefined {
+    return Array.from(
+      this.element.querySelectorAll<HTMLElement>('.wr-menu-item:not([aria-disabled="true"])'),
+    ).find((control) => control.dataset.menuItem === id);
+  }
   public focusItem(id: string): void {
-    for (const control of this.element.querySelectorAll<HTMLElement>('.wr-menu-item'))
-      if (control.dataset.menuItem === id) {
-        control.focus();
-        return;
-      }
+    if (activeItemPath(this.#visibleItems(), id).length) this.#itemControl(id)?.focus();
   }
   public activateItem(id: string): void {
-    const path = webMenuItemPath(this.#configuration.items, id);
+    const path = activeItemPath(this.#visibleItems(), id);
     const item = path.at(-1);
-    if (
-      !this.enabled ||
-      !item ||
-      (item.kind && item.kind !== 'item') ||
-      path.some((entry) => entry.visible === false || entry.disabled)
-    )
-      return;
+    if (!this.enabled || !item) return;
     if (item.children?.length && !item.href && !item.page) {
       this.toggleItem(id);
       return;
     }
     const detail: WebMenuItemEvent = {
-      item: structuredClone(item),
+      item: structuredClone(webMenuItemPath(this.#configuration.items, id).at(-1) ?? item),
       itemId: id,
       path: path.map((entry) => entry.id),
     };
-    if (!this.emit('OnItemClick', detail) || this.#disposed) return;
+    if (
+      !this.emit('OnItemClick', detail) ||
+      this.#disposed ||
+      (this.#observePrivileges && !activeItemPath(this.#visibleItems(), id).length)
+    )
+      return;
     this.#selectedItemId = id;
     this.emit('OnSelectionChange', detail);
     if (this.#disposed) return;
@@ -673,7 +779,8 @@ export class WebMenu extends WebComponent<HTMLElement> {
       this.close();
     }
     this.#render();
-    this.#navigate(item.page ?? '', item.href ?? '', item.target);
+    if (!this.#observePrivileges || activeItemPath(this.#visibleItems(), id).length)
+      this.#navigate(item.page ?? '', item.href ?? '', item.target);
   }
   public open(): void {
     if (this.#options.interactive === false || this.#disposed || !this.enabled) return;
@@ -747,8 +854,8 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.close();
     this.#disposed = true;
     this.closeUserSettings();
-    this.#unbindRestGoUser?.();
-    this.#unbindRestGoUser = undefined;
+    this.#restGoBinding?.dispose();
+    this.#restGoBinding = undefined;
     for (const dispose of this.#definitionHandlers.values()) dispose();
     this.#definitionHandlers.clear();
     this.#themeObserver?.disconnect();
@@ -771,13 +878,13 @@ export class WebMenu extends WebComponent<HTMLElement> {
     super.dispose();
   }
   #setExpanded(id: string, expanded: boolean): void {
-    const path = webMenuItemPath(this.#configuration.items, id);
+    const items = this.#visibleItems();
+    const path = activeItemPath(items, id);
     const item = path.at(-1);
-    if (!item?.children?.length || path.some((entry) => entry.disabled || entry.visible === false))
-      return;
+    if (!item?.children?.length) return;
     if (this.#collapsed && !this.#mobile) this.#collapsed = false;
     if (expanded && (this.#configuration.accordion || this.orientation === 'horizontal')) {
-      const siblings = path.length > 1 ? (path.at(-2)?.children ?? []) : this.#configuration.items;
+      const siblings = path.length > 1 ? (path.at(-2)?.children ?? []) : items;
       const closeBranch = (entry: WebMenuItem): void => {
         this.#expanded.delete(entry.id);
         for (const child of entry.children ?? []) closeBranch(child);
@@ -794,10 +901,13 @@ export class WebMenu extends WebComponent<HTMLElement> {
       };
       close(item);
     }
+    const authoredItem = webMenuItemPath(this.#configuration.items, id).at(-1) ?? item;
     this.#render();
     this.focusItem(id);
+    if (this.#disposed || (this.#observePrivileges && !activeItemPath(this.#visibleItems(), id).length))
+      return;
     this.emit('OnItemToggle', {
-      item: structuredClone(item),
+      item: structuredClone(authoredItem),
       itemId: id,
       path: path.map((entry) => entry.id),
       expanded,
@@ -854,6 +964,14 @@ export class WebMenu extends WebComponent<HTMLElement> {
       this.close();
       return;
     }
+    const items = this.#visibleItems();
+    if (this.#observePrivileges && items !== this.#renderedPrivilegeItems) {
+      if (!activeItemPath(items, this.#selectedItemId).length) this.#selectedItemId = '';
+      for (const id of this.#expanded)
+        if (!activeItemPath(items, id).at(-1)?.children?.length) this.#expanded.delete(id);
+    }
+    this.#renderedPrivilegeItems = this.#observePrivileges ? items : undefined;
+    this.#renderedPrivilegeTag = this.#restGoBinding?.privilegeTag;
     this.#mobile = mobile;
     const collapsed = this.#collapsed && !mobile && this.orientation === 'vertical';
     const layoutConfiguration = { ...this.#configuration, collapsed: this.#collapsed };
@@ -915,7 +1033,8 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.element.dataset.menuMobile = String(mobile);
     this.element.dataset.menuCollapsed = String(collapsed);
     this.element.dataset.menuStatic = String(this.#options.interactive === false);
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focus = document.activeElement;
+    const focused = focus instanceof HTMLElement && this.element.contains(focus) ? focus : null;
     const focusedItem = focused?.dataset.menuItem;
     const focusedAction = focused?.dataset.menuAction;
     const scrollTop =
@@ -924,7 +1043,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.#disposePopovers = undefined;
     const panel = createWebMenuPanel(
       document,
-      { ...this.#configuration, user: this.#projectedUser() },
+      { ...this.#configuration, items, user: this.#projectedUser() },
       {
         idPrefix: this.#idPrefix,
         themeMode: this.#themeMode(),
@@ -991,8 +1110,15 @@ export class WebMenu extends WebComponent<HTMLElement> {
     if (navigation) navigation.scrollTop = scrollTop;
     if (!mobile && this.orientation === 'horizontal' && this.#options.interactive !== false)
       this.#disposePopovers = bindWebMenuPopovers(this.element);
-    if (focusedItem && focused && !focused.isConnected) this.focusItem(focusedItem);
-    else if (focusedAction && focused && !focused.isConnected)
+    if (focusedItem && focused && !focused.isConnected) {
+      if (activeItemPath(items, focusedItem).length) this.#itemControl(focusedItem)?.focus();
+      else if (this.#observePrivileges) {
+        const fallback = panel.querySelectorAll<HTMLElement>(
+          '.wr-menu-item:not([aria-disabled="true"]), .wr-menu-search-input, button:not(:disabled)',
+        );
+        Array.from(fallback).find((control) => control.getClientRects().length > 0)?.focus();
+      }
+    } else if (focusedAction && focused && !focused.isConnected)
       for (const control of this.element.querySelectorAll<HTMLElement>('[data-menu-action]'))
         if (control.dataset.menuAction === focusedAction) {
           control.focus();

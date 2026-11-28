@@ -263,6 +263,7 @@ try {
                 'renderer Menu subtree removal undo passed:',
                 'renderer Menu mobile icon position passed:',
                 'renderer Menu RestGO user binding controls passed:',
+                'renderer Menu RestGO privileges passed:',
                 'renderer Menu user settings option passed:',
                 'renderer Menu user settings language passed:',
                 'renderer Menu account link URLs passed:',

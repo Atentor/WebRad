@@ -370,6 +370,13 @@ export function App(): ReactElement {
     output: false,
   });
   const project = projectState.project;
+  const menuPrivilegeBaseUrl = project?.settings.restGo.enabled
+    ? project.settings.restGo.baseUrl.trim()
+    : '';
+  const loadMenuPrivileges = useCallback(
+    () => window.webrad.restgoDevelopment.privileges({ baseUrl: menuPrivilegeBaseUrl }),
+    [menuPrivilegeBaseUrl],
+  );
   const parametersPage = project?.pages.find((page) => page.id === parametersPageId) ?? null;
   useEffect(() => {
     const receiveDraftState = (event: Event): void => {
@@ -3720,6 +3727,7 @@ export function App(): ReactElement {
             assets={project?.assets ?? []}
             onSave={saveMenuConfiguration}
             sharedUsage={sharedMenuUsage}
+            loadPrivileges={menuPrivilegeBaseUrl ? loadMenuPrivileges : undefined}
             onClose={() => setMenuConfiguratorComponentId(null)}
           />
         )}

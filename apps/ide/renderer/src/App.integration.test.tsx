@@ -255,6 +255,7 @@ function createBridgeHarness(seed: ProjectSession): BridgeHarness {
       login: vi.fn(),
       logout: vi.fn(),
       token: vi.fn(),
+      privileges: vi.fn(async () => []),
     },
     restgoAdmin: {
       status: vi.fn(async (request) => ({

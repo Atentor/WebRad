@@ -10,6 +10,11 @@ import type {
   RestGoClientOptions,
   RestGoCurrentUser,
   RestGoLoginResult,
+  RestGoManageableUsersOptions,
+  RestGoManageableUsersPage,
+  RestGoPrivilege,
+  RestGoPrivilegeAssignment,
+  RestGoRequestOptions,
   RestGoSession,
   RestGoSuccess,
   RestGoUser,
@@ -80,6 +85,28 @@ export class RestGoClient {
 
   getUser(): Promise<RestGoResult<RestGoUser | null>> {
     return this.auth.getUser();
+  }
+
+  getPrivilegeTag(): Promise<RestGoResult<string | null>> {
+    return this.auth.getPrivilegeTag();
+  }
+
+  listPrivileges(options?: RestGoRequestOptions): Promise<RestGoResult<RestGoPrivilege[]>> {
+    return this.auth.listPrivileges(options);
+  }
+
+  listManageableUsers(
+    options?: RestGoManageableUsersOptions,
+  ): Promise<RestGoResult<RestGoManageableUsersPage>> {
+    return this.auth.listManageableUsers(options);
+  }
+
+  updateUserPrivilege(
+    userId: string,
+    privilegeTag: string,
+    options?: RestGoRequestOptions,
+  ): Promise<RestGoResult<RestGoPrivilegeAssignment>> {
+    return this.auth.updateUserPrivilege(userId, privilegeTag, options);
   }
 
   /** Last server-confirmed identity, or null before authentication/restoration. */

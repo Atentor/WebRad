@@ -1,5 +1,14 @@
 # Release checklist for agents and maintainers
 
+## Menu item privileges
+
+The Menu smoke saves two privilege tags on a hidden item and one tag on a
+disabled item through the configuration dialog. It checks the saved model
+and both anonymous F9 viewports, including rejection of click and keyboard
+activation. Both runners require `renderer Menu RestGO privileges passed:`.
+The RestGO browser fixture reads the session's tag and the catalog through the
+compiled SDK with a user JWT.
+
 ## Designer component recovery outside the page
 
 The Designer smoke places the example Label beyond the right and bottom page

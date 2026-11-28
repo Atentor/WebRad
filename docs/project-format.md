@@ -343,6 +343,14 @@ When enabled, runtime projects the application's RestGO session into the profile
 authenticated identity is never serialized. The manual profile values remain saved
 for editing and design previews. Menu schema 1 and project format 2 are unchanged.
 
+Menu items can store an optional `allowedPrivilegeTags` array and
+`deniedBehavior` set to `hide` or `disable`. Tags use the exact, case-sensitive
+RestGo identifiers. Each tag must contain 1 to 16 printable characters and be
+unique within the item. An omitted or empty list adds no access rule, and an
+omitted behavior defaults to `hide`. Only the rule is saved in the
+configuration. The running application reads the current tag from the user
+session. Menu schema 1 and project format 2 are unchanged.
+
 `WebMenu.props.configuration` stores a `schemaVersion: 1` menu with stable-ID
 recursive items, brand/profile data, appearance and responsive behavior. Menus
 may enable the optional application Light/Dark action through the configuration's

@@ -81,7 +81,7 @@ the definition's interactions, or open it through the Explorer. Shared edits
 have their undo history in the definition document.
 
 - **Items**: stable IDs, icons, descriptions, badges, destinations, visibility,
-  disabled state, ordering and nested levels.
+  disabled state, RestGO privileges, ordering and nested levels.
 - **Brand & user**: logo, photo, name, description and presence. Images accept
   Project Assets paths; profiles without photos use initials.
 - **Appearance**: light/dark themes, colors, spacing, icons, indentation and
@@ -91,6 +91,45 @@ have their undo history in the definition document.
 
 The preview switches between desktop and mobile. Save Menu records one command;
 Cancel and Escape discard the draft. F9 runs the compiled application.
+
+### Restrict an item by RestGO privilege
+
+1. In RestGo 1.7.3 or later, create and assign privilege tags under
+   **Authentication**. Configure the project's RestGO integration in WebRAD.
+2. In **Configure Menu > Items**, select an item and open **RestGO privileges**.
+   Add the tags allowed to use it, such as `financeiro` and `gestor`. The
+   catalog uses the IDE's **Development login** when available. You can also
+   enter the exact tags manually. Tags are case-sensitive.
+3. Under **Without privilege**, choose **Hide item** or **Disable item**. Save
+   the Menu and use F9 to try it with the application's login.
+
+An item with an empty list keeps its usual visibility and enabled state. When
+the list has entries, the current user's tag must match any of them. Without a
+matching session, **Hide item** removes the item and its submenu from the Menu.
+**Disable item** keeps the item visible and blocks navigation, actions and
+submenu expansion. A child's own rule also applies when its parent is
+accessible. These rules apply independently of the Menu's optional profile.
+
+The Designer and configuration preview show the configured items. F9 and the
+published application apply the rules using the application's RestGO session.
+Use privilege restrictions on the published RestGo endpoints to authorize
+direct requests. Set an access check on any application page that should also
+require a privilege when opened by its URL.
+
+In TypeScript, configure an existing item by its stable ID.
+
+```ts
+Menu1.updateItem('reports', {
+  allowedPrivilegeTags: ['financeiro', 'gestor'],
+  deniedBehavior: 'disable',
+});
+```
+
+Read `RestGO.CurrentUser?.privilegeTag` for the local user or call
+`RestGO.auth.getPrivilegeTag()` to revalidate the session. See
+[RestGO SDK](restgo-sdk.md) for the catalog and delegation methods.
+
+### Bind the profile to RestGO
 
 In **Brand & user > User profile**, enable **Show user profile** and **Bind to
 current RestGO user** to use the application's authenticated SDK session. Enable

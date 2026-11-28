@@ -26,7 +26,7 @@ export interface TransportRequest extends RestGoRequestOptions {
   binary?: boolean;
   /** Resumable writes must reconcile their offset after session renewal. */
   retryUnauthorized?: boolean;
-  /** A prepared GraphQL request must stay bound to the initiating user session. */
+  /** Keep the request bound to the initiating user session while preparing credentials. */
   requireStableSession?: boolean;
 }
 
@@ -85,6 +85,10 @@ export class RestGoTransport {
   async request<T>(path: string, options: TransportRequest = {}): Promise<RestGoResult<T>> {
     let usedSessionToken: string | undefined;
     let usedSessionVersion: number | undefined;
+    let usedSessionUserId: string | undefined;
+    const wasSessionReplaced = () =>
+      usedSessionVersion !== this.sessionVersion() ||
+      Boolean(usedSessionUserId && usedSessionUserId !== this.session()?.user.id);
     try {
       if (options.signal?.aborted) return failure('RestGo request was aborted.', 'ABORTED');
       const mode = options.auth ?? 'auto';
@@ -94,9 +98,14 @@ export class RestGoTransport {
       }
       if (!options.token && (mode === 'session' || (mode === 'auto' && this.session()))) {
         const sessionVersion = this.sessionVersion();
+        const userId = options.requireStableSession ? this.session()?.user.id : undefined;
         const prepared = await this.prepareSession();
         if (prepared.error) return prepared;
-        if (options.requireStableSession && sessionVersion !== this.sessionVersion()) {
+        if (
+          options.requireStableSession &&
+          (sessionVersion !== this.sessionVersion() ||
+            (userId && userId !== this.session()?.user.id))
+        ) {
           return failure(
             'The RestGo session changed before the request.',
             'AUTH_OPERATION_CANCELLED',
@@ -119,7 +128,10 @@ export class RestGoTransport {
         credential = this.apiToken;
       }
       if (credential) headers.set('Authorization', credential);
-      if (usedSessionToken) usedSessionVersion = this.sessionVersion();
+      if (usedSessionToken) {
+        usedSessionVersion = this.sessionVersion();
+        if (options.requireStableSession) usedSessionUserId = session?.user.id;
+      }
       let body: FormData | Blob | string | undefined;
       if (options.body instanceof FormData || options.body instanceof Blob) {
         body = options.body;
@@ -172,7 +184,7 @@ export class RestGoTransport {
         }
         if (response.status === 401 && usedSessionToken && !options.skipUnauthorized) {
           if (options.signal?.aborted) return failure('RestGo request was aborted.', 'ABORTED');
-          if (usedSessionVersion !== this.sessionVersion())
+          if (wasSessionReplaced())
             return failure(
               'The session changed while the request was in flight.',
               'AUTH_OPERATION_CANCELLED',
@@ -181,7 +193,10 @@ export class RestGoTransport {
             usedSessionToken,
             options.sessionAuthority ?? false,
           );
-          if (usedSessionVersion !== this.sessionVersion())
+          if (
+            usedSessionVersion !== this.sessionVersion() ||
+            (usedSessionUserId && renewed.data && usedSessionUserId !== renewed.data.user.id)
+          )
             return failure(
               'The session changed while the request was in flight.',
               'AUTH_OPERATION_CANCELLED',

@@ -32,6 +32,8 @@ export interface RestGoUser {
   avatarUrl: string | null;
   active: boolean;
   emailConfirmed: boolean;
+  /** Case-sensitive tag from the server. Absent on older RestGo servers. */
+  privilegeTag?: string;
 }
 
 /** Readonly projection of the last server-confirmed user identity. */
@@ -41,7 +43,33 @@ export interface RestGoCurrentUser {
   readonly id: string;
   readonly emailconfirmed: boolean;
   readonly ativo: boolean;
+  readonly privilegeTag?: string;
 }
+
+export interface RestGoPrivilege {
+  tag: string;
+  name: string;
+  description: string;
+}
+
+export interface RestGoPrivilegeAssignment {
+  id: string;
+  privilegeTag: string;
+}
+
+export interface RestGoManageableUser extends RestGoPrivilegeAssignment {
+  email: string;
+  fullName: string;
+}
+
+export interface RestGoManageableUsersPage extends RestGoListPage<RestGoManageableUser> {
+  assignablePrivileges: RestGoPrivilege[];
+}
+
+export type RestGoManageableUsersOptions = Pick<
+  RestGoListOptions,
+  'page' | 'pageSize' | 'q' | 'signal'
+>;
 
 export interface RestGoManagedUser extends Omit<RestGoUser, 'avatarUrl'> {
   avatarUrl?: string;

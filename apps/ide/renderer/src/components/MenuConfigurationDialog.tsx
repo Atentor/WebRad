@@ -24,6 +24,7 @@ import {
   type ProjectAsset,
   type ResolvedThemeMode,
 } from '@webrad/project-model';
+import { isRestGoPrivilegeTag } from '@webrad/restgo-sdk';
 import { WebMenu } from '@webrad/runtime/menu';
 import {
   createDefaultWebMenuConfiguration,
@@ -47,6 +48,21 @@ interface RemovedMenuItem {
   readonly index: number;
   readonly activeItemId: string;
 }
+
+interface MenuPrivilege {
+  readonly tag: string;
+  readonly name: string;
+  readonly description: string;
+}
+
+type LoadMenuPrivileges = () => Promise<readonly MenuPrivilege[]>;
+
+type MenuPrivilegeCatalog = {
+  readonly loader: LoadMenuPrivileges;
+} & (
+  | { readonly status: 'loading' | 'unavailable' }
+  | { readonly status: 'ready'; readonly privileges: readonly MenuPrivilege[] }
+);
 
 function newItemId(label: string, used: ReadonlySet<string>): string {
   const base =
@@ -77,6 +93,184 @@ function Field({
   );
 }
 
+function MenuItemPrivilegesEditor({
+  item,
+  expanded,
+  onExpandedChange,
+  catalog,
+  canLoadCatalog,
+  onLoadCatalog,
+  onChange,
+}: {
+  readonly item: WebMenuItem;
+  readonly expanded: boolean;
+  readonly onExpandedChange: (expanded: boolean) => void;
+  readonly catalog: MenuPrivilegeCatalog | null;
+  readonly canLoadCatalog: boolean;
+  readonly onLoadCatalog: () => void;
+  readonly onChange: (changes: Partial<Omit<WebMenuItem, 'id'>>) => void;
+}): ReactElement {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  const [input, setInput] = useState('');
+  const [error, setError] = useState('');
+  const tags = item.allowedPrivilegeTags ?? [];
+  const tag = input.trim();
+  const query = tag.toLowerCase();
+  const matches =
+    catalog?.status === 'ready'
+      ? catalog.privileges.filter(({ name, tag }) =>
+          `${name} ${tag}`.toLowerCase().includes(query),
+        )
+      : [];
+
+  function removeTag(tag: string): void {
+    onChange({ allowedPrivilegeTags: tags.filter((selected) => selected !== tag) });
+    setError('');
+  }
+
+  function addTag(): void {
+    if (tag === '') return;
+    if (!isRestGoPrivilegeTag(tag)) {
+      setError('Use a printable tag of up to 16 characters.');
+      return;
+    }
+    if (tags.includes(tag)) {
+      setError('This tag is already selected.');
+      return;
+    }
+    onChange({ allowedPrivilegeTags: [...tags, tag] });
+    setInput('');
+    setError('');
+    inputRef.current?.focus();
+  }
+
+  return (
+    <details
+      className="wr-menu-editor-privileges"
+      data-menu-editor-privileges
+      open={expanded}
+      onToggle={(event) => onExpandedChange(event.currentTarget.open)}
+    >
+      <summary>RestGO privileges{tags.length > 0 ? ` (${tags.length})` : ''}</summary>
+      <div className="wr-menu-editor-privilege-body">
+        <p>Match any selected tag. Leave the list empty for unrestricted access.</p>
+        {tags.length > 0 && (
+          <ul className="wr-menu-editor-privilege-tags" aria-label="Allowed privilege tags">
+            {tags.map((selected) => (
+              <li key={selected}>
+                <code>{selected}</code>
+                <button
+                  type="button"
+                  aria-label={`Remove privilege ${selected}`}
+                  onClick={() => {
+                    removeTag(selected);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <Icon name="close" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="wr-menu-editor-privilege-controls">
+          <Field label="Search or enter a tag">
+            <input
+              ref={inputRef}
+              data-menu-privilege-input
+              type="search"
+              autoComplete="off"
+              spellCheck={false}
+              value={input}
+              aria-invalid={error !== ''}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(event) => {
+                setInput(event.currentTarget.value);
+                setError('');
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                if (!event.repeat) addTag();
+              }}
+            />
+          </Field>
+          <button type="button" data-menu-privilege-add disabled={tag === ''} onClick={addTag}>
+            Add tag
+          </button>
+        </div>
+        {error && (
+          <p id={errorId} className="wr-menu-editor-privilege-error" role="alert">
+            {error}
+          </p>
+        )}
+        {catalog?.status === 'ready' &&
+          (matches.length > 0 ? (
+            <div
+              className="wr-menu-editor-privilege-catalog"
+              role="group"
+              aria-label="RestGO catalog"
+            >
+              {matches.map(({ tag, name, description }) => (
+                <label key={tag} title={description}>
+                  <input
+                    type="checkbox"
+                    checked={tags.includes(tag)}
+                    onChange={(event) => {
+                      if (event.currentTarget.checked) {
+                        onChange({ allowedPrivilegeTags: [...tags, tag] });
+                      } else {
+                        removeTag(tag);
+                      }
+                    }}
+                  />
+                  <span>{name}</span>
+                  <code>{tag}</code>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p role="status">
+              {query ? 'No matching privileges.' : 'The RestGO catalog has no privileges.'}
+            </p>
+          ))}
+        {catalog?.status === 'loading' && <p role="status">Loading RestGO privileges…</p>}
+        {canLoadCatalog && catalog?.status !== 'ready' && catalog?.status !== 'loading' && (
+          <div className="wr-menu-editor-privilege-catalog-status">
+            {catalog?.status === 'unavailable' && (
+              <p role="status">
+                Catalog unavailable. Check the RestGO version and development login.
+              </p>
+            )}
+            <button type="button" onClick={onLoadCatalog}>
+              {catalog?.status === 'unavailable' ? 'Retry catalog' : 'Load catalog'}
+            </button>
+          </div>
+        )}
+        {!canLoadCatalog && (
+          <p>Configure a RestGO development login to browse the privilege catalog.</p>
+        )}
+        <Field label="Without privilege">
+          <select
+            data-menu-privilege-denied-behavior
+            disabled={tags.length === 0}
+            value={item.deniedBehavior ?? 'hide'}
+            onChange={(event) =>
+              onChange({
+                deniedBehavior: event.currentTarget.value === 'disable' ? 'disable' : 'hide',
+              })
+            }
+          >
+            <option value="hide">Hide item</option>
+            <option value="disable">Disable item</option>
+          </select>
+        </Field>
+      </div>
+    </details>
+  );
+}
+
 function MenuPreview({
   configuration,
   mobile,
@@ -96,6 +290,7 @@ function MenuPreview({
     if (!ref.current) return;
     const element = ref.current;
     const menu = new WebMenu(element, {
+      designTime: true,
       viewportWidth: mobile ? 390 : 1440,
       onThemeToggle: () => setPreviewMode((current) => (current === 'dark' ? 'light' : 'dark')),
     });
@@ -139,6 +334,7 @@ export function MenuConfigurationDialog({
   onSave,
   onClose,
   sharedUsage,
+  loadPrivileges,
 }: {
   readonly component: ComponentNode;
   readonly pages: readonly PageModel[];
@@ -146,6 +342,7 @@ export function MenuConfigurationDialog({
   readonly onSave: (configuration: WebMenuConfiguration) => void;
   readonly onClose: () => void;
   readonly sharedUsage?: number;
+  readonly loadPrivileges?: LoadMenuPrivileges;
 }): ReactElement {
   const { mode } = useContext(ProjectThemeContext);
   const titleId = useId();
@@ -166,6 +363,9 @@ export function MenuConfigurationDialog({
   const [mobile, setMobile] = useState(false);
   const [removedItems, setRemovedItems] = useState<readonly RemovedMenuItem[]>([]);
   const [restoredItemId, setRestoredItemId] = useState<string | null>(null);
+  const [privilegesExpanded, setPrivilegesExpanded] = useState(false);
+  const [privilegeCatalog, setPrivilegeCatalog] = useState<MenuPrivilegeCatalog | null>(null);
+  const catalog = privilegeCatalog?.loader === loadPrivileges ? privilegeCatalog : null;
   const flat = flattenMenuItems(draft.items);
   const location = flat.find((entry) => entry.item.id === selected);
   const item = location?.item;
@@ -200,6 +400,26 @@ export function MenuConfigurationDialog({
     key: K,
     value: WebMenuConfiguration[K],
   ): void => setDraft((current) => ({ ...current, [key]: value }));
+  const loadPrivilegeCatalog = (): void => {
+    if (!loadPrivileges || catalog?.status === 'loading' || catalog?.status === 'ready') return;
+    setPrivilegeCatalog({ loader: loadPrivileges, status: 'loading' });
+    void Promise.resolve()
+      .then(loadPrivileges)
+      .then(
+        (privileges) =>
+          setPrivilegeCatalog((current) =>
+            current?.loader === loadPrivileges
+              ? { loader: loadPrivileges, status: 'ready', privileges }
+              : current,
+          ),
+        () =>
+          setPrivilegeCatalog((current) =>
+            current?.loader === loadPrivileges
+              ? { loader: loadPrivileges, status: 'unavailable' }
+              : current,
+          ),
+      );
+  };
   const changeItem = (changes: Partial<Omit<WebMenuItem, 'id'>>): void => {
     if (changes.label !== undefined && newItemIds.current.has(selected)) {
       const used = new Set(
@@ -328,7 +548,7 @@ export function MenuConfigurationDialog({
     if (event.key !== 'Tab') return;
     const controls = [
       ...(dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled),input,select,textarea,a[href]',
+        'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary',
       ) ?? []),
     ].filter((element) => element.getClientRects().length > 0);
     const first = controls[0];
@@ -606,6 +826,21 @@ export function MenuConfigurationDialog({
                             </label>
                           ))}
                         </div>
+                        {(item.kind === undefined || item.kind === 'item') && (
+                          <MenuItemPrivilegesEditor
+                            key={item.id}
+                            item={item}
+                            expanded={privilegesExpanded}
+                            onExpandedChange={(expanded) => {
+                              setPrivilegesExpanded(expanded);
+                              if (expanded && catalog === null) loadPrivilegeCatalog();
+                            }}
+                            catalog={catalog}
+                            canLoadCatalog={loadPrivileges !== undefined}
+                            onLoadCatalog={loadPrivilegeCatalog}
+                            onChange={changeItem}
+                          />
+                        )}
                         <p className="wr-modal-description">
                           Items without a page or link run OnItemClick. Submenus support up to 12
                           levels. New item IDs follow their labels until saved; saved IDs remain

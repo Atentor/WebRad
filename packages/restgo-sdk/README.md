@@ -82,6 +82,14 @@ for typed results, CurrentUser, Interaction events, restore, and refresh.
 - Auth events are `INITIAL_SESSION`, `SIGNED_IN`, `SIGNED_OUT`,
   `SESSION_VALIDATED`, `TOKEN_REFRESHED`, and `USER_UPDATED`.
 
+With RestGo 1.7.3 or later, the user and `CurrentUser` include the optional
+`privilegeTag`. Use `getPrivilegeTag()` to revalidate it, `listPrivileges()`
+to read the catalog, `listManageableUsers({ page?, pageSize?, q? })` to read
+delegated users and available assignments, and
+`updateUserPrivilege(userId, privilegeTag)` to assign an authorized tag. Those
+methods are available on both the client and `auth`. Catalog and delegation
+require the user's JWT. See the [user privileges guide](../../docs/restgo-sdk.md#user-privileges).
+
 Persistence options are `persistSession`, `sessionStorage` (`local`, `session`,
 `memory`), and `storageKey`. Records are bound to the normalized instance URL;
 unbound legacy records and other-server credentials are not sent. Unavailable

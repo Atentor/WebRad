@@ -1,4 +1,9 @@
-import { createClient, type RestGoClient, type RestGoSession } from '@webrad/restgo-sdk';
+import {
+  createClient,
+  type RestGoClient,
+  type RestGoPrivilege,
+  type RestGoSession,
+} from '@webrad/restgo-sdk';
 import { z } from 'zod';
 import type { RestGoAdminTarget } from '../shared/restgo-admin';
 import type { RestGoDevelopmentLogin, RestGoDevelopmentStatus } from '../shared/restgo-development';
@@ -93,8 +98,8 @@ export class RestGoDevelopmentService {
     }
   }
 
-  private client(baseUrl: string): RestGoClient {
-    return createClient(baseUrl, { persistSession: false, fetch: authFetch });
+  private client(baseUrl: string, autoRefreshToken = true): RestGoClient {
+    return createClient(baseUrl, { persistSession: false, autoRefreshToken, fetch: authFetch });
   }
 
   private async save(
@@ -200,6 +205,30 @@ export class RestGoDevelopmentService {
             'Sign in under RestGo connection > Development login, or enter a temporary Test JWT.',
           );
         return session.token;
+      } finally {
+        client.dispose();
+      }
+    });
+  }
+
+  public async privileges(
+    owner: number,
+    input: RestGoAdminTarget,
+  ): Promise<readonly RestGoPrivilege[]> {
+    const { baseUrl } = targetSchema.parse(input);
+    return this.exclusive(baseUrl, async () => {
+      // restore saves any rotated credentials before the read-only catalog request.
+      const client = this.client(baseUrl, false);
+      try {
+        if (!(await this.restore(owner, baseUrl, client)))
+          throw new Error('Sign in under RestGO integration > Connection > Development login.');
+        const result = await client.auth.listPrivileges();
+        if (result.error) {
+          if (result.error.status === 404 || result.error.status === 405)
+            throw new Error('The privilege catalog requires RestGo 1.7.3 or later.');
+          throw new Error('Could not load RestGo privileges. Check the development login.');
+        }
+        return result.data;
       } finally {
         client.dispose();
       }

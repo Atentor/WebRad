@@ -5,6 +5,7 @@ export { RestGoApiClient, RestGoDatabase, RestGoEndpoint } from './api';
 export type { RestGoDynamicResult, RestGoEndpointOptions, RestGoHttpMethod } from './api';
 export { RestGoError } from './errors';
 export type { RestGoErrorCode, RestGoResult } from './errors';
+export { isRestGoPrivilegeTag } from './privileges';
 export type * from './types';
 export * from './video-types';
 export { RestGoVideosClient, RestGoVideoUploadsClient } from './videos';

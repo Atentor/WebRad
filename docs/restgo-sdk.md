@@ -267,6 +267,7 @@ credential lifetime, while Project Settings controls browser persistence.
 | `logout()`                          | Session revocation result.               |
 | `getSession()`                      | Server-validated session or `null`.      |
 | `getUser()`                         | Server-validated user or `null`.         |
+| `getPrivilegeTag()`                 | Server-validated privilege tag or `null`. |
 | `refreshSession()`                  | Rotated session and credentials.         |
 | `onAuthStateChange(callback)`       | Directly returns `{ unsubscribe }`.      |
 
@@ -389,7 +390,7 @@ outside these events.
 const user = RestGO.CurrentUser;
 if (user) {
   Message(user.nome);
-  // Also: user.email, user.id, user.emailconfirmed, user.ativo.
+  // Also available: user.email, user.id, user.emailconfirmed, user.ativo, user.privilegeTag.
 }
 ```
 
@@ -403,6 +404,51 @@ It returns `null` without a session or during initial restoration. Await
 `RestGO.auth.ready` to wait for restoration. Reading does not make a request or
 prove current server validity; use `getUser()` for that. Independent clients
 expose the same property.
+
+## User privileges
+
+RestGo 1.7.3 and later include the case-sensitive `privilegeTag` on the user
+returned from login, session validation, refresh, and profile edits. The last
+confirmed tag is also available on `RestGO.CurrentUser?.privilegeTag`. Use
+`getPrivilegeTag()` for a server-validated read. Its data is `null` without an
+authenticated session or when the server omits the tag.
+
+```ts
+const privilege = await RestGO.getPrivilegeTag();
+if (privilege.error) throw privilege.error;
+Message(privilege.data ?? 'No privilege assigned');
+```
+
+These methods are available on `RestGO`, on `RestGO.auth`, and on independent
+SDK clients. Catalog and delegation requests use the signed-in user's JWT.
+
+| Method | RestGo endpoint | Result |
+| --- | --- | --- |
+| `listPrivileges({ signal? })` | `GET /auth/privileges` | Catalog entries with `tag`, `name`, and `description`. |
+| `listManageableUsers({ page?, pageSize?, q?, signal? })` | `GET /auth/delegation/users` | A page of users the caller may manage and `assignablePrivileges` for this caller. |
+| `updateUserPrivilege(userId, privilegeTag, { signal? })` | `PUT /auth/delegation/users/{id}/role` | The target user's UUID and assigned tag. |
+
+For example, to load the first page of manageable accounts and assign a tag
+selected by the operator:
+
+```ts
+const users = await RestGO.listManageableUsers({ page: 1, pageSize: 25 });
+if (users.error) throw users.error;
+const { data: accounts, assignablePrivileges } = users.data;
+const target = accounts[0];
+const privilege = assignablePrivileges.find(({ tag }) => tag === 'financeiro');
+if (target && privilege) {
+  const updated = await RestGO.updateUserPrivilege(target.id, privilege.tag);
+  if (updated.error) throw updated.error;
+  Message(updated.data.privilegeTag);
+}
+```
+
+Configure delegation in the RestGo dashboard. The assignment endpoint checks
+the signed-in user's permission to manage both the target's existing privilege
+and the requested privilege. It returns HTTP 403 for denied changes and 404
+when the target is unavailable to the caller. The caller's identity stays bound
+to the original request, and the assignment result describes the target user.
 
 ## Session refresh
 

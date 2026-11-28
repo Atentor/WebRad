@@ -447,6 +447,47 @@ async function runMenuSmokeWorkflow(
   await evaluate(
     `(() => {const select=${field('Search behavior')};if(!(select instanceof HTMLSelectElement)||select.disabled)throw new Error('Missing Menu search behavior');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'event');select.dispatchEvent(new Event('change',{bubbles:true}));})()`,
   );
+  await evaluate(
+    `[...document.querySelectorAll('.wr-menu-editor-tabs button')].find(button => button.textContent === 'Items').click()`,
+  );
+  const addRestrictedItem = async (
+    label: string,
+    tags: readonly string[],
+    deniedBehavior: 'hide' | 'disable',
+  ): Promise<void> => {
+    await evaluate(
+      `[...document.querySelectorAll('.wr-menu-editor-actions button')].find(button => button.textContent.trim() === 'Add item').click()`,
+    );
+    await input('Label', label);
+    await click('[data-menu-editor-privileges]:not([open]) > summary');
+    await ready(`Boolean(document.querySelector('[data-menu-editor-privileges][open]'))`);
+    const tagInput = `document.querySelector('[data-menu-privilege-input]')`;
+    for (const tag of tags) {
+      await evaluate(`(() => {
+        const control = ${tagInput};
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, ${JSON.stringify(tag)});
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await ready(`document.querySelector('[data-menu-privilege-add]')?.disabled === false`);
+      await click('[data-menu-privilege-add]');
+      await ready(
+        `document.querySelector(${JSON.stringify(`button[aria-label="Remove privilege ${tag}"]`)}) instanceof HTMLButtonElement`,
+      );
+    }
+    const behavior = `document.querySelector('[data-menu-privilege-denied-behavior]')`;
+    await ready(`${behavior} instanceof HTMLSelectElement && ${behavior}.value === 'hide'`);
+    if (deniedBehavior === 'disable') {
+      await evaluate(`(() => {
+        const select = ${behavior};
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'disable');
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await ready(`${behavior}.value === 'disable'`);
+    }
+    await click('[data-menu-editor-privileges][open] > summary');
+  };
+  await addRestrictedItem('Hidden reports', ['financeiro', 'gerente'], 'hide');
+  await addRestrictedItem('Disabled reports', ['financeiro'], 'disable');
   await click('.wr-menu-configuration-dialog button[type="submit"]');
   await ready(`document.querySelector('.wr-menu-configuration-dialog') === null`);
   for (const [label, value] of [
@@ -485,6 +526,15 @@ async function runMenuSmokeWorkflow(
       'Palette Menu must persist a shared definition reference and a separate authored class.',
     );
   const config = parseWebMenuConfiguration(sharedRoot.props.configuration);
+  const hiddenReports = config.items.find((item) => item.id === 'hidden-reports');
+  const disabledReports = config.items.find((item) => item.id === 'disabled-reports');
+  if (
+    hiddenReports?.allowedPrivilegeTags?.join(',') !== 'financeiro,gerente' ||
+    (hiddenReports.deniedBehavior ?? 'hide') !== 'hide' ||
+    disabledReports?.allowedPrivilegeTags?.join(',') !== 'financeiro' ||
+    disabledReports.deniedBehavior !== 'disable'
+  )
+    throw new Error('Menu privileges were not saved for both items.');
   options.log(
     'renderer native Menu persistence passed: palette insertion, stable definition reference, configuration stored once and separate authored TypeScript',
   );
@@ -701,6 +751,24 @@ async function runMenuSmokeWorkflow(
     throw new Error('Compiled Menu desktop Preview is not ready: ' + JSON.stringify(evidence));
   }
   const compiledFrame = frame;
+  const assertDeniedMenuItems = `(menu) => {
+    if (menu.querySelector('[data-menu-item="hidden-reports"]'))
+      throw new Error('The anonymous Menu rendered an item configured to hide.');
+    const disabled = menu.querySelector('[data-menu-item="disabled-reports"]');
+    if (!(disabled instanceof HTMLButtonElement) || !disabled.disabled || disabled.getAttribute('aria-disabled') !== 'true')
+      throw new Error('The anonymous Menu did not render the restricted item as disabled.');
+    let clicks = 0;
+    const onItemClick = () => { clicks++; };
+    menu.addEventListener('itemclick', onItemClick);
+    try {
+      disabled.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      disabled.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      if (clicks || disabled.hasAttribute('aria-current'))
+        throw new Error('A denied Menu item dispatched an action or selected itself.');
+    } finally {
+      menu.removeEventListener('itemclick', onItemClick);
+    }
+  }`;
   const evaluatePreviewCheck = async (source: string): Promise<unknown> => {
     // Serialize inside the frame: Electron can reject executeJavaScript with a
     // generic error that omits the assertion and its measurements.
@@ -718,6 +786,9 @@ async function runMenuSmokeWorkflow(
   const desktopViewport = await frame.executeJavaScript(
     '({ width: innerWidth, height: innerHeight })',
     true,
+  );
+  await evaluatePreviewCheck(
+    `(() => { (${assertDeniedMenuItems})(document.querySelector('[data-webrad-id="${id}"]')); return true; })()`,
   );
   const focusPreviewFrame = async (): Promise<void> => {
     // In an out-of-process iframe, enabling emulation updates document.hasFocus
@@ -883,6 +954,12 @@ async function runMenuSmokeWorkflow(
         'Menu mobile drawer lacks project scrollbar, modal focus, viewport sizing or scroll lock: ' +
           JSON.stringify(drawer),
       );
+    await evaluatePreviewCheck(
+      `(() => { (${assertDeniedMenuItems})(document.querySelector('[data-webrad-id="${id}"]')); return true; })()`,
+    );
+    options.log(
+      'renderer Menu RestGO privileges passed: per-item lists and policies persisted, desktop and mobile denial, disabled click and keyboard protection',
+    );
     await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: 'Escape',
