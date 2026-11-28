@@ -458,14 +458,6 @@ export const ProjectGraphQLOperationsSchema = z
           });
           continue;
         }
-        if (graphQLEndpointKey(lookup.database, lookup.runtime.table) === key) {
-          context.addIssue({
-            code: 'custom',
-            path: [...path, 'operationId'],
-            message: 'Select a query from another GraphQL endpoint.',
-          });
-          continue;
-        }
         const { displayFields, keyFields } = graphQLEditorLookupFields(lookup);
         for (const [field, fields] of [
           ['displayField', displayFields],

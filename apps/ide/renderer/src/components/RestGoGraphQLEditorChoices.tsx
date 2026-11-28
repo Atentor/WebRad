@@ -191,7 +191,7 @@ export function RestGoGraphQLEditorChoices({
             })}
           </div>
           {queries.length === 0 && (
-            <p>Save a query from another endpoint with defaults for its required parameters.</p>
+            <p>Save a Query with defaults for all its required parameters.</p>
           )}
           {query !== undefined && fields?.keyFields.length === 0 && (
             <p>Select an endpoint whose query returns a text or numeric key.</p>

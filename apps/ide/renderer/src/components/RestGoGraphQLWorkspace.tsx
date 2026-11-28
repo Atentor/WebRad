@@ -109,17 +109,7 @@ export function RestGoGraphQLWorkspace({
     }
   }, [schema]);
   const tableChoices = draft ? tables?.get(draft.table) : undefined;
-  const draftDatabase = draft?.database;
-  const draftTable = draft?.table;
-  const lookupQueries = useMemo(
-    () =>
-      operations.filter(
-        (operation) =>
-          (operation.database !== draftDatabase || operation.runtime.table !== draftTable) &&
-          canUseGraphQLEditorLookup(operation),
-      ),
-    [operations, draftDatabase, draftTable],
-  );
+  const lookupQueries = useMemo(() => operations.filter(canUseGraphQLEditorLookup), [operations]);
   const labelFields = [
     ...new Set([
       ...enabled.flatMap(({ spec }) => [

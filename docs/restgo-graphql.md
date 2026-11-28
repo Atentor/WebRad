@@ -188,9 +188,11 @@ choose its source. Each mutation action has its own field configuration.
 
 - **Fixed list** pairs a visible **Label** with the **Value** sent to GraphQL.
   For example, use `Active member` as the label and `member` as the value.
-- **GraphQL endpoint** uses the saved Query of another endpoint. For a
-  `categoryId` input, select `/name` as the **Display field** and `/id` as the
-  **Key field**. Required Query parameters need saved defaults.
+- **GraphQL endpoint** uses a saved Query from the same endpoint or another
+  endpoint. For a `categoryId` input, select `/name` as the **Display field**
+  and `/id` as the **Key field**. Required Query parameters need saved
+  defaults. The editor runs the Query independently of the grid's filters
+  and current page.
 
 Save the endpoint and the project. The Data Grid's Add or Edit dialog shows
 the configured control and sends its key using the input's GraphQL type.

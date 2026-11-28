@@ -43,8 +43,11 @@ action, first-field focus, focus restoration on Cancel, and feedback for draft
 and saving states. It exercises both explicit save paths and verifies that each
 writes only the intended record.
 The endpoint editor smoke configures a fixed ComboBox on an Insert input and
-reopens the endpoint to verify the persisted label and value. Keep this evidence
-in `renderer RestGO GraphQL operation editor passed:`.
+reopens the endpoint to verify the persisted label and value. It then switches
+the input to a query-backed ComboBox, chooses the same endpoint's saved Query,
+and maps `name` as the label and `id` as the key. Reopen again to verify the
+selected query and both mappings. Keep this evidence in
+`renderer RestGO GraphQL operation editor passed:`.
 The editor opens with a text field, a date field, and a switch for each Boolean.
 It also offers a fixed ComboBox and an independent query-backed ComboBox from
 another endpoint. The query supplies distinct label and key fields and loads

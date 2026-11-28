@@ -11,6 +11,10 @@ choices and typed mutation payloads. The focused compiled RestGO fixture passed
 on Windows after restoring the one-record page size following the external
 cursor scenario.
 
+The ComboBox also accepts the saved Query of the same endpoint. Its lookup
+uses saved defaults and independent pagination. Validation was not requested
+or run for this change.
+
 ## GraphQL Data Grid record editing and layout
 
 The Actions column fits its heading and the widest group of visible row actions.
