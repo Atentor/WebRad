@@ -341,18 +341,22 @@ async function buildHandler(
             event.sender.id,
             result.previewHtml,
             project.assets ?? [],
-            userDataPath !== undefined &&
-              project.settings.restGo.enabled &&
-              project.settings.restGo.persistSession &&
-              project.settings.restGo.sessionStorage === 'local'
-              ? {
-                  rootPath: request.rootPath,
-                  projectId: project.id,
-                  userDataPath,
-                  baseUrl: project.settings.restGo.baseUrl,
-                  storageKey: project.settings.restGo.storageKey,
-                }
-              : undefined,
+            {
+              externalLinks: true,
+              restGoSession:
+                userDataPath !== undefined &&
+                project.settings.restGo.enabled &&
+                project.settings.restGo.persistSession &&
+                project.settings.restGo.sessionStorage === 'local'
+                  ? {
+                      rootPath: request.rootPath,
+                      projectId: project.id,
+                      userDataPath,
+                      baseUrl: project.settings.restGo.baseUrl,
+                      storageKey: project.settings.restGo.storageKey,
+                    }
+                  : undefined,
+            },
           )
         : undefined;
     progress(result.success ? 'finished' : 'failed');

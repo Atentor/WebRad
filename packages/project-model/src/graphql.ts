@@ -21,19 +21,34 @@ export const GraphQLClientOperationIdsSchema = z
     'GraphQL operation IDs must be unique within a client.',
   );
 
+const graphQLEndpointKeySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,29}:[_A-Za-z][_0-9A-Za-z]{0,255}$/);
+
 export const GraphQLClientConfigurationSchema = z.union([
-  GraphQLClientOperationIdsSchema,
   z
     .object({
-      endpoint: z
-        .string()
-        .regex(/^[a-z][a-z0-9_]{0,29}:[_A-Za-z][_0-9A-Za-z]{0,255}$/)
-        .nullable(),
+      endpoints: z
+        .array(graphQLEndpointKeySchema)
+        .refine(
+          (keys) => new Set(keys).size === keys.length,
+          'GraphQL endpoint keys must be unique within a client.',
+        ),
     })
     .strict(),
+  z.object({ endpoint: graphQLEndpointKeySchema.nullable() }).strict(),
+  GraphQLClientOperationIdsSchema,
 ]);
 
 export type GraphQLClientConfiguration = z.infer<typeof GraphQLClientConfigurationSchema>;
+
+export function selectedGraphQLEndpointKeys(
+  configuration: GraphQLClientConfiguration | undefined,
+): readonly string[] {
+  if (configuration === undefined || Array.isArray(configuration)) return [];
+  if ('endpoints' in configuration) return configuration.endpoints;
+  return configuration.endpoint === null ? [] : [configuration.endpoint];
+}
 
 export function graphQLClientConfiguration(component: ComponentNode): GraphQLClientConfiguration {
   return component.type === 'WebGraphQLClient'
@@ -96,9 +111,10 @@ export function selectComponentGraphQLOperations(
   if (operations.length === 0) return [];
   const configuration = graphQLClientConfiguration(component);
   if (!Array.isArray(configuration)) {
+    const endpoints = new Set(selectedGraphQLEndpointKeys(configuration));
     return operations.filter(
       ({ database, runtime }) =>
-        graphQLEndpointKey(database, runtime.table) === configuration.endpoint,
+        endpoints.has(graphQLEndpointKey(database, runtime.table)),
     );
   }
   const ids = new Set(configuration);

@@ -219,7 +219,11 @@ export function ComboBoxConfigurationDialog({
                     });
                   }}
                 >
-                  <ApiClientOperationOptions endpoints={endpoints} queries={queries} />
+                  <ApiClientOperationOptions
+                    endpoints={endpoints}
+                    queries={queries}
+                    selectedQueryId={graphQL === undefined ? null : draft?.operationId}
+                  />
                 </select>
               </label>
               {graphQL === undefined && (
@@ -286,11 +290,20 @@ export function ComboBoxConfigurationDialog({
                 );
               })}
             </div>
-            {draft !== null && choices.lists.length === 0 && (
+            {draft !== null && graphQL === undefined && choices.lists.length === 0 && (
               <p className="wr-modal-description">
-                {graphQL === undefined
-                  ? 'Save a response schema containing a list in the API Client editor to select its fields.'
-                  : 'Save a query with selected output fields in RestGO > GraphQL.'}
+                Save a response schema containing a list in the API Client editor to select its
+                fields.
+              </p>
+            )}
+            {graphQL !== undefined && client !== undefined && queries.length === 0 && (
+              <p className="wr-modal-description">
+                Attach an endpoint with a saved Query to this GraphQL Client.
+              </p>
+            )}
+            {graphQL !== undefined && operation !== undefined && choices.fields.length === 0 && (
+              <p className="wr-modal-description">
+                Select output fields for this Query in RestGO &gt; GraphQL.
               </p>
             )}
           </div>

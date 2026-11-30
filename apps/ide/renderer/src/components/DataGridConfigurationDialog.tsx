@@ -410,7 +410,10 @@ export function DataGridConfigurationDialog({
       ...(Object.keys(customFieldLabels).length === 0
         ? {}
         : { editorFieldLabels: customFieldLabels }),
-      columns: reconcileColumnFieldPaths(draft.columns, fieldChoices),
+      columns:
+        graphQL !== undefined && draft.operationId !== null && query === undefined
+          ? draft.columns
+          : reconcileColumnFieldPaths(draft.columns, fieldChoices),
     });
   };
 
@@ -605,7 +608,11 @@ export function DataGridConfigurationDialog({
                       }));
                     }}
                   >
-                    <ApiClientOperationOptions endpoints={endpoints} queries={queries} />
+                    <ApiClientOperationOptions
+                      endpoints={endpoints}
+                      queries={queries}
+                      selectedQueryId={graphQL === undefined ? null : draft.operationId}
+                    />
                   </select>
                 </label>
                 {graphQL === undefined && (
@@ -640,7 +647,7 @@ export function DataGridConfigurationDialog({
                 )}
               </div>
               {graphQL !== undefined && client !== undefined && queries.length === 0 && (
-                <p>Select an endpoint with Query enabled in this GraphQL Client.</p>
+                <p>Attach an endpoint with a saved Query to this GraphQL Client.</p>
               )}
               {graphQL !== undefined && query !== undefined && (
                 <DataGridGraphQLSettings

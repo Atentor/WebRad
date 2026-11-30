@@ -1590,7 +1590,7 @@ export async function runRestGoBrowserSmoke(
       name: 'CustomerQueries',
       parentId: boundPage.rootComponentId,
       existingNames: [...boundPage.components, login, ...paymentComponents],
-      props: { graphQLOperationIds: { endpoint: 'demo:customers' } },
+      props: { graphQLOperationIds: { endpoints: ['demo:customers', 'demo:customerTiers'] } },
       events: { OnSuccess: 'GraphQLSucceeded' },
     });
     const gridConfiguration = createDefaultDataGridConfiguration();
@@ -1879,6 +1879,20 @@ export class index extends indexGenerated {
       );
     });
     this.element.append(query);
+    const tierQuery = document.createElement('button');
+    tierQuery.dataset.graphqlTiers = 'true';
+    tierQuery.textContent = 'Execute customer tier query';
+    tierQuery.addEventListener('click', () => {
+      void this.CustomerQueries.operation.GridCustomerTiers.execute({}, { first: 3 }).then(
+        ({ rows }) => {
+          this.element.dataset.graphQlTierResult = String(rows[0]?.tierCode) + ':' + rows[0]?.tierTitle;
+        },
+        (error: unknown) => {
+          this.element.dataset.graphQlTierError = error instanceof Error ? error.message : String(error);
+        },
+      );
+    });
+    this.element.append(tierQuery);
     const cursorQuery = document.createElement('button');
     cursorQuery.dataset.graphqlCursor = 'true';
     cursorQuery.textContent = 'Execute customer query from cursor';
@@ -2107,6 +2121,12 @@ export class index extends indexGenerated {
         'Undo did not restore the source values after direct boolean edits');
         if (page.dataset.graphQlClientEvent !== 'true') throw new Error('GraphQL Client success event did not fire');
         await waitForGrid(() => combo?.options[0]?.value === '1' && combo.options[0].textContent === 'Grid Alpha', 'GraphQL ComboBox did not map the option key and label');
+        document.querySelector('[data-graphql-tiers="true"]').click();
+        await waitForGrid(() => page.dataset.graphQlTierResult !== undefined || !!page.dataset.graphQlTierError, 'Query from the second attached GraphQL endpoint did not complete');
+        if (page.dataset.graphQlTierResult !== '1001:Standard tier' ||
+            gridCell() !== 'Grid Alpha' || combo.options[0]?.value !== '1') {
+          throw new Error(page.dataset.graphQlTierError || 'The second endpoint query changed the customers query or returned an unexpected result');
+        }
         if (gridAction('previous').disabled !== true || gridAction('page-size').value !== '1') throw new Error('GraphQL Data Grid initial pager mismatch');
         if (gridAction('previous').textContent !== 'Back a page' ||
             gridAction('next').textContent !== 'More customers' ||
@@ -2495,6 +2515,12 @@ export class index extends indexGenerated {
           (request.body?.variables as Readonly<Record<string, unknown>> | undefined)?.customerId ===
             2,
       ).length !== 1 ||
+      requests.filter(
+        (request) =>
+          request.route === '/gql/demo' &&
+          request.body?.operationName === 'GridCustomerTiers' &&
+          (request.body?.variables as Readonly<Record<string, unknown>> | undefined)?._wrFirst === 3,
+      ).length !== 1 ||
       graphQLMutations.length !== 3 ||
       graphQLMutations[0]?.rowId !== 1 ||
       graphQLMutations[0]?.name !== 'Grid Alpha Saved' ||
@@ -2534,7 +2560,7 @@ export class index extends indexGenerated {
     )
       throw new Error('GraphQL Data Grid cursor or mutation request mismatch.');
     log(
-      'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from a grouped endpoint, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, typed text/date/Boolean editor and mutation fields, fixed and cross-endpoint ComboBox labels and typed keys in Update and Insert, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
+      'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from two attached endpoints, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, typed text/date/Boolean editor and mutation fields, fixed and cross-endpoint ComboBox labels and typed keys in Update and Insert, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
         JSON.stringify({
           compactActions: Reflect.get(evidence, 'compactActions'),
           dataGridTheme: Reflect.get(evidence, 'dataGridTheme'),

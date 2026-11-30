@@ -28,6 +28,7 @@ import {
   chartSchemaChoices,
   safeParseProject,
   selectComponentGraphQLOperations,
+  selectedGraphQLEndpointKeys,
   type ProjectApplicationIcon,
   type ProjectSocialImage,
   type WebRadProject,
@@ -192,8 +193,8 @@ function validateRegistry(
         if (property.type === 'graphql-client-config') {
           const configuration = GraphQLClientConfigurationSchema.safeParse(value).data;
           const ids = Array.isArray(configuration) ? configuration : [];
-          const endpoint = Array.isArray(configuration) ? null : (configuration?.endpoint ?? null);
-          if ((ids.length > 0 || endpoint !== null) && !project.settings.restGo.enabled) {
+          const endpointKeys = selectedGraphQLEndpointKeys(configuration);
+          if ((ids.length > 0 || endpointKeys.length > 0) && !project.settings.restGo.enabled) {
             diagnostics.push({
               category: 'error',
               source: 'registry',
@@ -201,14 +202,19 @@ function validateRegistry(
               path: [...path, 'components', componentIndex, 'props', propertyName],
             });
           }
-          if (endpoint !== null && !graphQLEndpoints.has(endpoint)) {
+          endpointKeys.forEach((endpoint, index) => {
+            if (graphQLEndpoints.has(endpoint)) return;
+            const propertyPath =
+              configuration !== undefined && 'endpoints' in configuration
+                ? (['endpoints', index] as const)
+                : (['endpoint'] as const);
             diagnostics.push({
               category: 'error',
               source: 'registry',
               message: `The selected GraphQL endpoint "${endpoint}" is unavailable in the project.`,
-              path: [...path, 'components', componentIndex, 'props', propertyName, 'endpoint'],
+              path: [...path, 'components', componentIndex, 'props', propertyName, ...propertyPath],
             });
-          }
+          });
           ids.forEach((id, index) => {
             if (graphQLOperationIds.has(id)) return;
             diagnostics.push({

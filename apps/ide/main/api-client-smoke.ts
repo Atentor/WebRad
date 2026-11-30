@@ -40,6 +40,7 @@ async function ready(window: BrowserWindow, expression: string): Promise<void> {
       const instance = configuration?.querySelector('input[type="url"]');
       const development = document.querySelector('.wr-restgo-development-login');
       const fieldset = development?.querySelector('fieldset');
+      const graphQLClient = document.querySelector('.wr-graphql-client-dialog[open]');
       return {
         viewport: { width: innerWidth, height: innerHeight },
         dialog: document.querySelector('.wr-api-client-dialog') !== null,
@@ -47,6 +48,13 @@ async function ready(window: BrowserWindow, expression: string): Promise<void> {
         notes: [...document.querySelectorAll('.wr-api-client-dialog [role="note"], .wr-api-client-dialog [role="alert"]')].map(note => note.textContent),
         buttons: [...document.querySelectorAll('.wr-api-client-dialog button')].map(button => ({ label: button.getAttribute('aria-label'), text: button.textContent?.trim(), disabled: button.matches(':disabled') })),
         focused: document.activeElement?.getAttribute('aria-label'),
+        graphQLClient: graphQLClient && {
+          search: graphQLClient.querySelector('[aria-label="Search GraphQL endpoints"]')?.value,
+          status: graphQLClient.querySelector('[aria-label="GraphQL endpoint status"]')?.value,
+          endpoints: [...graphQLClient.querySelectorAll('input[type="checkbox"]')].map(
+            ({ value, checked, disabled }) => ({ value, checked, disabled }),
+          ),
+        },
         restGo: {
           mounted: workspace !== null,
           hidden: workspace !== null && workspace.closest('[hidden]') !== null,
@@ -186,6 +194,10 @@ function graphQLSmokeSchema(): object {
               argument('after', scalar('Cursor')),
               argument('filter', input('customersFilter')),
             ]),
+            field('customerTiersCollection', object('customerTiersConnection'), [
+              argument('first', scalar('Int')),
+              argument('after', scalar('Cursor')),
+            ]),
           ]),
           objectType('Mutation', [
             field('insertIntocustomersCollection', object('customersInsertResponse'), [
@@ -203,6 +215,15 @@ function graphQLSmokeSchema(): object {
           ]),
           objectType('customersEdge', [field('node', object('customers'))]),
           objectType('customers', [field('id', scalar('Int')), field('name', scalar('String'))]),
+          objectType('customerTiersConnection', [
+            field('edges', list(object('customerTiersEdge'))),
+            field('pageInfo', object('PageInfo')),
+          ]),
+          objectType('customerTiersEdge', [field('node', object('customerTiers'))]),
+          objectType('customerTiers', [
+            field('id', scalar('Int')),
+            field('name', scalar('String')),
+          ]),
           objectType('PageInfo', [
             field('hasNextPage', scalar('Boolean')),
             field('endCursor', scalar('Cursor')),
@@ -463,6 +484,23 @@ async function exerciseRestGoGraphQL(
     `document.querySelector('${nestedGroup}') === null &&
     document.querySelector('${workspace} button[type="submit"]')?.matches(':disabled') === true`,
   );
+  await click(window, `${workspace} [aria-label="New GraphQL endpoint"]`);
+  await setControl(window, '[aria-label="GraphQL table"]', 'customerTiers');
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(endpointName)})?.value === 'customerTiers'`,
+  );
+  await setControl(window, endpointName, 'Smoke Tiers');
+  await click(window, `${workspace} [aria-label="Enable Query"]`);
+  await click(window, `${workspace} .wr-restgo-graphql-selection label[title="name"] input`);
+  await clickText(window, 'Save endpoint', workspace);
+  await ready(
+    window,
+    `document.querySelectorAll('${workspace} .wr-restgo-endpoint-list-item').length === 2 &&
+      document.querySelector('${workspace} [role="status"]')?.textContent.includes('GraphQL endpoint applied') === true`,
+  );
+  await window.webContents.send('webrad:menu-command', 'file.save');
+  await ready(window, `document.querySelector('[data-project-save-state="Saved"]') !== null`);
 }
 
 async function exerciseGraphQLBindings(
@@ -475,14 +513,22 @@ async function exerciseGraphQLBindings(
   const query = project.settings.graphQLOperations?.find(
     ({ name }) => name === 'Smoke_Customers_query',
   );
+  const tierQuery = project.settings.graphQLOperations?.find(
+    ({ name }) => name === 'Smoke_Tiers_query',
+  );
   const client = page?.components.find(
     (component) =>
       component.type === 'WebApiClient' &&
       normalizeApiClientConfiguration(component.props.apiClientConfig).connection ===
         'restgo-session',
   );
-  if (page === undefined || query === undefined || client === undefined) {
-    throw new Error('The GraphQL binding smoke requires a saved query and RestGo API Client.');
+  if (
+    page === undefined ||
+    query === undefined ||
+    tierQuery === undefined ||
+    client === undefined
+  ) {
+    throw new Error('The GraphQL binding smoke requires both saved queries and a RestGo API Client.');
   }
 
   await click(window, 'button[aria-label="Project Explorer"]');
@@ -533,13 +579,27 @@ async function exerciseGraphQLBindings(
     return componentId;
   };
   const graphQLClientId = await insert('GraphQL Client');
+  const dataGridId = await insert('Data Grid');
   const graphQLClientTree = `[role="treeitem"][data-component-id=${JSON.stringify(graphQLClientId)}]`;
+  const dataGridTree = `[role="treeitem"][data-component-id=${JSON.stringify(dataGridId)}]`;
   const graphQLDialog = '.wr-graphql-client-dialog[open]';
-  const graphQLImport = `${graphQLDialog} input[type="radio"][value="demo:customers"]`;
+  const graphQLImport = `${graphQLDialog} input[type="checkbox"][value="demo:customers"]`;
+  const graphQLTierImport = `${graphQLDialog} input[type="checkbox"][value="demo:customerTiers"]`;
   const graphQLSearch = `${graphQLDialog} [aria-label="Search GraphQL endpoints"]`;
   const graphQLStatus = `${graphQLDialog} [aria-label="GraphQL endpoint status"]`;
   const graphQLClear = `${graphQLDialog} .wr-graphql-client-clear`;
   const graphQLSource = '[aria-label="Data Grid GraphQL Client"]';
+  const graphQLSave = `${graphQLDialog} button[type="submit"]`;
+  const configureGraphQLClient = 'button[aria-label="Configure GraphQL Client"]';
+  const closeGraphQLClient = 'button[aria-label="Close GraphQL Client"]';
+  const customerValue = `graphql:${query.id}`;
+  const tierValue = `graphql:${tierQuery.id}`;
+  const hasBothEndpointOptions = (selector: string): string =>
+    `(() => {
+      const options = [...(document.querySelector(${JSON.stringify(selector)})?.options ?? [])];
+      return options.length === 3 && options.some(option => option.value === ${JSON.stringify(customerValue)}) &&
+        options.some(option => option.value === ${JSON.stringify(tierValue)});
+    })()`;
   for (const control of [
     {
       caption: 'Data Grid',
@@ -555,15 +615,15 @@ async function exerciseGraphQLBindings(
       ],
     },
   ] as const) {
-    const componentId = await insert(control.caption);
+    const isDataGrid = control.label === 'Data Grid';
+    const componentId = isDataGrid ? dataGridId : await insert(control.caption);
     const configure = `button[aria-label="Configure ${control.label}"]`;
     const close = `button[aria-label="Close ${control.label} configuration"]`;
-    const isDataGrid = control.label === 'Data Grid';
     const source = isDataGrid ? graphQLSource : '[aria-label="ComboBox data source"]';
     const operation = isDataGrid
       ? '[aria-label="Data Grid GraphQL endpoint"]'
       : '[aria-label="ComboBox operation"]';
-    const value = `graphql:${query.id}`;
+    const value = isDataGrid ? customerValue : tierValue;
     await click(window, configure);
     const treeItem = `[role="treeitem"][data-component-id=${JSON.stringify(componentId)}]`;
     const sourceType = '[aria-label="Data Grid data source"]';
@@ -590,12 +650,12 @@ async function exerciseGraphQLBindings(
       );
       await click(window, close);
       await click(window, graphQLClientTree);
-      await click(window, 'button[aria-label="Configure GraphQL Client"]');
+      await click(window, configureGraphQLClient);
       await setControl(window, graphQLSearch, 'DEMO SMOKE CUSTOMERS INSERT');
       await ready(
         window,
         `document.querySelector(${JSON.stringify(graphQLImport)})?.checked === false &&
-          document.querySelectorAll('${graphQLDialog} input[type="radio"]').length === 1 &&
+          document.querySelectorAll('${graphQLDialog} input[type="checkbox"]').length === 1 &&
           document.querySelector(${JSON.stringify(graphQLImport)})?.closest('label')
             ?.textContent.includes('Query, Insert')`,
       );
@@ -626,7 +686,7 @@ async function exerciseGraphQLBindings(
       if (backdropFilter !== 'none') {
         throw new Error('GraphQL Client dialog backdrop must render without blur.');
       }
-      await click(window, `${graphQLDialog} button[type="submit"]`);
+      await click(window, graphQLSave);
       await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
 
       const clientButton = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(client.id)}]`;
@@ -650,14 +710,11 @@ async function exerciseGraphQLBindings(
       await setControl(window, sourceType, 'graphql-client');
     }
     await setControl(window, source, graphQLClientId);
-    await ready(
-      window,
-      `[...document.querySelector(${JSON.stringify(operation)}).options].map((option) => option.value).join(',') === ${JSON.stringify(`,${value}`)}`,
-    );
     if (isDataGrid) {
       await ready(
         window,
-        `document.querySelector(${JSON.stringify(operation)})?.value === ${JSON.stringify(value)} &&
+        `document.querySelector(${JSON.stringify(operation)})?.options.length === 2 &&
+          document.querySelector(${JSON.stringify(operation)})?.value === ${JSON.stringify(value)} &&
           document.querySelector(${JSON.stringify(operation)})?.selectedOptions[0]?.text === 'Smoke Customers'`,
       );
       await click(window, 'input[aria-label="Enable record editing"]');
@@ -669,6 +726,7 @@ async function exerciseGraphQLBindings(
       );
       await click(window, columnsTab);
     } else {
+      await ready(window, hasBothEndpointOptions(operation));
       await setControl(window, operation, value);
     }
     for (const [label, field] of control.fields) {
@@ -707,7 +765,7 @@ async function exerciseGraphQLBindings(
     }
     await click(window, close);
     await click(window, graphQLClientTree);
-    await click(window, 'button[aria-label="Configure GraphQL Client"]');
+    await click(window, configureGraphQLClient);
     await setControl(window, graphQLStatus, 'active');
     await setControl(window, graphQLSearch, 'customers');
     await ready(
@@ -748,14 +806,97 @@ async function exerciseGraphQLBindings(
         })()`,
       );
       await capture(window, evidencePath);
+      await setControl(window, graphQLSearch, 'tiers');
+      await setControl(window, graphQLStatus, 'inactive');
+      await ready(
+        window,
+        `document.querySelector(${JSON.stringify(graphQLTierImport)})?.checked === false &&
+          document.querySelector(${JSON.stringify(graphQLTierImport)})?.disabled === false`,
+      );
+      await click(window, graphQLTierImport);
+      await ready(window, `document.querySelector(${JSON.stringify(graphQLTierImport)}) === null`);
+      await setControl(window, graphQLSearch, '');
+      await setControl(window, graphQLStatus, 'active');
+      await ready(
+        window,
+        `document.querySelector(${JSON.stringify(graphQLImport)})?.checked === true &&
+          document.querySelector(${JSON.stringify(graphQLImport)})?.disabled === true &&
+          document.querySelector(${JSON.stringify(graphQLTierImport)})?.checked === true`,
+      );
+      await click(window, graphQLSave);
+      await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
+      await window.webContents.send('webrad:menu-command', 'file.save');
+      await ready(window, `document.querySelector('[data-project-save-state="Saved"]') !== null`);
+      const { project: savedProject } = await loadProjectFiles(projectPath);
+      const savedClient = savedProject.pages
+        .find(({ id }) => id === page.id)
+        ?.components.find(({ id }) => id === graphQLClientId);
+      const settings = savedClient?.props.graphQLOperationIds;
+      const attached =
+        typeof settings === 'object' && settings !== null ? Reflect.get(settings, 'endpoints') : null;
+      if (
+        !Array.isArray(attached) ||
+        attached.length !== 2 ||
+        !attached.includes('demo:customers') ||
+        !attached.includes('demo:customerTiers')
+      ) {
+        throw new Error(`GraphQL Client did not save both endpoints: ${JSON.stringify(settings)}`);
+      }
+      await click(window, treeItem);
+      await click(window, configure);
+      await ready(
+        window,
+        `${hasBothEndpointOptions(operation)} &&
+          document.querySelector(${JSON.stringify(operation)})?.value === ${JSON.stringify(customerValue)} &&
+          document.querySelector('.wr-data-grid-graphql-actions [aria-label="Insert"]')?.checked === true`,
+      );
+      await setControl(window, operation, tierValue);
+      await click(window, 'input[aria-label="Enable record editing"]');
+      await ready(
+        window,
+        `document.querySelector('.wr-data-grid-graphql-actions [aria-label="Insert"]')?.disabled === true`,
+      );
+      await click(window, close);
+    } else {
+      await setControl(window, graphQLSearch, '');
+      await ready(
+        window,
+        `document.querySelector(${JSON.stringify(graphQLImport)})?.checked === true &&
+          document.querySelector(${JSON.stringify(graphQLImport)})?.disabled === true &&
+          document.querySelector(${JSON.stringify(graphQLTierImport)})?.checked === true &&
+          document.querySelector(${JSON.stringify(graphQLTierImport)})?.disabled === true`,
+      );
+      await click(window, closeGraphQLClient);
+      await click(window, treeItem);
+      await window.webContents.send('webrad:menu-command', 'edit.delete');
+      await ready(window, `document.querySelector(${JSON.stringify(treeItem)}) === null`);
     }
-    await click(window, 'button[aria-label="Close GraphQL Client"]');
-    await click(window, treeItem);
-    await window.webContents.send('webrad:menu-command', 'edit.delete');
-    await ready(window, `document.querySelector(${JSON.stringify(treeItem)}) === null`);
   }
   await click(window, graphQLClientTree);
-  await click(window, 'button[aria-label="Configure GraphQL Client"]');
+  await click(window, configureGraphQLClient);
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(graphQLImport)})?.checked === true &&
+      document.querySelector(${JSON.stringify(graphQLImport)})?.disabled === true &&
+      document.querySelector(${JSON.stringify(graphQLTierImport)})?.checked === true &&
+      document.querySelector(${JSON.stringify(graphQLTierImport)})?.disabled === false`,
+  );
+  await click(window, graphQLTierImport);
+  await click(window, graphQLSave);
+  await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
+  await click(window, configureGraphQLClient);
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(graphQLImport)})?.checked === true &&
+      document.querySelector(${JSON.stringify(graphQLImport)})?.disabled === true &&
+      document.querySelector(${JSON.stringify(graphQLTierImport)})?.checked === false`,
+  );
+  await click(window, closeGraphQLClient);
+  await click(window, dataGridTree);
+  await window.webContents.send('webrad:menu-command', 'edit.delete');
+  await ready(window, `document.querySelector(${JSON.stringify(dataGridTree)}) === null`);
+  await click(window, graphQLClientTree);
+  await click(window, configureGraphQLClient);
   await ready(
     window,
     `(() => {
@@ -769,7 +910,7 @@ async function exerciseGraphQLBindings(
     window,
     `document.querySelector(${JSON.stringify(graphQLImport)})?.checked === false`,
   );
-  await click(window, `${graphQLDialog} button[type="submit"]`);
+  await click(window, graphQLSave);
   await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
   await window.webContents.send('webrad:menu-command', 'edit.delete');
   await ready(window, `document.querySelector(${JSON.stringify(graphQLClientTree)}) === null`);
@@ -2231,7 +2372,7 @@ export async function runApiClientDesignerSmoke(
       throw new Error('GraphQL operation authoring wrote to the RestGO instance.');
     }
     log(
-      `renderer RestGO GraphQL operation editor passed: published schema, one named endpoint with Query and Insert, saved and reopened fixed and same-endpoint query mappings on an Insert ComboBox, continuous editor surface, responsive typed filter rows, indented groups, field selection, separate REST API Client editor, searchable grouped GraphQL Client selection and aligned dialog, Data Grid automatic endpoint and Insert binding, protected Data Grid and ComboBox bindings; screenshot ${graphQLClientEvidence}`,
+      `renderer RestGO GraphQL operation editor passed: published schema, named endpoints with Query and Insert, saved and reopened fixed and same-endpoint query mappings on an Insert ComboBox, continuous editor surface, responsive typed filter rows, indented groups, field selection, separate REST API Client editor, searchable grouped GraphQL Client selection and aligned dialog, Data Grid automatic endpoint and Insert binding, two attached endpoints saved, Data Grid and ComboBox bindings protected and an unused endpoint detached independently; screenshot ${graphQLClientEvidence}`,
     );
     log(
       `renderer API Client designer passed: request, settings and response layout, readable controls, tabs, all methods, light/dark theme, 1080/740 viewport, custom HTTP test, delete final endpoint, save/reopen empty list, recreate endpoint, fixed RestGO URL, Bearer test, safe persistence; screenshots ${screenshotRoot}-custom.png, ${screenshotRoot}-custom-light.png, ${screenshotRoot}-custom-compact.png, ${screenshotRoot}-custom-narrow.png, ${screenshotRoot}-response.png, ${screenshotRoot}-empty.png and ${screenshotRoot}-restgo.png`,

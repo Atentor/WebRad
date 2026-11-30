@@ -10,11 +10,13 @@ import { apiEndpointOption, graphqlQueryOption } from './api-client-operation-op
 interface ApiClientOperationOptionsProps {
   readonly endpoints: readonly ApiClientOperation[];
   readonly queries: readonly ProjectGraphQLOperation[];
+  readonly selectedQueryId?: string | null;
 }
 
 export function ApiClientOperationOptions({
   endpoints,
   queries,
+  selectedQueryId,
 }: ApiClientOperationOptionsProps): ReactElement {
   const queryNameCounts = new Map<string, number>();
   for (const query of queries) {
@@ -24,6 +26,11 @@ export function ApiClientOperationOptions({
   return (
     <>
       <option value="">(select an operation)</option>
+      {selectedQueryId != null && !queries.some(({ id }) => id === selectedQueryId) && (
+        <option value={graphqlQueryOption(selectedQueryId)} disabled>
+          (unavailable endpoint)
+        </option>
+      )}
       {endpoints.map(({ id, method, name, path }) => (
         <option key={apiEndpointOption(id)} value={apiEndpointOption(id)}>
           {name} — {method} {path}
@@ -36,7 +43,8 @@ export function ApiClientOperationOptions({
             return (
               <option key={query.id} value={graphqlQueryOption(query.id)}>
                 {endpointName}
-                {(queryNameCounts.get(endpointName) ?? 0) > 1 && ` · ${query.name}`}
+                {(queryNameCounts.get(endpointName) ?? 0) > 1 &&
+                  ` · ${query.database}.${query.runtime.table} · ${query.name}`}
               </option>
             );
           })}

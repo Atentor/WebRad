@@ -22,31 +22,32 @@ The project assigns one endpoint to each database and table pair. Its actions sh
 ## Set up a GraphQL Client
 
 1. Add a **GraphQL Client** to the page or reusable element.
-2. Double-click the client in the nonvisual tray and select one endpoint.
-   Search by name, database, table, or action. **Active** shows the selected
-   endpoint and **Inactive** shows other endpoints. The list shows up to 50
-   endpoints per page.
-3. Click **Save GraphQL Client**. The client stores the endpoint key and
-   exposes all its enabled actions, including actions added later. Existing
-   clients with individually selected actions keep those actions until saved
-   with an endpoint selection.
+2. Double-click the client in the nonvisual tray. Select the endpoints the
+   page or reusable element needs, such as **Customers** and **CustomerTiers**.
+   Search by name, database, table, or action. **Active** shows attached
+   endpoints and **Inactive** shows the rest. The list shows up to 50 endpoints
+   per page and keeps your selections when you search or change pages.
+3. Click **Save GraphQL Client**. The client exposes every enabled action from
+   its attached endpoints, including actions added later.
 
-The dialog shows which Data Grid or ComboBox components use the endpoint.
-Change their bindings before switching or clearing it.
+The dialog shows which Data Grid or ComboBox components use each endpoint.
+You can attach more endpoints or detach unused ones independently. Change a
+component's binding before detaching the endpoint it uses.
 
-Edit an operation in **RestGO > GraphQL** to update its contract for every
-client that selected it. The client uses the project's RestGO connection and
-the application user's session.
+Clients saved with one endpoint open with that endpoint selected. Clients saved
+with individual action selections keep those actions until you change their
+endpoint selections. The client uses the project's RestGO connection and the
+application user's session.
 
 ## Bind a Data Grid
 
 Open **Configure Data Grid**. Select **GraphQL Client** under **Data source**
-and choose the client. WebRAD selects the endpoint automatically when it
-provides one Query. Under **Endpoint actions**, **Insert**, **Update**, and
-**Delete** show whether each action is available to the grid. **Enable record
-editing** selects compatible actions with a single choice when setting up
-editing. Clear any action you do not want to offer in that grid. Insert and
-Update require fields to write. Update and Delete also need an equality
+and choose the client and the endpoint that supplies the grid's Query. WebRAD
+selects it automatically when the client provides one Query. Under **Endpoint
+actions**, **Insert**, **Update**, and **Delete** show the available actions from
+the Query's endpoint. **Enable record editing** selects compatible actions when
+setting up editing. Clear any action you do not want to offer in that grid.
+Insert and Update require fields to write. Update and Delete also need an equality
 condition on a key field returned by Query. The grid stores stable action IDs
 for the bindings it uses.
 
@@ -77,6 +78,14 @@ GraphQLClient1.setVariables(GraphQLClient1.operation.ListCustomers, { name: Sear
 ```
 
 ## Execute an operation in code
+
+With **Customers** and **CustomerTiers** attached to the same client, call
+either endpoint through the client's typed operations.
+
+```ts
+const customers = await GraphQLClient1.operation.Customers_query.execute();
+const tiers = await GraphQLClient1.operation.CustomerTiers_query.execute();
+```
 
 To prepare a parameter before executing, assign it on the operation. Assignments
 are local to that operation on that client. The request starts when

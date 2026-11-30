@@ -1,4 +1,16 @@
-import { Menu, type BrowserWindow, type KeyboardInputEvent, type WebFrameMain } from 'electron';
+import { promises as fs } from 'node:fs';
+import { createServer } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  Menu,
+  shell,
+  type BrowserWindow,
+  type DownloadItem,
+  type KeyboardInputEvent,
+  type WebContents,
+  type WebFrameMain,
+} from 'electron';
 import { isPreviewMenuMode } from './menu';
 import { loadProjectFiles } from './project-files';
 
@@ -231,6 +243,177 @@ export async function assertPreviewRouteSmoke(
     }
     if ((await frame.executeJavaScript('performance.timeOrigin', true)) !== timeOrigin)
       throw new Error('Preview route synchronization reloaded the application.');
+  }
+}
+
+async function waitForBrowserAction(condition: () => boolean, failure: () => string): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (!condition()) {
+    if (Date.now() >= deadline) throw new Error(failure());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function assertPreviewDownloadSmoke(
+  contents: WebContents,
+  frame: WebFrameMain,
+  downloadHref: string,
+  fileName: string,
+  fileContent: string,
+): Promise<void> {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'webrad-preview-download-'));
+  const savePath = path.join(directory, fileName);
+  const downloadSession = contents.session;
+  let download: DownloadItem | undefined;
+  let downloadState: string | undefined;
+  const onDownload = (_event: Electron.Event, item: DownloadItem, source: WebContents): void => {
+    if (source !== contents || item.getFilename() !== fileName) return;
+    download = item;
+    item.setSavePath(savePath);
+    item.once('done', (_doneEvent, state) => {
+      downloadState = state;
+    });
+  };
+  downloadSession.on('will-download', onDownload);
+  try {
+    await frame.executeJavaScript(
+      `(() => {
+        const anchor = document.createElement('a');
+        anchor.href = ${downloadHref};
+        anchor.download = ${JSON.stringify(fileName)};
+        anchor.dataset.previewSmokeDownload = '';
+        document.body.append(anchor);
+        anchor.click();
+      })()`,
+      true,
+    );
+    await waitForBrowserAction(
+      () => downloadState !== undefined,
+      () => `Preview did not complete ${fileName} (started=${download !== undefined}).`,
+    );
+    if (downloadState !== 'completed' || (await fs.readFile(savePath, 'utf8')) !== fileContent) {
+      throw new Error(
+        `Preview download did not save the expected contents of ${fileName} (state=${downloadState}).`,
+      );
+    }
+  } finally {
+    downloadSession.off('will-download', onDownload);
+    if (downloadState === undefined) download?.cancel();
+    try {
+      if (!frame.isDestroyed() && !frame.detached) {
+        await frame.executeJavaScript(`(() => {
+          const anchor = document.querySelector('[data-preview-smoke-download]');
+          if (!anchor) return;
+          if (anchor.href.startsWith('blob:')) URL.revokeObjectURL(anchor.href);
+          anchor.remove();
+        })()`);
+      }
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  }
+}
+
+/** Exercise downloads and external navigation from the isolated, compiled F9 page. */
+export async function assertPreviewBrowserActionsSmoke(
+  window: BrowserWindow,
+  frame: WebFrameMain,
+): Promise<void> {
+  const contents = window.webContents;
+  const initialUrl = frame.url;
+  const ideUrl = contents.getURL();
+  const blobContent = 'Blob downloaded from the compiled WebRAD Preview.\n';
+  await assertPreviewDownloadSmoke(
+    contents,
+    frame,
+    `URL.createObjectURL(new Blob([${JSON.stringify(blobContent)}], { type: 'text/plain' }))`,
+    'webrad-preview-blob.txt',
+    blobContent,
+  );
+
+  const attachmentName = 'webrad-preview-attachment.txt';
+  const attachmentContent = 'HTTP attachment downloaded after a redirect.\n';
+  const server = createServer((request, response) => {
+    if (request.url === '/download') response.writeHead(302, { Location: '/attachment' }).end();
+    else if (request.url === '/attachment') {
+      response
+        .writeHead(200, {
+          'Content-Type': 'text/plain',
+          'Content-Disposition': `attachment; filename="${attachmentName}"`,
+        })
+        .end(attachmentContent);
+    } else response.writeHead(404).end();
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const address = server.address();
+    if (address === null || typeof address === 'string') {
+      throw new Error('Preview download fixture has no loopback address.');
+    }
+    await assertPreviewDownloadSmoke(
+      contents,
+      frame,
+      JSON.stringify(`http://127.0.0.1:${address.port}/download`),
+      attachmentName,
+      attachmentContent,
+    );
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error === undefined ? resolve() : reject(error)));
+      server.closeAllConnections();
+    });
+  }
+  if (frame.url !== initialUrl || contents.getURL() !== ideUrl) {
+    throw new Error('Preview download changed the active page.');
+  }
+
+  const originalOpen = shell.openExternal;
+  const opened: string[] = [];
+  shell.openExternal = async (url) => {
+    opened.push(url);
+  };
+  try {
+    const link = 'https://example.invalid/webrad-preview?source=anchor#external-link';
+    const newWindow = 'https://example.invalid/webrad-preview?source=navigate#external-link';
+    const actions = [
+      {
+        url: link,
+        script: `(() => {
+          const anchor = document.createElement('a');
+          anchor.href = ${JSON.stringify(link)};
+          anchor.textContent = 'Open external link';
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+        })()`,
+      },
+      {
+        url: newWindow,
+        script: `Navigate(${JSON.stringify(newWindow)}, { newWindow: true })`,
+      },
+    ];
+    for (const [index, { url, script }] of actions.entries()) {
+      await frame.executeJavaScript(script, true);
+      await waitForBrowserAction(
+        () => opened.length > index,
+        () => `Preview did not hand ${url} to the system browser.`,
+      );
+      if (
+        opened.length !== index + 1 ||
+        opened[index] !== url ||
+        frame.url !== initialUrl ||
+        contents.getURL() !== ideUrl
+      ) {
+        throw new Error(
+          `Preview navigation changed the active page or opened an unexpected destination: ${JSON.stringify(opened)}`,
+        );
+      }
+    }
+  } finally {
+    shell.openExternal = originalOpen;
   }
 }
 

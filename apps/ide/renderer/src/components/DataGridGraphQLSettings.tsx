@@ -38,7 +38,7 @@ export function DataGridGraphQLSettings({
     );
     const reason =
       candidates.length === 0
-        ? 'Not available through this GraphQL Client'
+        ? 'No saved action of this type on the selected endpoint'
         : kind !== 'delete' &&
             candidates.every(
               ({ runtime }) => !runtime.parameters.some(({ source }) => source.role === 'input'),

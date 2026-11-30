@@ -157,12 +157,11 @@ export function RestGoGraphQLEditorChoices({
                   });
                 }}
               >
-                {configuration.operationId && query === undefined && (
-                  <option value={graphqlQueryOption(configuration.operationId)} disabled>
-                    (unavailable endpoint)
-                  </option>
-                )}
-                <ApiClientOperationOptions endpoints={[]} queries={queries} />
+                <ApiClientOperationOptions
+                  endpoints={[]}
+                  queries={queries}
+                  selectedQueryId={configuration.operationId || null}
+                />
               </select>
             </label>
             {(['displayField', 'keyField'] as const).map((field) => {

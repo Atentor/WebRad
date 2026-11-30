@@ -2,6 +2,7 @@ import { projectAssetPath, type ProjectAsset } from '@webrad/project-model';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { previewRouteScript } from '../shared/preview-route';
+import { previewExternalLinksScript } from '../shared/preview-external-links';
 import {
   createPreviewRestGoSession,
   InvalidPreviewSessionError,
@@ -13,6 +14,11 @@ import {
 interface PreviewServer {
   server: Server;
   origin: string;
+}
+
+interface PreviewPublicationOptions {
+  readonly restGoSession?: PreviewRestGoSessionOptions;
+  readonly externalLinks?: boolean;
 }
 
 const previewByToken = new Map<string, string>();
@@ -242,7 +248,7 @@ export async function publishPreviewHtml(
   ownerId: number,
   html: string,
   assets: readonly ProjectAsset[] = [],
-  sessionOptions?: PreviewRestGoSessionOptions,
+  options: PreviewPublicationOptions = {},
 ): Promise<string> {
   if (shutdown) await shutdown;
   const publishedGeneration = generation;
@@ -253,7 +259,9 @@ export async function publishPreviewHtml(
   revokePreview(ownerId);
   const token = randomUUID();
   const session =
-    sessionOptions === undefined ? undefined : createPreviewRestGoSession(sessionOptions);
+    options.restGoSession === undefined
+      ? undefined
+      : createPreviewRestGoSession(options.restGoSession);
   let sessionScript = '';
   if (session) {
     if (!session.durable)
@@ -268,7 +276,10 @@ export async function publishPreviewHtml(
     token,
     html.replace(
       '<head>',
-      '<head><base href="/' + token + '/">' + previewRouteScript() + sessionScript,
+      `<head><base href="/${token}/">` +
+        previewRouteScript() +
+        (options.externalLinks ? previewExternalLinksScript(`/${token}/`) : '') +
+        sessionScript,
     ),
   );
   assetsByToken.set(token, assets);
@@ -276,6 +287,10 @@ export async function publishPreviewHtml(
   const url = `${origin}/${token}/index.html`;
   urlByOwner.set(ownerId, url);
   return url;
+}
+
+export function publishedPreviewUrl(ownerId: number): string | undefined {
+  return urlByOwner.get(ownerId);
 }
 
 /** Exact live publication check; revoked URLs cannot authorize report windows. */

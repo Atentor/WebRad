@@ -152,6 +152,7 @@ const requiredEvidence = {
     'renderer Preview isolation passed:',
     'renderer Preview viewports passed:',
     'renderer Preview route address synchronization passed',
+    'renderer Preview browser actions passed:',
     'renderer Preview build error recovery passed: diagnostics, Stop, source navigation, restored authored source and isolated document dirty indicators',
     'renderer exclusive Preview and Stop passed:',
   ],

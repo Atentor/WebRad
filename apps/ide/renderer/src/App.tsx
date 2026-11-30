@@ -71,6 +71,7 @@ import {
   graphQLClientOperationIds,
   graphQLEndpointKey,
   selectComponentGraphQLOperations,
+  selectedGraphQLEndpointKeys,
   normalizeDataGridConfiguration,
   ComboBoxConfigurationSchema,
   type PageModel,
@@ -1768,7 +1769,7 @@ export function App(): ReactElement {
         }
       }
       const documents =
-        removed.size === 0 || project === null
+        (removed.size === 0 && removedEndpoints.size === 0) || project === null
           ? []
           : [...project.pages, ...project.reusableElements, ...(project.menus ?? [])];
       for (const document of documents) {
@@ -1785,14 +1786,12 @@ export function App(): ReactElement {
               `Remove the GraphQL operation from ${document.name}.${component.name} before deleting it.`,
             );
           }
-          const configuration = graphQLClientConfiguration(component);
-          if (
-            !Array.isArray(configuration) &&
-            configuration.endpoint !== null &&
-            removedEndpoints.has(configuration.endpoint)
-          ) {
+          const attachedEndpoints = selectedGraphQLEndpointKeys(
+            graphQLClientConfiguration(component),
+          );
+          if (attachedEndpoints.some((key) => removedEndpoints.has(key))) {
             throw new Error(
-              `Clear the GraphQL endpoint in ${document.name}.${component.name} before deleting it.`,
+              `Detach the GraphQL endpoint from ${document.name}.${component.name} before deleting it.`,
             );
           }
         }

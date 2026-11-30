@@ -13,6 +13,7 @@ import { runNativeBuildSmoke } from './native-build-smoke';
 import { runPageTitleSmoke } from './page-title-smoke';
 import {
   assertExclusivePreviewSmoke,
+  assertPreviewBrowserActionsSmoke,
   assertPreviewViewportsSmoke,
   assertPreviewRouteSmoke,
   assertPreviewBuildErrorSmoke,
@@ -41,6 +42,7 @@ import { applicationWindowIconPath } from './application-icon';
 import { presentMainWindow } from './main-window-presentation';
 import { installApplicationMenu, setPreviewMenuMode } from './menu';
 import { closePreviewServer, publishPreviewHtml, revokePreview } from './preview-server';
+import { installPreviewExternalLinks } from './preview-external-links';
 import { previewRouteScript } from '../shared/preview-route';
 import { closeRendererServer, publishRenderer } from './renderer-server';
 import { installReportPreviewWindows } from './report-preview-windows';
@@ -2025,6 +2027,10 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   );
   await assertPreviewRouteSmoke(window, previewFrame);
   smokeLog('renderer Preview route address synchronization passed');
+  await assertPreviewBrowserActionsSmoke(window, previewFrame);
+  smokeLog(
+    'renderer Preview browser actions passed: Blob and redirected HTTP attachment contents, external link and new-window dispatch, Preview retained',
+  );
   await stopPreviewSmoke(window);
   await waitForRendererResult(
     window,
@@ -2162,6 +2168,8 @@ async function createWindow(): Promise<BrowserWindow> {
   window.webContents.on('render-process-gone', () => setPreviewMenuMode(window, false));
   installDirtyGuard(window, rendererUrl);
   installReportPreviewWindows(window.webContents);
+  const rendererOrigin = new URL(rendererUrl).origin;
+  installPreviewExternalLinks(window.webContents, rendererOrigin);
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null;
@@ -2170,19 +2178,26 @@ async function createWindow(): Promise<BrowserWindow> {
     presentMainWindow(window, { hidden: smokeMode });
   });
 
-  const preventUntrustedNavigation = (event: Electron.Event, targetUrl: string): void => {
-    if (new URL(targetUrl).href !== rendererUrl) event.preventDefault();
-  };
-  window.webContents.on('will-navigate', preventUntrustedNavigation);
-  window.webContents.on('will-redirect', preventUntrustedNavigation);
-  window.webContents.on('will-frame-navigate', (event) => {
-    if (event.isMainFrame) return;
-    // A Preview with allow-same-origin must stay outside the privileged renderer origin.
-    try {
-      if (new URL(event.url).origin === new URL(rendererUrl).origin) event.preventDefault();
-    } catch {
+  const protectRendererNavigation = (
+    event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>,
+  ): void => {
+    const target = URL.parse(event.url);
+    if (
+      target === null ||
+      (event.isMainFrame ? target.href !== rendererUrl : target.origin === rendererOrigin)
+    ) {
       event.preventDefault();
     }
+  };
+  window.webContents.on('will-frame-navigate', protectRendererNavigation);
+  window.webContents.on('will-redirect', (event) => {
+    const target = URL.parse(event.url);
+    if (target?.protocol !== 'http:' && target?.protocol !== 'https:') {
+      event.preventDefault();
+      return;
+    }
+    // Attachment responses may follow HTTP redirects inside the Preview iframe.
+    protectRendererNavigation(event);
   });
   window.webContents.on('did-finish-load', () => {
     smokeLog(`renderer loaded: ${rendererUrl}`);

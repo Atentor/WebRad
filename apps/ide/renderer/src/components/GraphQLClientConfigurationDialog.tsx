@@ -1,6 +1,7 @@
 import {
   graphQLClientConfiguration,
   groupGraphQLEndpoints,
+  selectedGraphQLEndpointKeys,
   type ComponentNode,
   type GraphQLClientConfiguration,
   type ProjectGraphQLOperation,
@@ -29,29 +30,26 @@ export function GraphQLClientConfigurationDialog({
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const endpoints = useMemo(() => groupGraphQLEndpoints(operations), [operations]);
-  const [configuration, setConfiguration] = useState(() => {
-    const saved = graphQLClientConfiguration(component);
-    if (!Array.isArray(saved)) return saved;
-    const endpoint = endpoints.find(
-      ({ operations }) =>
-        operations.length === saved.length && operations.every(({ id }) => saved.includes(id)),
-    );
-    return endpoint ? { endpoint: endpoint.key } : saved;
-  });
+  const [configuration, setConfiguration] = useState(() => graphQLClientConfiguration(component));
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
   const legacyIds = new Set(Array.isArray(configuration) ? configuration : []);
-  const selectedEndpoint = Array.isArray(configuration) ? null : configuration.endpoint;
+  const selectedEndpoints = new Set(
+    Array.isArray(configuration)
+      ? endpoints
+          .filter(({ operations }) => operations.some(({ id }) => legacyIds.has(id)))
+          .map(({ key }) => key)
+      : selectedGraphQLEndpointKeys(configuration),
+  );
   const choices = endpoints.map((endpoint) => ({
     ...endpoint,
-    active:
-      endpoint.key === selectedEndpoint || endpoint.operations.some(({ id }) => legacyIds.has(id)),
+    active: selectedEndpoints.has(endpoint.key),
     actions: [...new Set(endpoint.operations.map(({ spec }) => spec.kind))]
       .map((kind) => kind.charAt(0).toUpperCase() + kind.slice(1))
       .join(', '),
   }));
-  const hasSelection = selectedEndpoint !== null || legacyIds.size > 0;
+  const hasSelection = selectedEndpoints.size > 0 || legacyIds.size > 0;
   const activeCount = choices.filter(({ active }) => active).length;
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matchingChoices = choices.filter(
@@ -115,7 +113,9 @@ export function GraphQLClientConfigurationDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onSave(configuration);
+          onSave(
+            Array.isArray(configuration) ? configuration : { endpoints: [...selectedEndpoints] },
+          );
         }}
       >
         <div className="wr-graphql-client-content">
@@ -165,22 +165,20 @@ export function GraphQLClientConfigurationDialog({
               </div>
               {legacyIds.size > 0 && (
                 <p className="wr-modal-description">
-                  Choose an endpoint to include all its actions. Existing operation selections stay
-                  active until you choose an endpoint.
+                  Changing the selection includes all saved actions from the selected endpoints.
                 </p>
               )}
               <div
                 key={JSON.stringify([search, status, currentPage])}
                 className="wr-graphql-client-operations"
-                role="radiogroup"
+                role="group"
                 aria-label="GraphQL endpoints"
               >
-                {visibleChoices.map(({ key, name, database, table, actions, operations }) => {
-                  const ids = new Set(operations.map(({ id }) => id));
+                {visibleChoices.map((choice) => {
+                  const { key, name, database, table, actions, operations, active } = choice;
                   const users = [
                     ...new Set(operations.flatMap(({ id }) => operationUsers.get(id) ?? [])),
                   ];
-                  const incompatibleBinding = [...operationUsers.keys()].some((id) => !ids.has(id));
                   const detail = [
                     actions,
                     `${database}/${table}`,
@@ -191,14 +189,17 @@ export function GraphQLClientConfigurationDialog({
                   return (
                     <label key={key}>
                       <input
-                        type="radio"
-                        name={titleId}
+                        type="checkbox"
                         value={key}
-                        checked={selectedEndpoint === key}
-                        disabled={
-                          incompatibleBinding || (selectedEndpoint === key && users.length > 0)
+                        checked={active}
+                        disabled={active && users.length > 0}
+                        onChange={(event) =>
+                          setConfiguration({
+                            endpoints: event.currentTarget.checked
+                              ? [...selectedEndpoints, key]
+                              : [...selectedEndpoints].filter((endpoint) => endpoint !== key),
+                          })
                         }
-                        onChange={() => setConfiguration({ endpoint: key })}
                       />
                       <span className="wr-graphql-client-operation-name" title={name}>
                         {name}
@@ -252,7 +253,7 @@ export function GraphQLClientConfigurationDialog({
               type="button"
               className="wr-graphql-client-clear"
               disabled={operationUsers.size > 0}
-              onClick={() => setConfiguration({ endpoint: null })}
+              onClick={() => setConfiguration({ endpoints: [] })}
             >
               Clear selection
             </button>

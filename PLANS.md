@@ -1,5 +1,25 @@
 # WebRAD delivery plan
 
+## Multiple endpoints per GraphQL Client
+
+A GraphQL Client stores a list of named endpoints and exposes all their enabled
+actions through the existing typed operation API. The configuration dialog
+protects each endpoint while a Data Grid or ComboBox uses it. A grid selects
+one Query and applies compatible mutations from that Query's endpoint. Older
+single-endpoint and explicit operation selections remain readable. The Electron
+smoke covers saving two endpoints, binding both, detaching an unused endpoint,
+and executing typed operations through the compiled client. Validation was not
+requested or run.
+
+## Preview downloads and external links
+
+F9 routes clicked external HTTP and HTTPS links to the system browser while
+keeping the application open. A Preview download can follow an HTTP redirect
+to an attachment and use Electron's native save dialog. The existing Electron
+smoke now checks the saved contents of a Blob and a redirected attachment, plus
+browser dispatch for a link and a new-window action. Validation was not requested
+or run.
+
 ## ComboBox fields in GraphQL record editors
 
 Insert and Update inputs can enable a ComboBox in RestGO GraphQL. Each input

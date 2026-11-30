@@ -562,6 +562,18 @@ Static ComboBoxes persist `items: string[]` and optional `values: string[]`. A n
 
 `WebComboBox.props.comboBoxConfig` is either `null` (static `items`) or a strict version 1 object: `{ schemaVersion: 1, apiClientId, operationId, listPath, displayField, keyField }`. Client and operation references use stable IDs within the same page or reusable definition. `listPath` is a response-relative JSON Pointer to a saved list node; `displayField` and `keyField` are pointers relative to one list item. An empty field pointer selects a scalar item itself. Labels and keys must reference saved scalar fields; nested objects are traversable, while arrays nested inside another item are excluded. Static items remain saved when binding the API, so switching back restores them. API results are runtime state and are never serialized. An API binding uses the saved string `value` as its initial selected key; design-time `selectedIndex` is available for static items. The compiler validates references and all three paths before emitting Preview.
 
+## GraphQL Client configuration
+
+`WebGraphQLClient.props.graphQLOperationIds` stores an object with an
+`endpoints` array of unique `database:table` keys, such as
+`{ endpoints: ['demo:customers', 'demo:customer_tiers'] }`. An empty array
+means the client has no named endpoints. The saved keys resolve to the enabled
+operations when the page or reusable definition is generated. Data Grid and
+ComboBox bindings still store the client component ID and operation IDs.
+
+Project format 2 also accepts previously saved `{ endpoint: key }`,
+`{ endpoint: null }`, and arrays of explicit operation IDs.
+
 ### GraphQL record editor choices
 
 Insert and Update operations may save `runtime.editorChoices`, keyed by the

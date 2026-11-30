@@ -2449,12 +2449,12 @@ const webGraphQLClient: ComponentDefinition = {
   defaultEvent: null,
   designerAction: 'graphql-client-configurator',
   defaultBounds: apiClientBounds,
-  defaults: { graphQLOperationIds: { endpoint: null } },
+  defaults: { graphQLOperationIds: { endpoints: [] } },
   properties: [
     { name: 'name', label: 'Name', type: 'string', category: 'Identity', source: 'node' },
     {
       name: 'graphQLOperationIds',
-      label: 'Endpoint',
+      label: 'Endpoints',
       type: 'graphql-client-config',
       category: 'GraphQL Client',
       source: 'props',

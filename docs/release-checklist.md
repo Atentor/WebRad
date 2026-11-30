@@ -80,12 +80,14 @@ accessibility state remains intact. Read `aria-busy` from the current scroll
 element because a render replaces that element. Wait for the primary action's
 computed hover background to reach the theme color after the transition.
 
-The GraphQL binding smoke reopens the client after binding a Data Grid and a
-ComboBox. The selected endpoint is protected while either control uses it and
-can be cleared after the bindings are removed. The compiled fixture checks
-published cursors with and without matching grid history, including the page
-summary and the Previous action. It also checks that direct checkbox and
-toggle activation stages the same GraphQL draft as the edit dialog, emits the
+The GraphQL binding smoke attaches a second endpoint while the first one is
+bound to a Data Grid. It saves both keys and binds a ComboBox to the second
+endpoint. Each binding protects its own endpoint. Removing the ComboBox allows
+its endpoint to be detached while the Data Grid endpoint remains selected and
+protected. The compiled fixture checks published cursors with and without
+matching grid history, including the page summary and the Previous action. It
+also checks that direct checkbox and toggle activation stages the same GraphQL
+draft as the edit dialog, emits the
 change event, and can be undone to restore the source values. It verifies that
 row actions render above the grid while pagination remains at the bottom. The
 Actions header and body align in a compact column where Edit and Undo fit side
@@ -462,6 +464,16 @@ with matching 1px bottom borders and border colors. Both rows use the shared
 36px workbench header height, including the integration-warning Inspector
 layout. The interaction has not been executed; rendered alignment remains
 unverified. Retain the existing evidence marker and native release gates.
+
+## Preview browser actions
+
+The compiled F9 smoke uses browser anchors to download a Blob and follow a
+loopback HTTP redirect to an attachment. It checks both files saved by Electron.
+It activates an external anchor and the runtime's `Navigate` action with
+`newWindow: true`, and checks both destinations passed to the system-browser API
+while the Preview and IDE stay on their original URLs.
+The smoke captures the system-browser call locally. Both runners require
+`renderer Preview browser actions passed:`. This interaction has not run.
 
 ## Main toolbar removal (2026-11-19)
 
@@ -915,7 +927,10 @@ between Active and Inactive to check the draft selection. It sees Query and
 Insert on the same row and saves while that row is hidden by the filter. The
 Data Grid selects the named endpoint automatically and enables Insert when
 record editing is turned on. The flow reopens its binding and a ComboBox
-binding, checks that both protect the endpoint, and clears it after removal.
+binding. It checks both endpoints in the control selectors and verifies that
+the Data Grid offers actions from the chosen endpoint. It saves and reloads both
+client endpoint keys, checks the binding guards, and detaches an unused endpoint
+while the other binding remains active.
 The API Client editor still exposes HTTP requests and the grid offers both client types.
 The GraphQL Client layout check aligns the full-width header and footer,
 the search and status controls, and the operation list. It checks that the
@@ -924,8 +939,10 @@ in `*-graphql-client.png`. The Save action stays visible.
 This updated flow has not been run.
 
 Both runners require `renderer GraphQL Data Grid compiled runtime passed:`. The
-compiled browser fixture resolves Query and Update from the client endpoint key
-and checks field labels in the record editor with and without a grid override.
+compiled browser fixture resolves operations from two attached endpoint keys.
+It checks that executing a typed query from the second endpoint leaves the first
+endpoint's Data Grid and ComboBox results intact and checks field labels in the
+record editor with and without a grid override.
 It uses GraphQL Client for Data Grid cursor navigation and checks the ComboBox's
 independent labels and keys. It prepares a selected query's
 typed parameter in one action and calls that operation's `execute()` in another.
