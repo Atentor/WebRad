@@ -3,6 +3,7 @@
 import {
   WebButton,
   WebEdit,
+  WebFileDownload,
   WebFileUpload,
   WebGroup,
   WebLabel,
@@ -14,7 +15,9 @@ import {
   WebVideoUpload,
 } from '@webrad/runtime';
 
-export abstract class FilesGenerated extends WebPage {
+export type FilesParameters = Record<never, never>;
+
+export abstract class FilesGenerated extends WebPage<FilesParameters> {
   public readonly Navigation: WebReusableElement;
   public readonly PageContent: WebGroup;
   public readonly FilesHeading: WebLabel;
@@ -42,6 +45,10 @@ export abstract class FilesGenerated extends WebPage {
   public readonly ClearFileButton: WebButton;
   public readonly FileProgress: WebProgressBar;
   public readonly FileStatus: WebTextArea;
+  public readonly DownloadExample: WebPanel;
+  public readonly DownloadExampleHeading: WebLabel;
+  public readonly DownloadSampleButton: WebButton;
+  public readonly DownloadStatus: WebTextArea;
   public readonly VideoUploadExample: WebPanel;
   public readonly VideoUploadHeading: WebLabel;
   public readonly VideoUploadIntro: WebGroup;
@@ -61,6 +68,7 @@ export abstract class FilesGenerated extends WebPage {
   public readonly VideoUploadProgress: WebProgressBar;
   public readonly VideoUploadStatus: WebTextArea;
   public readonly FileService: WebFileUpload;
+  public readonly DownloadService: WebFileDownload;
   public readonly VideoService: WebVideoUpload;
 
   public constructor(element: HTMLElement) {
@@ -146,6 +154,18 @@ export abstract class FilesGenerated extends WebPage {
     this.FileStatus = new WebTextArea(
       this.requireComponentElement('772c7c02-b373-4a2a-af59-7db1365ed1ae'),
     );
+    this.DownloadExample = new WebPanel(
+      this.requireComponentElement('3f83934d-061c-409b-af00-648fa52aed9f'),
+    );
+    this.DownloadExampleHeading = new WebLabel(
+      this.requireComponentElement('7e04408b-401f-495c-95dd-548d8ee342e8'),
+    );
+    this.DownloadSampleButton = new WebButton(
+      this.requireComponentElement('9c8dc15f-d1e4-4e7a-b672-176553ba6374'),
+    );
+    this.DownloadStatus = new WebTextArea(
+      this.requireComponentElement('def29346-81a0-4941-8243-dd749b8c775d'),
+    );
     this.VideoUploadExample = new WebPanel(
       this.requireComponentElement('6fad39c7-16f1-4a4f-bb7f-7fc9f11f9fd4'),
     );
@@ -207,6 +227,10 @@ export abstract class FilesGenerated extends WebPage {
       id: '1ea40493-e51a-4225-b245-80cc1815b5b7',
       name: 'FileService',
     });
+    this.DownloadService = new WebFileDownload({
+      id: 'ee21a225-07bb-489d-a286-0ae240bf95b5',
+      name: 'DownloadService',
+    });
     this.VideoService = new WebVideoUpload({
       enabled: true,
       accept: '.mp4,.mov,.mkv,.webm',
@@ -226,18 +250,21 @@ export abstract class FilesGenerated extends WebPage {
     this.bindGeneratedEvent(this.ChooseFileButton, 'OnClick', 'ChooseFile');
     this.bindGeneratedEvent(this.SendFileButton, 'OnClick', 'SendFile');
     this.bindGeneratedEvent(this.ClearFileButton, 'OnClick', 'ClearFile');
+    this.bindGeneratedEvent(this.DownloadSampleButton, 'OnClick', 'DownloadSample');
     this.bindGeneratedEvent(this.ChooseUploadVideo, 'OnClick', 'ChooseVideo');
     this.bindGeneratedEvent(this.SendUploadVideo, 'OnClick', 'SendVideo');
     this.bindGeneratedEvent(this.PauseUploadVideo, 'OnClick', 'PauseVideo');
     this.bindGeneratedEvent(this.ResumeUploadVideo, 'OnClick', 'ResumeVideo');
     this.bindGeneratedEvent(this.CancelUploadVideo, 'OnClick', 'CancelVideo');
     this.bindGeneratedEvent(this.FileService, 'OnProgress', 'FileProgressChanged');
+    this.bindGeneratedEvent(this.DownloadService, 'OnPercentChange', 'DownloadProgressChanged');
     this.bindGeneratedEvent(this.VideoService, 'OnProgress', 'VideoProgressChanged');
     this.bindGeneratedEvent(this.VideoService, 'OnStateChange', 'VideoStateChanged');
   }
 
   public override dispose(): void {
     this.FileService.dispose();
+    this.DownloadService.dispose();
     this.VideoService.dispose();
     super.dispose();
   }

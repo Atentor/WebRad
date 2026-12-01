@@ -67,6 +67,7 @@ const MVP_COMPONENT_FIXTURES = [
   { id: 'stable-timer', type: 'WebTimer', name: 'Timer1' },
   { id: 'stable-payments', type: 'WebPayments', name: 'Payments1' },
   { id: 'stable-file-upload', type: 'WebFileUpload', name: 'FileUpload1' },
+  { id: 'stable-file-download', type: 'WebFileDownload', name: 'FileDownload1' },
   { id: 'stable-video-upload', type: 'WebVideoUpload', name: 'VideoUpload1' },
   { id: 'stable-video-player', type: 'WebVideoPlayer', name: 'VideoPlayer1' },
   { id: 'stable-report-builder', type: 'WebReportBuilder', name: 'ReportBuilder1' },
@@ -185,6 +186,7 @@ function testPage(): PageModel {
           'stable-timer',
           'stable-payments',
           'stable-file-upload',
+          'stable-file-download',
           'stable-video-upload',
           'stable-report-builder',
           'stable-toast',
@@ -246,6 +248,9 @@ describe('page language generation', () => {
     const userSource = createUserPageSource(page);
     const artifacts = generatePageArtifacts(page);
 
+    const emptyParameters = 'export type PageMainParameters = Record<never, never>;';
+    expect(source).toContain(emptyParameters);
+    expect(typings).toContain(emptyParameters);
     expect(page.components.slice(1).map((component) => component.type)).toEqual(
       MVP_COMPONENT_TYPES.slice(1),
     );

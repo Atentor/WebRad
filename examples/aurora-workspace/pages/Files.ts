@@ -2,6 +2,8 @@ import { bindAuroraSidebar } from '../units/AuroraSidebar';
 import { FilesGenerated } from './Files.generated';
 import { RestGO } from '@webrad/runtime';
 import type {
+  WebFileDownload,
+  WebFileDownloadPercentChangeEventDetail,
   WebFileUpload,
   WebFileUploadProgressEventDetail,
   WebVideoUpload,
@@ -104,6 +106,27 @@ export class Files extends FilesGenerated {
         : 'Uploading file: ' +
           Math.round(event.detail.percentage) +
           '% (awaiting server confirmation).';
+  }
+  public async DownloadSample(): Promise<void> {
+    if (this.DownloadService.downloading) return;
+    this.DownloadSampleButton.enabled = false;
+    try {
+      const result = await this.DownloadService.Download('assets/imported/aurora-projects.json');
+      if (!this.demoDisposed)
+        this.DownloadStatus.value =
+          'Sent ' + result.fileName + ' (' + result.bytes + ' bytes) to the browser.';
+    } catch (error) {
+      if (!this.demoDisposed)
+        this.DownloadStatus.value = error instanceof Error ? error.message : String(error);
+    } finally {
+      if (!this.demoDisposed) this.DownloadSampleButton.enabled = true;
+    }
+  }
+  public DownloadProgressChanged(
+    _sender: WebFileDownload,
+    event: CustomEvent<WebFileDownloadPercentChangeEventDetail>,
+  ): void {
+    this.DownloadStatus.value = 'Downloading file: ' + event.detail + '%.';
   }
   public async ChooseVideo(): Promise<void> {
     try {

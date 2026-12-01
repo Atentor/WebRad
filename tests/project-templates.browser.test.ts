@@ -97,6 +97,22 @@ it.runIf(process.env.WEBRAD_BROWSER_PATH !== undefined).each(PROJECT_TEMPLATE_ID
             }
             expect(await evaluate('window.templateErrors')).toEqual([]);
             if (templateId !== 'aurora-workspace') return;
+            await evaluate("Navigate('Files')");
+            await expect
+              .poll(() =>
+                evaluate(
+                  'document.querySelector("button[data-webrad-name=DownloadSampleButton]")?.disabled',
+                ),
+              )
+              .toBe(false);
+            await evaluate(
+              'document.querySelector("button[data-webrad-name=DownloadSampleButton]").click()',
+            );
+            await expect
+              .poll(() =>
+                evaluate('document.querySelector("[data-webrad-name=DownloadStatus]")?.value'),
+              )
+              .toMatch(/^Sent aurora-projects\.json \([1-9]\d* bytes\) to the browser\.$/);
             await evaluate("Navigate('Data')");
             await expect
               .poll(

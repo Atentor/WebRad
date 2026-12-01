@@ -383,7 +383,6 @@ it.runIf(browserPath !== undefined)(
       expect(evidence.failures, JSON.stringify(evidence.failures, null, 2)).toEqual([]);
       expect(evidence.sizes).toHaveLength(144);
       expect(evidence.ideFontSize).toBe('12px');
-      await send('Browser.close');
     } finally {
       socket?.close();
       child.kill();

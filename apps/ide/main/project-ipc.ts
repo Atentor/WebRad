@@ -337,27 +337,22 @@ async function buildHandler(
     progress('publish-preview');
     const previewUrl =
       result.success && result.previewHtml
-        ? await publishPreviewHtml(
-            event.sender.id,
-            result.previewHtml,
-            project.assets ?? [],
-            {
-              externalLinks: true,
-              restGoSession:
-                userDataPath !== undefined &&
-                project.settings.restGo.enabled &&
-                project.settings.restGo.persistSession &&
-                project.settings.restGo.sessionStorage === 'local'
-                  ? {
-                      rootPath: request.rootPath,
-                      projectId: project.id,
-                      userDataPath,
-                      baseUrl: project.settings.restGo.baseUrl,
-                      storageKey: project.settings.restGo.storageKey,
-                    }
-                  : undefined,
-            },
-          )
+        ? await publishPreviewHtml(event.sender.id, result.previewHtml, project.assets ?? [], {
+            externalLinks: true,
+            restGoSession:
+              userDataPath !== undefined &&
+              project.settings.restGo.enabled &&
+              project.settings.restGo.persistSession &&
+              project.settings.restGo.sessionStorage === 'local'
+                ? {
+                    rootPath: request.rootPath,
+                    projectId: project.id,
+                    userDataPath,
+                    baseUrl: project.settings.restGo.baseUrl,
+                    storageKey: project.settings.restGo.storageKey,
+                  }
+                : undefined,
+          })
         : undefined;
     progress(result.success ? 'finished' : 'failed');
     return {

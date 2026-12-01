@@ -951,6 +951,16 @@ when the filter is cleared, then exercises record drafts, undo and an
 explicit change save.
 This updated flow has not been run.
 
+Both runners require `renderer File Download Inspector and Interact passed:`
+and `renderer File Download compiled runtime passed:`. The Inspector smoke
+inserts File Download from the nonvisual palette and checks its three events.
+The compiled fixture holds an HTTP response halfway through the download until
+the typed handler reports an intermediate number. It then checks 100 percent,
+the finished result, and the bytes saved by Electron. The template chooser also
+requires `renderer Aurora File Download example passed:` for the Files page's
+button and progress bindings. The browser template test runs that button in
+Preview and exported output using the bundled JSON.
+
 Both runners require `renderer Payments Inspector and Interact passed:` and
 `renderer Payments compiled runtime passed:`. The existing nonvisual Inspector
 flow inserts Payments, edits gateway/mode, checks the three default-on automation

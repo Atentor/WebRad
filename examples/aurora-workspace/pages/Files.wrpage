@@ -184,8 +184,10 @@
         "7484754d-0c08-4194-9a7a-343c624379f7",
         "cd779a59-8da9-468f-b880-6b5e96cbcced",
         "e8e876c9-c96b-40fc-9ff1-744d058e5318",
+        "3f83934d-061c-409b-af00-648fa52aed9f",
         "6fad39c7-16f1-4a4f-bb7f-7fc9f11f9fd4",
         "1ea40493-e51a-4225-b245-80cc1815b5b7",
+        "ee21a225-07bb-489d-a286-0ae240bf95b5",
         "c653d754-257e-48ac-aea2-8bbbfe22cb69"
       ]
     },
@@ -1701,6 +1703,261 @@
       "children": []
     },
     {
+      "id": "3f83934d-061c-409b-af00-648fa52aed9f",
+      "type": "WebPanel",
+      "name": "DownloadExample",
+      "parentId": "9cd06a3c-4f05-4d98-8046-9aa43a0d031b",
+      "layout": {
+        "container": {
+          "mode": "column",
+          "paddingTop": 20,
+          "paddingRight": 20,
+          "paddingBottom": 20,
+          "paddingLeft": 20,
+          "gap": 14,
+          "wrap": false,
+          "justifyContent": "start",
+          "alignItems": "start"
+        },
+        "item": {
+          "width": "stretch",
+          "height": "fit-content",
+          "minWidth": 0,
+          "maxWidth": null,
+          "minHeight": 0,
+          "maxHeight": null,
+          "grow": 0,
+          "shrink": true,
+          "alignSelf": "auto",
+          "horizontalAnchor": "start",
+          "verticalAnchor": "start",
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        }
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 440,
+        "height": 160
+      },
+      "props": {
+        "caption": "",
+        "aspectRatio": "none",
+        "visible": true,
+        "collapseWhenHidden": true,
+        "enabled": true,
+        "backgroundColor": "transparent",
+        "borderColor": "#808080",
+        "backgroundImage": "",
+        "backgroundSize": "cover",
+        "backgroundPosition": "center",
+        "backgroundRepeat": "no-repeat",
+        "progressEnabled": false,
+        "progressValue": 0,
+        "floatingAlignment": "none",
+        "placement": "in-flow",
+        "floatingHorizontalAnchor": "left",
+        "floatingVerticalAnchor": "top",
+        "floatingZIndex": 100
+      },
+      "events": {
+        "OnClick": null,
+        "OnDblClick": null,
+        "OnMouseEnter": null,
+        "OnMouseLeave": null
+      },
+      "styleId": "cb95d941-4bab-4b56-8db5-1bbf68b5c5d5:default-style:WebPanel",
+      "children": [
+        "7e04408b-401f-495c-95dd-548d8ee342e8",
+        "9c8dc15f-d1e4-4e7a-b672-176553ba6374",
+        "def29346-81a0-4941-8243-dd749b8c775d"
+      ]
+    },
+    {
+      "id": "7e04408b-401f-495c-95dd-548d8ee342e8",
+      "type": "WebLabel",
+      "name": "DownloadExampleHeading",
+      "parentId": "3f83934d-061c-409b-af00-648fa52aed9f",
+      "layout": {
+        "container": {
+          "mode": "fixed",
+          "paddingTop": 0,
+          "paddingRight": 0,
+          "paddingBottom": 0,
+          "paddingLeft": 0,
+          "gap": 0,
+          "wrap": false,
+          "justifyContent": "start",
+          "alignItems": "start"
+        },
+        "item": {
+          "width": "stretch",
+          "height": "fixed",
+          "minWidth": 0,
+          "maxWidth": null,
+          "minHeight": 0,
+          "maxHeight": null,
+          "grow": 0,
+          "shrink": false,
+          "alignSelf": "auto",
+          "horizontalAnchor": "start",
+          "verticalAnchor": "start",
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        }
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 28
+      },
+      "props": {
+        "caption": "FILE DOWNLOAD",
+        "visible": true,
+        "collapseWhenHidden": true,
+        "enabled": true,
+        "color": "#000000",
+        "autoSize": false,
+        "textWrap": "none"
+      },
+      "events": {
+        "OnClick": null,
+        "OnDblClick": null,
+        "OnMouseEnter": null,
+        "OnMouseLeave": null
+      },
+      "styleId": "cb95d941-4bab-4b56-8db5-1bbf68b5c5d5:default-style:WebLabel",
+      "children": []
+    },
+    {
+      "id": "9c8dc15f-d1e4-4e7a-b672-176553ba6374",
+      "type": "WebButton",
+      "name": "DownloadSampleButton",
+      "parentId": "3f83934d-061c-409b-af00-648fa52aed9f",
+      "layout": {
+        "container": {
+          "mode": "fixed",
+          "paddingTop": 0,
+          "paddingRight": 0,
+          "paddingBottom": 0,
+          "paddingLeft": 0,
+          "gap": 0,
+          "wrap": false,
+          "justifyContent": "start",
+          "alignItems": "start"
+        },
+        "item": {
+          "width": "stretch",
+          "height": "fixed",
+          "minWidth": 180,
+          "maxWidth": 260,
+          "minHeight": 0,
+          "maxHeight": null,
+          "grow": 0,
+          "shrink": false,
+          "alignSelf": "auto",
+          "horizontalAnchor": "start",
+          "verticalAnchor": "start",
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        }
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 44
+      },
+      "props": {
+        "caption": "Download sample JSON",
+        "icon": "download",
+        "visible": true,
+        "collapseWhenHidden": true,
+        "enabled": true,
+        "tabIndex": 0
+      },
+      "events": {
+        "OnClick": "DownloadSample",
+        "OnFocus": null,
+        "OnBlur": null,
+        "OnMouseEnter": null,
+        "OnMouseLeave": null
+      },
+      "styleId": "cb95d941-4bab-4b56-8db5-1bbf68b5c5d5:default-style:WebButton",
+      "children": []
+    },
+    {
+      "id": "def29346-81a0-4941-8243-dd749b8c775d",
+      "type": "WebTextArea",
+      "name": "DownloadStatus",
+      "parentId": "3f83934d-061c-409b-af00-648fa52aed9f",
+      "layout": {
+        "container": {
+          "mode": "fixed",
+          "paddingTop": 0,
+          "paddingRight": 0,
+          "paddingBottom": 0,
+          "paddingLeft": 0,
+          "gap": 0,
+          "wrap": false,
+          "justifyContent": "start",
+          "alignItems": "start"
+        },
+        "item": {
+          "width": "stretch",
+          "height": "fixed",
+          "minWidth": 0,
+          "maxWidth": null,
+          "minHeight": 0,
+          "maxHeight": null,
+          "grow": 0,
+          "shrink": false,
+          "alignSelf": "auto",
+          "horizontalAnchor": "start",
+          "verticalAnchor": "start",
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        }
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 76
+      },
+      "props": {
+        "value": "Download the project data included with this example.",
+        "placeholder": "",
+        "readOnly": true,
+        "rows": 3,
+        "spellCheck": true,
+        "visible": true,
+        "collapseWhenHidden": true,
+        "enabled": true,
+        "tabIndex": 0
+      },
+      "events": {
+        "OnChange": null,
+        "OnInput": null,
+        "OnFocus": null,
+        "OnBlur": null,
+        "OnKeyDown": null,
+        "OnKeyUp": null
+      },
+      "styleId": "cb95d941-4bab-4b56-8db5-1bbf68b5c5d5:default-style:WebTextArea",
+      "children": []
+    },
+    {
       "id": "6fad39c7-16f1-4a4f-bb7f-7fc9f11f9fd4",
       "type": "WebPanel",
       "name": "VideoUploadExample",
@@ -2829,6 +3086,55 @@
         "OnError": null,
         "OnProgress": "FileProgressChanged",
         "OnSuccess": null
+      },
+      "children": []
+    },
+    {
+      "id": "ee21a225-07bb-489d-a286-0ae240bf95b5",
+      "type": "WebFileDownload",
+      "name": "DownloadService",
+      "parentId": "9cd06a3c-4f05-4d98-8046-9aa43a0d031b",
+      "layout": {
+        "container": {
+          "mode": "fixed",
+          "paddingTop": 0,
+          "paddingRight": 0,
+          "paddingBottom": 0,
+          "paddingLeft": 0,
+          "gap": 0,
+          "wrap": false,
+          "justifyContent": "start",
+          "alignItems": "start"
+        },
+        "item": {
+          "width": "stretch",
+          "height": "fixed",
+          "minWidth": 0,
+          "maxWidth": null,
+          "minHeight": 0,
+          "maxHeight": null,
+          "grow": 0,
+          "shrink": false,
+          "alignSelf": "auto",
+          "horizontalAnchor": "start",
+          "verticalAnchor": "start",
+          "left": 0,
+          "right": 0,
+          "top": 0,
+          "bottom": 0
+        }
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "props": {},
+      "events": {
+        "OnStart": null,
+        "OnFinished": null,
+        "OnPercentChange": "DownloadProgressChanged"
       },
       "children": []
     },

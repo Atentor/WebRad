@@ -112,9 +112,8 @@ export function selectComponentGraphQLOperations(
   const configuration = graphQLClientConfiguration(component);
   if (!Array.isArray(configuration)) {
     const endpoints = new Set(selectedGraphQLEndpointKeys(configuration));
-    return operations.filter(
-      ({ database, runtime }) =>
-        endpoints.has(graphQLEndpointKey(database, runtime.table)),
+    return operations.filter(({ database, runtime }) =>
+      endpoints.has(graphQLEndpointKey(database, runtime.table)),
     );
   }
   const ids = new Set(configuration);

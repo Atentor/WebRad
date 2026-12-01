@@ -206,6 +206,11 @@ export function fileControls(): readonly DemoNode[] {
       { type: 'WebProgressBar', name: 'FileProgress', height: 28, props: { value: 0 } },
       status('FileStatus', 'No file selected. Files are private by default.', 100),
     ]),
+    panel('DownloadExample', [
+      text('DownloadExampleHeading', 'FILE DOWNLOAD', 28),
+      button('DownloadSampleButton', 'Download sample JSON', 'DownloadSample', 'download'),
+      status('DownloadStatus', 'Download the project data included with this example.'),
+    ]),
     panel('VideoUploadExample', [
       text('VideoUploadHeading', 'VIDEO UPLOAD', 28),
       paragraph(
@@ -234,6 +239,11 @@ export function fileControls(): readonly DemoNode[] {
       name: 'FileService',
       props: { accept: '*/*', isPublic: false },
       events: { OnProgress: 'FileProgressChanged' },
+    },
+    {
+      type: 'WebFileDownload',
+      name: 'DownloadService',
+      events: { OnPercentChange: 'DownloadProgressChanged' },
     },
     {
       type: 'WebVideoUpload',

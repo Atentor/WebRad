@@ -1,0 +1,10 @@
+{
+  "source": "export type WebFileDownloadStartEventDetail = string;\n\nexport type WebFileDownloadPercentChangeEventDetail = number;\n\nexport interface WebFileDownloadResult {\n    readonly fileName: string;\n    readonly bytes: number;\n}\n\nexport type WebFileDownloadEventHandler<TSender, TDetail> = (sender: TSender, event: CustomEvent<TDetail>) => void | Promise<void>;\n\n/** Downloads a URL in the browser and reports measured transfer progress. */\nexport class WebFileDownload extends WebNonvisualComponent {\n    #private;\n    get percent(): number;\n    get downloading(): boolean;\n    /** Fetches the file and hands it to the browser's download manager. */\n    Download(url: string | URL, fileName?: string): Promise<WebFileDownloadResult>;\n    set onStart(handler: WebFileDownloadEventHandler<this, WebFileDownloadStartEventDetail> | null);\n    set onFinished(handler: WebFileDownloadEventHandler<this, WebFileDownloadResult> | null);\n    set onPercentChange(handler: WebFileDownloadEventHandler<this, WebFileDownloadPercentChangeEventDetail> | null);\n    dispose(): void;\n}\n",
+  "names": [
+    "WebFileDownload",
+    "WebFileDownloadEventHandler",
+    "WebFileDownloadPercentChangeEventDetail",
+    "WebFileDownloadResult",
+    "WebFileDownloadStartEventDetail"
+  ]
+}

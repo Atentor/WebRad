@@ -26,7 +26,7 @@ import {
 import { COMPONENT_SCOPE_PREFIX, componentReferenceScope } from './component-references.js';
 import { repeatingGroupForComponent } from './repeating-context.js';
 import ts from 'typescript';
-import { pageParameterProperties, pageParameterTypeName } from './navigation-typings.js';
+import { pageParameterDeclaration, pageParameterTypeName } from './navigation-typings.js';
 
 export interface GeneratePageOptions {
   readonly menus?: readonly MenuDefinitionModel[];
@@ -762,14 +762,7 @@ function generateDocumentSource(
       .join(', ')} } from ${quoted(runtimeModule)};`,
     '',
     ...menuDefinitionImports(page, options.menus, false),
-    ...(kind === 'page'
-      ? [
-          `export interface ${pageParameterTypeName(page)} {`,
-          ...pageParameterProperties(page, false).map((line) => `  ${line}`),
-          '}',
-          '',
-        ]
-      : []),
+    ...(kind === 'page' ? [...pageParameterDeclaration(page), ''] : []),
     `export abstract class ${className} extends ${baseClass} {`,
   ];
 
@@ -1046,14 +1039,7 @@ function generateDocumentTypings(
     `import type { ${runtimeTypes(page, kind, options.graphQLOperations).join(', ')} } from ${quoted(runtimeModule)};`,
     ...menuDefinitionImports(page, options.menus, true),
     '',
-    ...(kind === 'page'
-      ? [
-          `export interface ${pageParameterTypeName(page)} {`,
-          ...pageParameterProperties(page, false).map((line) => `  ${line}`),
-          '}',
-          '',
-        ]
-      : []),
+    ...(kind === 'page' ? [...pageParameterDeclaration(page), ''] : []),
     `export declare abstract class ${className} extends ${baseClass} {`,
     ...components.map(
       (component) =>

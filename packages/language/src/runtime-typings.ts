@@ -13,6 +13,7 @@ import menuTypings from './menu-typings.generated.json';
 import loginTypings from './login-typings.generated.json';
 import reportBuilderTypings from './report-builder-typings.generated.json';
 import apiClientTypings from './api-client-typings.generated.json';
+import fileDownloadTypings from './file-download-typings.generated.json';
 import videoUploadTypings from './video-upload-typings.generated.json';
 import videoPlayerTypings from './video-player-typings.generated.json';
 import repeatingGroupTypings from './repeating-group-typings.generated.json';
@@ -740,6 +741,7 @@ ${WEB_BUTTON_ICON_TYPINGS};
   export const navigate: typeof Navigate;
 
   ${apiClientTypings.source}
+  ${fileDownloadTypings.source}
   ${videoUploadTypings.source}
   ${videoPlayerTypings.source}
   export interface RuntimeBounds {

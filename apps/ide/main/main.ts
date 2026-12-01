@@ -1477,6 +1477,21 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   if (graphQLExample?.type !== 'WebGraphQLClient') {
     throw new Error('Examples & Tutorial did not include the RestGo GraphQL Client.');
   }
+  const filesExample = tutorial.project.pages.find((page) => page.name === 'Files');
+  const downloadService = filesExample?.components.find(
+    (component) => component.name === 'DownloadService',
+  );
+  const downloadButton = filesExample?.components.find(
+    (component) => component.name === 'DownloadSampleButton',
+  );
+  if (
+    downloadService?.type !== 'WebFileDownload' ||
+    downloadService.events.OnPercentChange !== 'DownloadProgressChanged' ||
+    downloadButton?.events.OnClick !== 'DownloadSample'
+  ) {
+    throw new Error('Examples & Tutorial did not wire its local File Download example.');
+  }
+  smokeLog('renderer Aurora File Download example passed: button and progress bindings');
   for (const themeId of ['prism', 'flat', 'webrad', 'aurora'] as const) {
     for (const templateId of ['blank', 'aurora-workspace'] as const) {
       const project = createProjectFromTemplate('AlignmentSmoke', templateId, themeId).project;

@@ -30,8 +30,8 @@ Start with the root [README](../README.md) to install the IDE and create a proje
   [Line](line.md), and [ProgressBar](progress-bar.md)
 - Panel [background](panel-background.md), [floating layout](panel-floating.md),
   and [border progress](panel-progress.md)
-- [File Upload](file-upload.md), [Video Upload](video-upload.md),
-  [Video Player](video-player.md), and [Report Builder](report-builder.md)
+- [File Download](file-download.md), [File Upload](file-upload.md),
+  [Video Upload](video-upload.md), [Video Player](video-player.md), and [Report Builder](report-builder.md)
 
 ## Maintenance and distribution
 

@@ -32,6 +32,7 @@ export * from './repeating-group.js';
 export * from './report-template.js';
 export * from './report-builder.js';
 export * from './file-upload.js';
+export * from './file-download.js';
 export * from './video-upload.js';
 export * from './video-player.js';
 export * from './controls.js';

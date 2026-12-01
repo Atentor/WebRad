@@ -168,4 +168,36 @@ export async function runTimerSmoke(
   options.log(
     'renderer Payments Inspector and Interact passed: integration warning, nonvisual palette, gateway, mode, automatic recovery and observation defaults, thirteen typed events, persistence and undo',
   );
+
+  const fileDownloadPalette =
+    "[...document.querySelectorAll('.wr-palette-item')].find(item => item.querySelector('.wr-palette-item-caption')?.textContent?.trim() === 'File Download')";
+  await ready(`Boolean(${fileDownloadPalette})`);
+  await evaluate(
+    `(${fileDownloadPalette}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+  );
+  await ready(
+    `document.querySelector('.wr-inspector-selection strong')?.textContent === 'FileDownload1'`,
+  );
+  await click('button[role="tab"][aria-label="Events"]');
+  await ready(
+    `['OnStart', 'OnFinished', 'OnPercentChange'].every(name => [...document.querySelectorAll('.wr-inspector-event-row label')].some(label => label.textContent?.trim() === name))`,
+  );
+  const fileDownloadId = await evaluate(
+    `document.querySelector('.wr-inspector-selection').getAttribute('title')`,
+  );
+  if (typeof fileDownloadId !== 'string') throw new Error('File Download has no stable ID.');
+  const downloadTray = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(fileDownloadId)}]`;
+  await ready(`document.querySelector(${JSON.stringify(downloadTray)}) !== null`);
+  await click(`[role="treeitem"][data-component-id=${JSON.stringify(fileDownloadId)}]`);
+  window.webContents.send('webrad:menu-command', 'edit.delete');
+  await ready(`document.querySelector(${JSON.stringify(downloadTray)}) === null`);
+  await click(root);
+  await click('button[role="tab"][aria-label="Properties"]');
+  window.webContents.send('webrad:menu-command', 'file.save');
+  await ready(
+    `document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'`,
+  );
+  options.log(
+    'renderer File Download Inspector and Interact passed: nonvisual tray and three events',
+  );
 }

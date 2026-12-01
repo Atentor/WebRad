@@ -167,7 +167,7 @@ type PokemonDetail = Awaited<ReturnType<PokemonGenerated['PokeApi']['GetPokemon'
   'pages/Files.ts': pageSource(
     'Files',
     `import { RestGO } from '@webrad/runtime';
-import type { WebFileUpload, WebFileUploadProgressEventDetail, WebVideoUpload, WebVideoUploadProgressEventDetail, WebVideoUploadStateEventDetail } from '@webrad/runtime';
+import type { WebFileDownload, WebFileDownloadPercentChangeEventDetail, WebFileUpload, WebFileUploadProgressEventDetail, WebVideoUpload, WebVideoUploadProgressEventDetail, WebVideoUploadStateEventDetail } from '@webrad/runtime';
 `,
     `
   private fileUpload: AbortController | undefined;
@@ -224,6 +224,21 @@ import type { WebFileUpload, WebFileUploadProgressEventDetail, WebVideoUpload, W
     this.FileProgress.visible = event.detail.percentage !== null;
     if (event.detail.percentage !== null) this.FileProgress.value = event.detail.percentage;
     this.FileStatus.value = event.detail.percentage === null ? 'Uploading file; total size is not reported.' : 'Uploading file: ' + Math.round(event.detail.percentage) + '% (awaiting server confirmation).';
+  }
+  public async DownloadSample(): Promise<void> {
+    if (this.DownloadService.downloading) return;
+    this.DownloadSampleButton.enabled = false;
+    try {
+      const result = await this.DownloadService.Download('assets/imported/aurora-projects.json');
+      if (!this.demoDisposed) this.DownloadStatus.value = 'Sent ' + result.fileName + ' (' + result.bytes + ' bytes) to the browser.';
+    } catch (error) {
+      if (!this.demoDisposed) this.DownloadStatus.value = error instanceof Error ? error.message : String(error);
+    } finally {
+      if (!this.demoDisposed) this.DownloadSampleButton.enabled = true;
+    }
+  }
+  public DownloadProgressChanged(_sender: WebFileDownload, event: CustomEvent<WebFileDownloadPercentChangeEventDetail>): void {
+    this.DownloadStatus.value = 'Downloading file: ' + event.detail + '%.';
   }
   public async ChooseVideo(): Promise<void> {
     try {

@@ -22,6 +22,7 @@ import { createDefaultWebMenuConfiguration } from '@webrad/runtime/menu-model';
 import { monacoHandlerInputReadyExpression } from './monaco-smoke-input';
 import { capturePresentedSmokePage } from './smoke-capture';
 import { resizeSmokeViewport } from './smoke-viewport';
+import { assertDownloadedFile } from './preview-workspace-smoke';
 
 interface RestGoSettingsSmokeOptions {
   readonly projectPath: string;
@@ -892,6 +893,10 @@ export async function runRestGoBrowserSmoke(
   ideWindow?: BrowserWindow,
 ): Promise<void> {
   const calls: string[] = [];
+  const downloadFileName = 'webrad-component-download.txt';
+  const downloadChunk = 'WebRAD File Download smoke payload.\n'.repeat(2048);
+  const downloadBytes = Buffer.byteLength(downloadChunk) * 2;
+  let completeDownloadResponse: (() => void) | undefined;
   const requests: Array<{
     method: string;
     route: string;
@@ -1026,6 +1031,17 @@ export async function runRestGoBrowserSmoke(
       'Authorization, Content-Type, Range, X-RestGo-Pagination',
     );
     const route = new URL(request.url ?? '/', 'http://localhost').pathname;
+    if (request.method === 'GET' && route === '/file-download') {
+      response.writeHead(200, {
+        'Content-Type': 'text/plain',
+        'Content-Disposition': `attachment; filename="${downloadFileName}"`,
+        'Access-Control-Expose-Headers': 'Content-Disposition',
+        'Content-Length': downloadBytes,
+      });
+      response.write(downloadChunk);
+      completeDownloadResponse = () => response.end(downloadChunk);
+      return;
+    }
     if (request.method === 'OPTIONS') {
       response.setHeader('Access-Control-Max-Age', '0');
       preflights.push({
@@ -1686,6 +1702,16 @@ export async function runRestGoBrowserSmoke(
         },
       },
     });
+    const fileDownload = defaultComponentRegistry.createComponent('WebFileDownload', {
+      name: 'FileDownload1',
+      parentId: boundPage.rootComponentId,
+      existingNames: boundPage.components,
+      events: {
+        OnStart: 'FileDownloadStarted',
+        OnPercentChange: 'FileDownloadPercentChanged',
+        OnFinished: 'FileDownloadFinished',
+      },
+    });
     const fixtureComponents = [
       login,
       ...paymentComponents,
@@ -1693,6 +1719,7 @@ export async function runRestGoBrowserSmoke(
       applyDefaultComponentStyle(graphQLGrid, original.styles),
       applyDefaultComponentStyle(graphQLCombo, original.styles),
       privilegeMenuHost,
+      fileDownload,
     ];
     const loginPage = {
       ...boundPage,
@@ -1727,10 +1754,27 @@ export async function runRestGoBrowserSmoke(
     const result = await compileProjectToMemory(project, {
       userSources: {
         'pages/index.ts': `import { RestGO, getRestGoClient, type WebPage, type WebPageLoginEventDetail, type WebPageLogoutEventDetail, type WebLogin, type WebLoginUserEvent, type WebLoginRecoveryEvent, type WebPayments, type WebPaymentsOperationEventDetail, type WebPaymentsCheckoutEventDetail, type WebPaymentsHistoryEventDetail, type WebPaymentsResumeEventDetail, type WebGraphQLEventDetail, type WebDataGrid, type WebDataGridChangesEventDetail, type WebDataGridSaveChangesEventDetail } from '@webrad/runtime';
+import type { WebFileDownload, WebFileDownloadStartEventDetail, WebFileDownloadPercentChangeEventDetail, WebFileDownloadResult } from '@webrad/runtime';
 import { createClient } from '@webrad/restgo-sdk';
 import { indexGenerated } from './index.generated';
 export class index extends indexGenerated {
   private usuarioId = '';
+  public FileDownloadStarted(sender: WebFileDownload, event: CustomEvent<WebFileDownloadStartEventDetail>): void {
+    if (sender !== this.FileDownload1 || !sender.downloading || sender.percent !== 0)
+      throw new Error('File Download has invalid starting state');
+    this.element.dataset.fileDownloadStarted = event.detail;
+  }
+  public FileDownloadPercentChanged(sender: WebFileDownload, event: CustomEvent<WebFileDownloadPercentChangeEventDetail>): void {
+    const percent: number = event.detail;
+    if (sender !== FileDownload1 || sender.percent !== percent || typeof percent !== 'number')
+      throw new Error('File Download did not report its numeric percentage');
+    this.element.dataset.fileDownloadPercent = String(percent);
+  }
+  public FileDownloadFinished(sender: WebFileDownload, event: CustomEvent<WebFileDownloadResult>): void {
+    if (sender !== this.FileDownload1 || sender.downloading || sender.percent !== 100)
+      throw new Error('File Download has invalid finished state');
+    this.element.dataset.fileDownloadFinished = event.detail.fileName + ':' + event.detail.bytes;
+  }
   public GraphQLSucceeded(sender: typeof this.CustomerQueries, event: CustomEvent<WebGraphQLEventDetail>): void {
     if (sender !== this.CustomerQueries) throw new Error('GraphQL event lost its GraphQL Client sender');
     if (event.detail.operationName === 'GridCustomers') this.element.dataset.graphQlClientEvent = 'true';
@@ -1850,6 +1894,15 @@ export class index extends indexGenerated {
     this.element.dataset.restgoIdentity = String(
       RestGO.auth === getRestGoClient().auth && typeof standalone.login === 'function'
     );
+    const download = document.createElement('button');
+    download.dataset.fileDownload = '';
+    download.hidden = true;
+    download.addEventListener('click', () => {
+      void this.FileDownload1.Download(${JSON.stringify(`${baseUrl}/file-download`)}).catch((error: unknown) => {
+        this.element.dataset.fileDownloadError = error instanceof Error ? error.message : String(error);
+      });
+    });
+    this.element.append(download);
     this.element.addEventListener('webrad:smoke-menu-visibility', (event) => {
       if (event instanceof CustomEvent && typeof event.detail === 'boolean')
         this.PrivilegeMenuHost.visible = event.detail;
@@ -1971,6 +2024,37 @@ export class index extends indexGenerated {
     await rendererReady(
       window,
       `document.querySelector('[data-unauthenticated-count="1"]') !== null`,
+    );
+    const downloadWindow = window;
+    await assertDownloadedFile(
+      downloadWindow.webContents,
+      downloadFileName,
+      downloadChunk + downloadChunk,
+      async () => {
+        await click(downloadWindow, 'button[data-file-download]');
+        await rendererReady(
+          downloadWindow,
+          `(() => {
+            const page = document.querySelector('[data-webrad-page-id]');
+            if (page?.dataset.fileDownloadError) throw new Error(page.dataset.fileDownloadError);
+            const percent = Number(page?.dataset.fileDownloadPercent);
+            return page?.dataset.fileDownloadStarted === ${JSON.stringify(`${baseUrl}/file-download`)} &&
+              percent > 0 && percent < 100 && !page?.hasAttribute('data-file-download-finished');
+          })()`,
+        );
+        if (completeDownloadResponse === undefined)
+          throw new Error('The File Download fixture did not receive the request.');
+        completeDownloadResponse();
+      },
+    );
+    await rendererReady(
+      window,
+      `document.querySelector('[data-file-download-finished]')?.dataset.fileDownloadFinished ===
+        ${JSON.stringify(`${downloadFileName}:${String(downloadBytes)}`)} &&
+        document.querySelector('[data-file-download-percent]')?.dataset.fileDownloadPercent === '100'`,
+    );
+    log(
+      'renderer File Download compiled runtime passed: typed events, numeric progress and saved bytes',
     );
     const verifyAnonymousToken = `(async () => {
       const result = await RestGO.api.from('demo').endpoint('anonymous').get();
@@ -2519,7 +2603,8 @@ export class index extends indexGenerated {
         (request) =>
           request.route === '/gql/demo' &&
           request.body?.operationName === 'GridCustomerTiers' &&
-          (request.body?.variables as Readonly<Record<string, unknown>> | undefined)?._wrFirst === 3,
+          (request.body?.variables as Readonly<Record<string, unknown>> | undefined)?._wrFirst ===
+            3,
       ).length !== 1 ||
       graphQLMutations.length !== 3 ||
       graphQLMutations[0]?.rowId !== 1 ||

@@ -528,7 +528,9 @@ async function exerciseGraphQLBindings(
     tierQuery === undefined ||
     client === undefined
   ) {
-    throw new Error('The GraphQL binding smoke requires both saved queries and a RestGo API Client.');
+    throw new Error(
+      'The GraphQL binding smoke requires both saved queries and a RestGo API Client.',
+    );
   }
 
   await click(window, 'button[aria-label="Project Explorer"]');
@@ -833,7 +835,9 @@ async function exerciseGraphQLBindings(
         ?.components.find(({ id }) => id === graphQLClientId);
       const settings = savedClient?.props.graphQLOperationIds;
       const attached =
-        typeof settings === 'object' && settings !== null ? Reflect.get(settings, 'endpoints') : null;
+        typeof settings === 'object' && settings !== null
+          ? Reflect.get(settings, 'endpoints')
+          : null;
       if (
         !Array.isArray(attached) ||
         attached.length !== 2 ||

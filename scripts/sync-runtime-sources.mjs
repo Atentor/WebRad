@@ -36,6 +36,15 @@ const apiClientTypingsPath = path.join(
 );
 const apiClientTypings =
   JSON.stringify(createApiClientDeclarations(repositoryRoot), null, 2) + '\n';
+const fileDownloadTypingsPath = path.join(
+  repositoryRoot,
+  'packages',
+  'language',
+  'src',
+  'file-download-typings.generated.json',
+);
+const fileDownloadTypings =
+  JSON.stringify(createApiClientDeclarations(repositoryRoot, ['file-download.ts']), null, 2) + '\n';
 const videoTypingsPath = path.join(
   repositoryRoot,
   'packages',
@@ -237,6 +246,7 @@ const sourceFiles = [
   'toast-css.ts',
   'theme.ts',
   'file-upload.ts',
+  'file-download.ts',
   'video-file-selection.ts',
   'video-upload.ts',
   'video-player-types.ts',
@@ -590,6 +600,7 @@ const outputs = [
   [paymentsTypingsPath, paymentsTypings],
   [graphqlTypingsPath, graphqlTypings],
   [htmlTypingsPath, htmlTypings],
+  [fileDownloadTypingsPath, fileDownloadTypings],
   [videoTypingsPath, videoTypings],
   [outputPath, expected],
   [

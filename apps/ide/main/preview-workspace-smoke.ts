@@ -246,7 +246,10 @@ export async function assertPreviewRouteSmoke(
   }
 }
 
-async function waitForBrowserAction(condition: () => boolean, failure: () => string): Promise<void> {
+async function waitForBrowserAction(
+  condition: () => boolean,
+  failure: () => string,
+): Promise<void> {
   const deadline = Date.now() + 5000;
   while (!condition()) {
     if (Date.now() >= deadline) throw new Error(failure());
@@ -254,12 +257,11 @@ async function waitForBrowserAction(condition: () => boolean, failure: () => str
   }
 }
 
-async function assertPreviewDownloadSmoke(
+export async function assertDownloadedFile(
   contents: WebContents,
-  frame: WebFrameMain,
-  downloadHref: string,
   fileName: string,
   fileContent: string,
+  start: () => Promise<unknown>,
 ): Promise<void> {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'webrad-preview-download-'));
   const savePath = path.join(directory, fileName);
@@ -276,17 +278,7 @@ async function assertPreviewDownloadSmoke(
   };
   downloadSession.on('will-download', onDownload);
   try {
-    await frame.executeJavaScript(
-      `(() => {
-        const anchor = document.createElement('a');
-        anchor.href = ${downloadHref};
-        anchor.download = ${JSON.stringify(fileName)};
-        anchor.dataset.previewSmokeDownload = '';
-        document.body.append(anchor);
-        anchor.click();
-      })()`,
-      true,
-    );
+    await start();
     await waitForBrowserAction(
       () => downloadState !== undefined,
       () => `Preview did not complete ${fileName} (started=${download !== undefined}).`,
@@ -299,17 +291,39 @@ async function assertPreviewDownloadSmoke(
   } finally {
     downloadSession.off('will-download', onDownload);
     if (downloadState === undefined) download?.cancel();
-    try {
-      if (!frame.isDestroyed() && !frame.detached) {
-        await frame.executeJavaScript(`(() => {
-          const anchor = document.querySelector('[data-preview-smoke-download]');
-          if (!anchor) return;
-          if (anchor.href.startsWith('blob:')) URL.revokeObjectURL(anchor.href);
-          anchor.remove();
-        })()`);
-      }
-    } finally {
-      await fs.rm(directory, { recursive: true, force: true });
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function assertPreviewDownloadSmoke(
+  contents: WebContents,
+  frame: WebFrameMain,
+  downloadHref: string,
+  fileName: string,
+  fileContent: string,
+): Promise<void> {
+  try {
+    await assertDownloadedFile(contents, fileName, fileContent, () =>
+      frame.executeJavaScript(
+        `(() => {
+          const anchor = document.createElement('a');
+          anchor.href = ${downloadHref};
+          anchor.download = ${JSON.stringify(fileName)};
+          anchor.dataset.previewSmokeDownload = '';
+          document.body.append(anchor);
+          anchor.click();
+        })()`,
+        true,
+      ),
+    );
+  } finally {
+    if (!frame.isDestroyed() && !frame.detached) {
+      await frame.executeJavaScript(`(() => {
+        const anchor = document.querySelector('[data-preview-smoke-download]');
+        if (!anchor) return;
+        if (anchor.href.startsWith('blob:')) URL.revokeObjectURL(anchor.href);
+        anchor.remove();
+      })()`);
     }
   }
 }

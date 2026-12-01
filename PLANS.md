@@ -1,5 +1,27 @@
 # WebRAD delivery plan
 
+## File Download component
+
+The nonvisual File Download component accepts a URL and exposes typed Interact
+events for start, percentage updates, and successful handoff to the browser.
+Each generated page or reusable instance owns its transfer. Runtime sources
+and Monaco declarations are synchronized. The Electron smoke checks Inspector
+events and saves an HTTP fixture after observing intermediate progress. Aurora's
+Files page now downloads the bundled sample JSON and reports its progress.
+The language fixture includes File Download in the root's child list, and the
+browser template test executes the sample in Preview and exported output.
+Page source generation and editor declarations share an explicit empty parameter
+type for pages without declared parameters, including Aurora's Files page.
+The Designer/Preview style parity test terminates its browser through process
+cleanup after checking all 144 samples. Chromium can close the debugger
+connection before acknowledging a shutdown command.
+
+Local Windows x64 validation passed on 2026-12-01 with all 1,817 tests in 242
+files, including Chromium tests, and Electron packaging. All 15 smoke commands
+passed, including development, packaged, simulated updates, and the focused
+Debugger, Resources, Native Build, Deploy, Packages, Viewport and Report Builder
+flows. The production dependency audit found zero vulnerabilities.
+
 ## Multiple endpoints per GraphQL Client
 
 A GraphQL Client stores a list of named endpoints and exposes all their enabled

@@ -58,6 +58,10 @@ Data, SVG, DASH manifest, four media segments, and attribution live under
 and local file selection work without a backend. PokéAPI starts only on explicit
 action and caches successful responses for the page session.
 
+On **Nonvisual → File / Video Upload**, use **Download sample JSON** to save
+the included project data. The File Download example reports progress without
+a RestGo connection.
+
 Uploads and account operations use your **RestGo integration → Connection** and
 application session. Registration, email, and sessions are real; the server must
 permit public registration and have email delivery configured. Login passwords

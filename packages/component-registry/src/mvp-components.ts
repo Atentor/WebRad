@@ -1662,6 +1662,33 @@ const webFileUpload: ComponentDefinition = {
   ],
 };
 
+const webFileDownload: ComponentDefinition = {
+  type: 'WebFileDownload',
+  displayName: 'File Download',
+  namePrefix: 'FileDownload',
+  palette: { category: nonvisualCategory, caption: 'File Download' },
+  icon: 'file-down',
+  visual: false,
+  instanceScopedRuntimeId: true,
+  canHaveChildren: false,
+  defaultEvent: 'OnPercentChange',
+  defaultBounds: { width: 32, height: 32 },
+  defaults: {},
+  properties: [
+    { name: 'name', label: 'Name', type: 'string', category: 'Identity', source: 'node' },
+  ],
+  events: [
+    event('OnStart', 'Download', { eventDetailType: 'WebFileDownloadStartEventDetail' }),
+    event('OnFinished', 'Download', {
+      eventDetailType: 'WebFileDownloadResult',
+      eventDetailProperties: ['fileName', 'bytes'],
+    }),
+    event('OnPercentChange', 'Download', {
+      eventDetailType: 'WebFileDownloadPercentChangeEventDetail',
+    }),
+  ],
+};
+
 const webCheckBox: ComponentDefinition = {
   type: 'WebCheckBox',
   displayName: 'Check Box',
@@ -2597,6 +2624,7 @@ export const MVP_COMPONENT_TYPES = [
   'WebTimer',
   'WebPayments',
   'WebFileUpload',
+  'WebFileDownload',
   'WebVideoUpload',
   'WebVideoPlayer',
   'WebReportBuilder',
@@ -2635,6 +2663,7 @@ const mvpComponentDefinitions: readonly ComponentDefinition[] = [
   webTimer,
   webPayments,
   webFileUpload,
+  webFileDownload,
   webVideoUpload,
   webVideoPlayer,
   webReportBuilder,

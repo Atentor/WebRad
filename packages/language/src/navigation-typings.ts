@@ -4,13 +4,21 @@ export function pageParameterTypeName(page: PageModel): string {
   return `${pageClassName(page.name)}Parameters`;
 }
 
-export function pageParameterProperties(page: PageModel, input: boolean): readonly string[] {
+function pageParameterProperties(page: PageModel, input: boolean): readonly string[] {
   return (page.parameters ?? []).map((parameter) => {
     const optional = input
       ? !parameter.required || parameter.defaultValue !== undefined
       : !parameter.required && parameter.defaultValue === undefined;
     return `readonly ${JSON.stringify(parameter.name)}${optional ? '?' : ''}: ${parameter.type};`;
   });
+}
+
+export function pageParameterDeclaration(page: PageModel): readonly string[] {
+  const name = pageParameterTypeName(page);
+  const properties = pageParameterProperties(page, false);
+  return properties.length === 0
+    ? [`export type ${name} = Record<never, never>;`]
+    : [`export interface ${name} {`, ...properties.map((line) => `  ${line}`), '}'];
 }
 
 /** One project-wide contract used by both the editor and the real compiler. */
