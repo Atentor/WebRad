@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Production dependency security
+
+The production dependency audit for `1c4493b` flagged Monaco's transitive
+DOMPurify 3.4.17 for GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The npm
+override now resolves DOMPurify 3.5.1 with Monaco 0.58.0. The updated lockfile
+is pending GitHub Actions verification. Local validation was not requested.
+
 ## Data Grid date/time columns
 
 The Columns tab offers a **Date/Time** cell type with a custom format beside

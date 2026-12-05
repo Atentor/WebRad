@@ -95,7 +95,7 @@
     "typescript-native": "npm:typescript@7.0.2"
   },
   "overrides": {
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "yauzl": "3.4.0"
   },
   "allowScripts": {
