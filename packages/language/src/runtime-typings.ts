@@ -128,7 +128,7 @@ ${chartsTypings.source}
     dispose(): void;
   }
 
-  export const WEB_DATA_GRID_CELL_KINDS: readonly ['text', 'image', 'button', 'checkbox', 'toggle'];
+  export const WEB_DATA_GRID_CELL_KINDS: readonly ['text', 'datetime', 'image', 'button', 'checkbox', 'toggle'];
   export type WebDataGridCellKind = (typeof WEB_DATA_GRID_CELL_KINDS)[number];
 
   export const WEB_DATA_GRID_COLUMN_WIDTH_MODES: readonly ['fixed', 'dynamic'];
@@ -145,6 +145,8 @@ ${chartsTypings.source}
     readonly header: string;
     readonly fieldPath: string;
     readonly cellKind: WebDataGridCellKind;
+    /** Display mask using yyyy, MM, dd, HH, mm and ss. Defaults to dd/MM/yyyy HH:mm. */
+    readonly dateFormat?: string;
     readonly fixedCaption: string;
     readonly buttonIcon: WebButtonIcon | null;
     readonly footer: string;

@@ -54,6 +54,11 @@ for the bindings it uses.
 For REST endpoints, choose **API Client** in **Data source**, then select
 the client, operation, and response list.
 
+In **Columns**, select **Date/Time** under **Cell type** to format the bound
+field. Enter a mask beside **Footer**, such as `dd/MM/yyyy` for a date or
+`dd/MM/yyyy HH:mm:ss` for a timestamp with seconds. A blank mask uses
+`dd/MM/yyyy HH:mm`.
+
 Open **Columns**, select a column in the list, and choose its **Field** in
 the details pane. Use **Add column** to create another column. To change
 row height, spacing, or grid lines, open **Appearance**. Use **Labels** to

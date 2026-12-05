@@ -13,6 +13,9 @@ interface DataGridSmokeOptions {
 }
 
 const dialogSelector = '.wr-data-grid-configuration-dialog';
+const secondColumnSelector = `${dialogSelector} [role="listbox"] li:nth-child(2) [role="option"]`;
+const dateFormatLabel = 'Date/time format for Data Grid column 2';
+const dateFormat = 'yyyy-MM-dd HH:mm:ss';
 const labelValues = [
   ['previous', 'Previous results'],
   ['edit', 'Change record'],
@@ -169,6 +172,20 @@ async function assertSavedEditor(window: BrowserWindow): Promise<void> {
       })()`,
     );
   }
+  await click(window, secondColumnSelector);
+  await ready(
+    window,
+    `(() => {
+      const format = document.querySelector(${JSON.stringify(labelledControl(dateFormatLabel))});
+      const footer = document.querySelector(${JSON.stringify(labelledControl('Footer for Data Grid column 2'))});
+      if (format?.value !== ${JSON.stringify(dateFormat)} || !footer) return false;
+      const formatBounds = format.getBoundingClientRect();
+      const footerBounds = footer.getBoundingClientRect();
+      return !matchMedia('(min-width: 861px)').matches ||
+        (Math.abs(formatBounds.top - footerBounds.top) < 1 && formatBounds.left > footerBounds.right);
+    })()`,
+  );
+  await click(window, `${dialogSelector} [role="listbox"] li:first-child [role="option"]`);
 }
 
 async function captureConfiguration(
@@ -445,14 +462,16 @@ export async function runDataGridConfigurationSmoke(
     await click(window, '.wr-icon-picker-dialog [data-icon-picker-option="check"]');
     await ready(window, `document.querySelector('.wr-icon-picker-dialog') === null`);
     const columnList = `${dialogSelector} [role="listbox"]`;
-    const secondColumn = `${columnList} li:nth-child(2) [role="option"]`;
-    await click(window, secondColumn);
+    await click(window, secondColumnSelector);
     await ready(
       window,
       `document.querySelector(${JSON.stringify(labelledControl('Header for Data Grid column 1'))}) === null &&
         document.querySelector(${JSON.stringify(labelledControl('Header for Data Grid column 2'))})?.value === 'Column 2' &&
-        document.querySelector(${JSON.stringify(secondColumn)})?.textContent.trim() === 'Column 2 Text'`,
+        document.querySelector(${JSON.stringify(secondColumnSelector)})?.textContent.trim() === 'Column 2 Text' &&
+        document.querySelector(${JSON.stringify(labelledControl(dateFormatLabel))}) === null`,
     );
+    await setField(window, 'Cell type for Data Grid column 2', 'datetime');
+    await setField(window, dateFormatLabel, dateFormat);
     await click(window, `${columnList} li:first-child [role="option"]`);
     await openConfigurationTab(window, 'labels');
     await ready(
@@ -546,7 +565,7 @@ export async function runDataGridConfigurationSmoke(
       throw new Error('Data Grid GraphQL auto load did not save as disabled.');
     if (errors.length > 0) throw new Error(`Data Grid renderer errors: ${errors.join('\n')}`);
     log(
-      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector GraphQL auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
+      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds, saved date/time format beside the footer, and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector GraphQL auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
     );
   } finally {
     if (gridId !== undefined && !window.isDestroyed()) {

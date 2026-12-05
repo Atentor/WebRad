@@ -1617,6 +1617,7 @@ export async function runRestGoBrowserSmoke(
       props: {
         dataGridConfig: {
           ...gridConfiguration,
+          columnCount: 4,
           operationId: gridQueryId,
           showSaveButton: true,
           labels: {
@@ -1642,12 +1643,22 @@ export async function runRestGoBrowserSmoke(
             updateOperationId: gridUpdateId,
             deleteOperationId: null,
           },
-          columns: gridConfiguration.columns.map((column, index) => ({
-            ...column,
-            header: ['Customer', 'Active', 'Featured'][index] ?? column.header,
-            fieldPath: ['/name', '/active', '/featured'][index] ?? '',
-            cellKind: (['text', 'checkbox', 'toggle'] as const)[index] ?? 'text',
-          })),
+          columns: [
+            ...gridConfiguration.columns.map((column, index) => ({
+              ...column,
+              header: ['Customer', 'Active', 'Featured'][index] ?? column.header,
+              fieldPath: ['/name', '/active', '/featured'][index] ?? '',
+              cellKind: (['text', 'checkbox', 'toggle'] as const)[index] ?? 'text',
+            })),
+            {
+              ...gridConfiguration.columns[0]!,
+              id: 'follow-up',
+              header: 'Follow up',
+              fieldPath: '/followUp',
+              cellKind: 'datetime',
+              dateFormat: 'dd/MM/yyyy',
+            },
+          ],
         },
       },
       events: { OnChangesChanged: 'GridDraftChanged', OnSaveChanges: 'GridSaved' },
@@ -2204,6 +2215,9 @@ export class index extends indexGenerated {
           if (!ready()) throw new Error(message);
         };
         await waitForGrid(() => gridCell() === 'Grid Alpha', 'GraphQL Data Grid did not load the first page');
+        if (grid.querySelector('.wr-data-grid-body-row [data-webrad-data-grid-column="follow-up"]')?.textContent !== '20/11/2026') {
+          throw new Error('GraphQL Data Grid did not apply the configured date/time format');
+        }
         const gridTools = grid.querySelector('.wr-data-grid-graphql-tools');
         const gridPager = grid.querySelector('.wr-data-grid-graphql-pager');
         if (grid.firstElementChild !== gridTools ||

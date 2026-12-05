@@ -6291,6 +6291,18 @@ kbd {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+@media (min-width: 861px) {
+  .wr-data-grid-date-footer {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .wr-data-grid-date-format {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}
+
 .wr-data-grid-column-actions {
   display: flex;
   flex-wrap: wrap;

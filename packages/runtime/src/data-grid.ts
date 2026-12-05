@@ -27,6 +27,7 @@ import {
   type WebDataGridLabelLanguage,
   type WebDataGridLabels,
 } from './data-grid-labels.js';
+import { formatDateMask, parseDateValue } from './date-value.js';
 import type { WebGraphQLRow, WebGraphQLSource } from './graphql.js';
 import { createWebRadIconElement, isWebRadIconName, type WebRadIconName } from './icons.js';
 import { resolveDataGridColumnTrackWidths } from './visual.js';
@@ -47,7 +48,14 @@ export type {
   WebDataGridLabels,
 } from './data-grid-labels.js';
 
-export const WEB_DATA_GRID_CELL_KINDS = ['text', 'image', 'button', 'checkbox', 'toggle'] as const;
+export const WEB_DATA_GRID_CELL_KINDS = [
+  'text',
+  'datetime',
+  'image',
+  'button',
+  'checkbox',
+  'toggle',
+] as const;
 export type WebDataGridCellKind = (typeof WEB_DATA_GRID_CELL_KINDS)[number];
 
 export const WEB_DATA_GRID_COLUMN_WIDTH_MODES = ['fixed', 'dynamic'] as const;
@@ -64,6 +72,8 @@ export interface WebDataGridColumn {
   readonly header: string;
   readonly fieldPath: string;
   readonly cellKind: WebDataGridCellKind;
+  /** Display mask using yyyy, MM, dd, HH, mm and ss. Defaults to dd/MM/yyyy HH:mm. */
+  readonly dateFormat?: string;
   readonly fixedCaption: string;
   readonly buttonIcon: WebRadIconName | null;
   readonly footer: string;
@@ -230,6 +240,26 @@ function cellBoolean(value: unknown): boolean {
   return value === true || value === 1 || value === 'true' || value === '1';
 }
 
+function cellDateTime(value: unknown, mask: string | undefined): string {
+  let date: Date | null = null;
+  if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === 'string') {
+    const iso = value.trim().replace(' ', 'T');
+    const timestamp =
+      /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(iso);
+    const local = timestamp?.[1];
+    const zone = timestamp?.[2];
+    date =
+      local && zone
+        ? new Date(local + (zone.length === 3 ? `${zone}:00` : zone))
+        : parseDateValue(local ?? iso);
+  }
+  return date && Number.isFinite(date.getTime())
+    ? formatDateMask(date, mask?.trim() || 'dd/MM/yyyy HH:mm')
+    : cellText(value);
+}
+
 function normalizeAlignment(value: unknown): WebDataGridHorizontalAlignment {
   return value === 'center' || value === 'end' || value === 'start' ? value : 'start';
 }
@@ -247,6 +277,7 @@ function normalizeColumn(value: unknown, index: number): WebDataGridColumn {
     header: typeof source.header === 'string' ? source.header : `Column ${String(index + 1)}`,
     fieldPath: typeof source.fieldPath === 'string' ? source.fieldPath : '',
     cellKind:
+      kind === 'datetime' ||
       kind === 'image' ||
       kind === 'button' ||
       kind === 'checkbox' ||
@@ -254,6 +285,7 @@ function normalizeColumn(value: unknown, index: number): WebDataGridColumn {
       kind === 'toggle'
         ? kind
         : 'text',
+    ...(typeof source.dateFormat === 'string' && { dateFormat: source.dateFormat }),
     fixedCaption: typeof source.fixedCaption === 'string' ? source.fixedCaption : '',
     buttonIcon: isWebRadIconName(source.buttonIcon) ? source.buttonIcon : null,
     footer: typeof source.footer === 'string' ? source.footer : '',
@@ -536,6 +568,9 @@ function dataCell(
       cell.append(control);
       break;
     }
+    case 'datetime':
+      cell.textContent = cellDateTime(value, column.dateFormat);
+      break;
     case 'text':
       cell.textContent = cellText(value);
       break;

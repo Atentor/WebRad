@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Data Grid date/time columns
+
+The Columns tab offers a **Date/Time** cell type with a custom format beside
+the footer. The saved mask applies to API and GraphQL cell display. The
+existing Electron smokes cover format persistence and compiled cell display.
+Validation was not requested or run.
+
 ## Data Grid GraphQL auto load
 
 The Inspector exposes a per-grid **GraphQL auto load** checkbox, enabled by

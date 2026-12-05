@@ -37,6 +37,9 @@ selected column's editor is shown. It verifies both panes at desktop and
 compact widths, scrolling with visible save actions, and the existing
 appearance, icon, save, reopen, and cancel behavior. The GraphQL binding smoke
 uses Data source to change the client and Columns to check field bindings.
+The configuration smoke selects **Date/Time**, checks that its format input
+is next to the footer at desktop widths, and checks the saved mask after
+reopening. The compiled GraphQL fixture checks the formatted date in a cell.
 Keep the existing configuration and binding pass markers in both runners.
 The configuration smoke checks that **GraphQL auto load** starts enabled in
 the Inspector and is persisted when turned off. The compiled fixture checks

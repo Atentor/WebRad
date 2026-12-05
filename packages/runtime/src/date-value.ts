@@ -50,6 +50,10 @@ export function formatDateText(
   format: WebDateFormat,
   seconds: boolean,
 ): string {
+  return formatDateMask(date, dateMask(mode, format, seconds));
+}
+
+export function formatDateMask(date: Date, mask: string): string {
   const values: Readonly<Record<string, string>> = {
     yyyy: pad(date.getFullYear(), 4),
     MM: pad(date.getMonth() + 1),
@@ -58,10 +62,7 @@ export function formatDateText(
     mm: pad(date.getMinutes()),
     ss: pad(date.getSeconds()),
   };
-  return dateMask(mode, format, seconds).replace(
-    /yyyy|MM|dd|HH|mm|ss/g,
-    (token) => values[token] ?? token,
-  );
+  return mask.replace(/yyyy|MM|dd|HH|mm|ss/g, (token) => values[token] ?? token);
 }
 
 export function parseDateText(

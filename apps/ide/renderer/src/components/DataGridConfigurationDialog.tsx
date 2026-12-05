@@ -54,6 +54,7 @@ interface SchemaChoice {
 
 const CELL_KIND_LABELS: Readonly<Record<DataGridCellKind, string>> = {
   text: 'Text',
+  datetime: 'Date/Time',
   image: 'Image',
   button: 'Button',
   checkbox: 'Checkbox',
@@ -1100,7 +1101,11 @@ export function DataGridConfigurationDialog({
                           </button>
                         </div>
                       )}
-                      <label>
+                      <label
+                        className={
+                          column.cellKind === 'datetime' ? 'wr-data-grid-date-footer' : undefined
+                        }
+                      >
                         <span>Footer</span>
                         <input
                           aria-label={`Footer for Data Grid column ${String(index + 1)}`}
@@ -1113,6 +1118,23 @@ export function DataGridConfigurationDialog({
                           }}
                         />
                       </label>
+                      {column.cellKind === 'datetime' && (
+                        <label className="wr-data-grid-date-format">
+                          <span>Date/time format</span>
+                          <input
+                            aria-label={`Date/time format for Data Grid column ${String(index + 1)}`}
+                            value={column.dateFormat ?? ''}
+                            placeholder="dd/MM/yyyy HH:mm"
+                            title="Format tokens: yyyy, MM, dd, HH, mm, ss"
+                            maxLength={128}
+                            spellCheck={false}
+                            onChange={(event) => {
+                              const dateFormat = event.currentTarget.value;
+                              updateColumn(index, (current) => ({ ...current, dateFormat }));
+                            }}
+                          />
+                        </label>
+                      )}
                     </div>
                     <h4>Size and alignment</h4>
                     <div className="wr-data-grid-configuration-fields">
