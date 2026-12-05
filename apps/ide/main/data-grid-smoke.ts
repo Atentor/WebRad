@@ -268,6 +268,7 @@ export async function runDataGridConfigurationSmoke(
   window.webContents.on('console-message', captureError);
   let gridId: string | undefined;
   let configurationSaves = 0;
+  let autoLoadChanged = false;
   let eventBound = false;
   let sourceRestored = true;
   try {
@@ -521,9 +522,31 @@ export async function runDataGridConfigurationSmoke(
     await setField(window, 'language', 'custom');
     await assertSavedEditor(window);
     await click(window, 'button[aria-label="Close Data Grid configuration"]');
+    const autoLoadId: unknown = await window.webContents.executeJavaScript(
+      `Array.from(document.querySelectorAll('.wr-inspector-name')).find((label) => label.textContent?.trim() === 'GraphQL auto load')?.htmlFor`,
+      true,
+    );
+    if (typeof autoLoadId !== 'string' || !autoLoadId)
+      throw new Error('Data Grid GraphQL auto load was unavailable in the Inspector.');
+    const autoLoad = `[id=${JSON.stringify(autoLoadId)}]`;
+    await ready(window, `document.querySelector(${JSON.stringify(autoLoad)})?.checked === true`);
+    await click(window, autoLoad);
+    autoLoadChanged = true;
+    await ready(window, `document.querySelector(${JSON.stringify(autoLoad)})?.checked === false`);
+    await window.webContents.send('webrad:menu-command', 'file.save');
+    await ready(
+      window,
+      `document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'`,
+    );
+    const saved = await loadProjectFiles(projectPath);
+    const savedGrid = saved.project.pages
+      .find((candidate) => candidate.id === page.id)
+      ?.components.find((candidate) => candidate.id === gridId);
+    if (savedGrid?.props.autoLoad !== false)
+      throw new Error('Data Grid GraphQL auto load did not save as disabled.');
     if (errors.length > 0) throw new Error(`Data Grid renderer errors: ${errors.join('\n')}`);
     log(
-      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; screenshots ${screenshots.join(', ')}`,
+      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector GraphQL auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
     );
   } finally {
     if (gridId !== undefined && !window.isDestroyed()) {
@@ -538,7 +561,8 @@ export async function runDataGridConfigurationSmoke(
       await click(window, 'button[aria-label="Design"]');
       const treeSelector = `[role="treeitem"][data-component-id=${JSON.stringify(gridId)}]`;
       await click(window, treeSelector);
-      for (let undo = 0; undo < configurationSaves + 1 + (eventBound ? 1 : 0); undo++) {
+      const undoCount = configurationSaves + 1 + Number(eventBound) + Number(autoLoadChanged);
+      for (let undo = 0; undo < undoCount; undo++) {
         await window.webContents.executeJavaScript(
           `document.querySelector(${JSON.stringify(treeSelector)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))`,
           true,

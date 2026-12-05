@@ -664,6 +664,15 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     this.configuration = value;
   }
 
+  /** Controls automatic queries for the bound GraphQL source. */
+  public get autoLoad(): boolean {
+    return this.#graphql.autoLoad;
+  }
+
+  public set autoLoad(value: boolean) {
+    this.#graphql.autoLoad = value;
+  }
+
   public set onCalcCell(handler: WebDataGridCalcCellEventHandler<this> | null) {
     this.bindEvent(
       'OnCalcCell',

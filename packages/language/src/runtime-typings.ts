@@ -224,6 +224,7 @@ ${chartsTypings.source}
     constructor(element: HTMLElement);
     configuration: WebDataGridConfiguration;
     dataGridConfig: WebDataGridConfiguration;
+    autoLoad: boolean;
     set onCalcCell(handler: WebDataGridCalcCellEventHandler<this> | null);
     bindApiClient(apiClient: WebApiClient | null): void;
     bindGraphQLClient(client: WebGraphQLSource | null): void;

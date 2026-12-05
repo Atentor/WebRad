@@ -38,6 +38,10 @@ compact widths, scrolling with visible save actions, and the existing
 appearance, icon, save, reopen, and cancel behavior. The GraphQL binding smoke
 uses Data source to change the client and Columns to check field bindings.
 Keep the existing configuration and binding pass markers in both runners.
+The configuration smoke checks that **GraphQL auto load** starts enabled in
+the Inspector and is persisted when turned off. The compiled fixture checks
+that the manual grid makes zero requests through login and variable staging,
+then renders the result after explicit query execution.
 
 The configuration smoke switches label languages and checks the navigation and
 Add captions. It reopens the dialog after Save and Cancel to verify the

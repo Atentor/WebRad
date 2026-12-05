@@ -1,5 +1,10 @@
 # Project format
 
+## Data Grid GraphQL auto load
+
+`WebDataGrid.props.autoLoad` is a per-instance boolean. It defaults to `true`
+when absent. An explicit `false` defers loading for a bound GraphQL query.
+
 ## Data Grid labels
 
 Data Grid configuration version 2 accepts optional `labels`, `editorFieldLabels`,

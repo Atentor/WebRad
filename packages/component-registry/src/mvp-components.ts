@@ -2513,6 +2513,7 @@ const webDataGrid: ComponentDefinition = {
     collapseWhenHidden: true,
     enabled: true,
     dataGridConfig: createDefaultDataGridConfiguration(),
+    autoLoad: true,
   },
   properties: [
     ...geometryProperties(dataGridBounds),
@@ -2526,6 +2527,16 @@ const webDataGrid: ComponentDefinition = {
       description:
         'Configure data bindings, columns, cursor pagination, and optional GraphQL editing.',
       designerAction: 'data-grid-configurator',
+    },
+    {
+      name: 'autoLoad',
+      label: 'GraphQL auto load',
+      type: 'boolean',
+      category: 'Data Grid',
+      source: 'props',
+      defaultValue: true,
+      description:
+        'Automatically load the bound GraphQL query when the source, session, or client parameters change.',
     },
   ],
   events: [

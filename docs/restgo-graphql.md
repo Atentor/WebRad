@@ -103,6 +103,18 @@ rows and pagination with the result. The grid uses the executed query's
 filters on subsequent pages. Pass `publish: false` for a query whose result
 should only be returned to the caller.
 
+Turn off **GraphQL auto load** under **Data Grid** in the Inspector when you
+need to prepare parameters before the first request. With this option off,
+binding the query, signing in, or changing the client's configured parameters
+does not start a grid query. Use the `parameter` and `execute()` pattern above
+to update the grid, or pass the variables directly to the grid:
+
+```ts
+await this.DataGrid1.Refresh({ name: SearchEdit.value });
+```
+
+The option is enabled by default, including for existing grids.
+
 Monaco completes each operation's parameters and result fields. Parameters
 passed to `operation.execute` override prepared values for that execution.
 Pass execution options such as pagination in the second argument.

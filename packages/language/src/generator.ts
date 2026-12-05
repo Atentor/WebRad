@@ -648,6 +648,7 @@ function componentInitialization(component: ComponentNode): readonly string[] {
   }
   if (component.type !== 'WebDataGrid') return [];
   return [
+    ...(component.props.autoLoad === false ? [`    this.${component.name}.autoLoad = false;`] : []),
     `    this.${component.name}.dataGridConfig = ${JSON.stringify(component.props.dataGridConfig)};`,
   ];
 }

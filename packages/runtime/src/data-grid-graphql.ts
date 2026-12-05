@@ -175,6 +175,7 @@ function rowKeys(paths: readonly string[], row: WebGraphQLRow): WebDataGridMutat
 }
 
 export class DataGridGraphQL {
+  public autoLoad = true;
   #configuration: DataGridGraphQLSourceConfiguration | undefined;
   #source: WebGraphQLSource | null = null;
   #variables: WebGraphQLParameters | undefined;
@@ -346,7 +347,7 @@ export class DataGridGraphQL {
     }
     if (previous?.pageSize !== configuration?.pageSize) {
       this.#pageSize = this.#initialPageSize();
-      void this.#refresh(undefined, false);
+      if (this.autoLoad || this.#status !== 'idle') void this.#refresh(undefined, false);
     }
     if (shouldSave && this.#changes.length > 0) this.#saveAutomatically();
   }
@@ -419,14 +420,17 @@ export class DataGridGraphQL {
             }
             if (change.kind === 'parameters' || change.kind === 'session') {
               this.#variables = undefined;
-              void this.#refresh(undefined, false);
+              if (this.autoLoad) void this.#refresh(undefined, false);
+              else if (change.kind === 'session') this.render();
             }
           });
     this.#pageSize = this.#initialPageSize();
     const generation = this.#generation;
     this.#resetPage();
     queueMicrotask(() => {
-      if (generation === this.#generation && this.#status === 'idle') void this.#load(0);
+      if (this.autoLoad && generation === this.#generation && this.#status === 'idle') {
+        void this.#load(0);
+      }
     });
   }
 
@@ -479,6 +483,10 @@ export class DataGridGraphQL {
       return Promise.resolve();
     }
     this.#pageSize = size;
+    if (!this.autoLoad && this.#status === 'idle') {
+      this.render();
+      return Promise.resolve();
+    }
     return this.#refresh(undefined, false);
   }
 

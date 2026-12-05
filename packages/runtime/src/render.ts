@@ -728,6 +728,7 @@ runtimeComponentRegistry
     disposeOnUnmount: true,
     applyProperties: (component, node) => {
       applyCommon(component, node);
+      component.autoLoad = readBooleanProperty(node, 'autoLoad', true);
       component.dataGridConfig = normalizeWebDataGridConfiguration(node.props.dataGridConfig);
     },
   })

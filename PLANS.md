@@ -1,5 +1,13 @@
 # WebRAD delivery plan
 
+## Data Grid GraphQL auto load
+
+The Inspector exposes a per-grid **GraphQL auto load** checkbox, enabled by
+default. Turning it off defers the query until authored code explicitly loads
+the grid. The existing Electron smoke now checks the saved Inspector value
+and explicit execution in the compiled fixture. Validation was not requested
+or run.
+
 ## File Download component
 
 The nonvisual File Download component accepts a URL and exposes typed Interact
