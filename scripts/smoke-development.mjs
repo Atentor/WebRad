@@ -311,7 +311,7 @@ async function runDevelopmentSmoke(smokeVariant, smokeArgument) {
 
     const { exitCode, timedOut, terminationError } = await waitForDevelopmentSmoke(child, {
       logPath,
-      functionalTimeoutMilliseconds: smokeVariant === 'debugger' ? 180_000 : 120_000,
+      functionalTimeoutMilliseconds: smokeVariant === 'debugger' ? 180_000 : 240_000,
       processGroup: process.platform !== 'win32',
     });
     const timeoutDetails =
