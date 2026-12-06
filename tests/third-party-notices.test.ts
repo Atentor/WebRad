@@ -23,44 +23,67 @@ interface FixturePackage {
 
 async function fixture(packages: readonly FixturePackage[]): Promise<() => string> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webrad-legal-test-')));
+
   directories.push(root);
+
   const script = path.join(root, 'scripts', 'generate-third-party-notices.mjs');
+
   await fs.mkdir(path.dirname(script), { recursive: true });
+
   await fs.copyFile(
     new URL('../scripts/generate-third-party-notices.mjs', import.meta.url),
     script,
   );
+
   await fs.writeFile(
     path.join(root, 'package-lock.json'),
     JSON.stringify({
       packages: Object.fromEntries(
         packages.map((pkg) => [
           `node_modules/${pkg.name}`,
-          { version: '1.0.0', license: 'MIT', dev: pkg.dev, optional: pkg.optional },
+          {
+            version: '1.0.0',
+            license: 'MIT',
+            dev: pkg.dev,
+            optional: pkg.optional,
+          },
         ]),
       ),
     }),
   );
+
   for (const pkg of packages) {
     if (pkg.installed === false) continue;
+
     const directory = path.join(root, 'node_modules', pkg.name);
+
     await fs.mkdir(directory, { recursive: true });
+
     await fs.writeFile(
       path.join(directory, 'package.json'),
-      JSON.stringify({ name: pkg.name, version: pkg.installedVersion ?? '1.0.0', license: 'MIT' }),
+      JSON.stringify({
+        name: pkg.name,
+        version: pkg.installedVersion ?? '1.0.0',
+        license: 'MIT',
+      }),
     );
+
     for (const [name, contents] of Object.entries(pkg.files ?? {})) {
       await fs.mkdir(path.dirname(path.join(directory, name)), { recursive: true });
+
       await fs.writeFile(path.join(directory, name), contents);
     }
   }
+
   const output = path.join(root, 'THIRD_PARTY_LICENSES.txt');
+
   return () => {
     execFileSync(process.execPath, [script, output], {
       cwd: root,
       encoding: 'utf8',
       stdio: 'pipe',
     });
+
     return output;
   };
 }
@@ -75,27 +98,56 @@ describe('desktop third-party notices', () => {
           'ThirdPartyNotices.txt': 'Upstream attribution',
         },
       },
-      { name: 'electron', dev: true, files: { LICENSE: 'Electron license' } },
-      { name: 'build-tool', dev: true, files: {} },
-      { name: 'other-platform', optional: true, installed: false },
+      {
+        name: 'electron',
+        dev: true,
+        files: {
+          LICENSE: 'Electron license',
+        },
+      },
+      {
+        name: 'build-tool',
+        dev: true,
+        files: {},
+      },
+      {
+        name: 'other-platform',
+        optional: true,
+        installed: false,
+      },
     ]);
+
     const first = await fs.readFile(run(), 'utf8');
+
     expect(first).toContain('browser-library 1.0.0');
     expect(first).toContain('Library copyright\nPermission text');
     expect(first).toContain('Upstream attribution');
     expect(first).toContain('Electron license');
     expect(first).not.toContain('build-tool');
     expect(first).not.toContain('other-platform');
+
     expect(await fs.readFile(run(), 'utf8')).toBe(first);
   });
 
   it('retains the shared esbuild license for installed platform binary packages', async () => {
     const run = await fixture([
-      { name: 'esbuild', files: { 'LICENSE.md': 'esbuild copyright and permission' } },
-      { name: '@esbuild/test-platform', optional: true, files: {} },
+      {
+        name: 'esbuild',
+        files: {
+          'LICENSE.md': 'esbuild copyright and permission',
+        },
+      },
+      {
+        name: '@esbuild/test-platform',
+        optional: true,
+        files: {},
+      },
     ]);
+
     const output = await fs.readFile(run(), 'utf8');
+
     expect(output).toContain('@esbuild/test-platform 1.0.0');
+
     expect(output.split('esbuild copyright and permission')).toHaveLength(3);
   });
 
@@ -103,6 +155,7 @@ describe('desktop third-party notices', () => {
     'preserves the upstream README licensing notices for the %s libvips package',
     async (platform) => {
       const name = `@img/sharp-libvips-${platform}`;
+
       const run = await fixture([
         {
           name,
@@ -113,12 +166,18 @@ describe('desktop third-party notices', () => {
           },
         },
       ]);
+
       const first = await fs.readFile(run(), 'utf8');
+
       expect(first).toContain(`${name} 1.0.0`);
       expect(first).toContain('--- README.md ---');
+
       expect(first).toContain('## Licensing\n\n| libvips | LGPLv3 |\n| glib | LGPLv3 |');
+
       expect(first).toContain('Upstream attribution and license links');
+
       expect(first).not.toContain('Native library loader');
+
       expect(await fs.readFile(run(), 'utf8')).toBe(first);
     },
   );
@@ -128,32 +187,89 @@ describe('desktop third-party notices', () => {
       {
         name: '@img/sharp-libvips-linux-x64',
         optional: true,
-        files: { LICENSE: 'Full upstream license', 'README.md': 'Package documentation' },
+        files: {
+          LICENSE: 'Full upstream license',
+          'README.md': 'Package documentation',
+        },
       },
     ]);
+
     const output = await fs.readFile(run(), 'utf8');
+
     expect(output).toContain('Full upstream license');
     expect(output).not.toContain('Package documentation');
   });
 
   it.each<FixturePackage>([
-    { name: '@img/sharp-libvips-linux-x64', files: {} },
-    { name: '@img/sharp-libvips-darwin-arm64', files: { 'README.md': 'No licensing section' } },
-    { name: 'missing-license', files: { 'README.md': '## Licensing\nUnrelated README' } },
+    {
+      name: '@img/sharp-libvips-linux-x64',
+      files: {},
+    },
+    {
+      name: '@img/sharp-libvips-darwin-arm64',
+      files: {
+        'README.md': 'No licensing section',
+      },
+    },
+    {
+      name: 'missing-license',
+      files: {
+        'README.md': '## Licensing\nUnrelated README',
+      },
+    },
   ])('rejects $name without a recognized upstream license notice', async ({ name, files }) => {
-    const run = await fixture([{ name, optional: true, files }]);
-    expect(run).toThrow(`No license text found for ${name}.`);
+    const run = await fixture([
+      {
+        name,
+        optional: true,
+        files,
+      },
+    ]);
+
+    expect(run).toThrow(`${name}@1.0.0 (node_modules/${name}): no license text found.`);
   });
 
   it('rejects installed production dependencies without a license text', async () => {
-    const run = await fixture([{ name: 'missing-license', files: {} }]);
-    expect(run).toThrow('No license text found for missing-license.');
+    const run = await fixture([
+      {
+        name: 'missing-license',
+        files: {},
+      },
+    ]);
+
+    expect(run).toThrow(
+      'missing-license@1.0.0 (node_modules/missing-license): no license text found.',
+    );
+  });
+
+  it('reports all missing third-party licenses together', async () => {
+    const run = await fixture([
+      {
+        name: 'missing-license-a',
+        files: {},
+      },
+      {
+        name: 'missing-license-b',
+        files: {},
+      },
+    ]);
+
+    expect(run).toThrow(
+      /Missing 2 third-party license\(s\):[\s\S]*missing-license-a@1\.0\.0[\s\S]*missing-license-b@1\.0\.0/,
+    );
   });
 
   it('rejects an installed dependency that differs from the locked version', async () => {
     const run = await fixture([
-      { name: 'version-mismatch', installedVersion: '2.0.0', files: { LICENSE: 'License text' } },
+      {
+        name: 'version-mismatch',
+        installedVersion: '2.0.0',
+        files: {
+          LICENSE: 'License text',
+        },
+      },
     ]);
+
     expect(run).toThrow('Installed version differs from package-lock.json');
   });
 });

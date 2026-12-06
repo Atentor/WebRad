@@ -1574,10 +1574,8 @@ export function DesignerSurface({
     if (!surface || isWorkbenchResizing(surface)) return;
     const surfaceBounds = surface.getBoundingClientRect();
     if (surfaceBounds.width <= 0 || surfaceBounds.height <= 0) return;
-    const horizontalScale =
-      surface.clientWidth > 0 ? surface.clientWidth / surfaceBounds.width : 1 / scale;
-    const verticalScale =
-      surface.clientHeight > 0 ? surface.clientHeight / surfaceBounds.height : 1 / scale;
+    const horizontalScale = 1 / scale;
+    const verticalScale = 1 / scale;
     const next = new Map<string, Bounds>();
     for (const element of surface.querySelectorAll<HTMLElement>('[data-designer-node-id]')) {
       const id = element.dataset.designerNodeId;

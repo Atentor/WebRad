@@ -2343,12 +2343,12 @@ kbd {
 
 .wr-designer-scroll {
   overflow: auto;
-  padding: 32px;
+  padding: 0;
 }
 
 .wr-page-zoom-frame {
   position: relative;
-  margin: 0 auto 50px;
+  margin: 0 auto;
 }
 
 .wr-page-surface {

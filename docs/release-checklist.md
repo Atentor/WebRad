@@ -358,9 +358,10 @@ Unknown brand markers, malformed SVGs and unmapped Monaco icons still fail.
 
 The style-parity browser fixture must give the Default Designer canvas the same
 logical width as its compiled Preview. Default follows the available scroll
-host width, so account for zoom and the host's 32px horizontal padding on each
-side when sizing the fixture. Preserve every style, alignment and geometry
-comparison across both layouts, themes, widths and zoom levels.
+host width, with zero external padding and no additional bottom margin.
+Account for zoom when sizing the fixture, without adding horizontal padding.
+Preserve every style, alignment and geometry comparison across both layouts,
+themes, widths and zoom levels.
 
 The page-title polling regression fixture must expose the real shell's
 `data-project-save-state="Saved"` contract. The removed toolbar label does not

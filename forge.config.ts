@@ -34,31 +34,57 @@ async function copyNativeRuntimeDependencies(buildPath: string): Promise<void> {
   while (pending.length > 0) {
     const packageName = pending.pop();
     if (packageName === undefined || copied.has(packageName)) continue;
+
     const source = packageDirectory(packageName);
+
     try {
       const manifest = JSON.parse(await fs.readFile(path.join(source, 'package.json'), 'utf8')) as {
         readonly dependencies?: Readonly<Record<string, string>>;
         readonly optionalDependencies?: Readonly<Record<string, string>>;
       };
+
       const target = path.join(buildPath, 'node_modules', ...packageName.split('/'));
+
+      const preserveBundledDependencies = packageName === '@tailwindcss/oxide-wasm32-wasi';
+
       await fs.mkdir(path.dirname(target), { recursive: true });
+
       await fs.cp(source, target, {
         recursive: true,
         dereference: true,
-        filter: (candidate) => !candidate.startsWith(path.join(source, 'node_modules')),
+        filter: (candidate) =>
+          preserveBundledDependencies || !candidate.startsWith(path.join(source, 'node_modules')),
       });
+
       copied.add(packageName);
-      pending.push(...Object.keys(manifest.dependencies ?? {}));
+
+      for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+        if (preserveBundledDependencies) {
+          try {
+            await fs.access(
+              path.join(source, 'node_modules', ...dependency.split('/'), 'package.json'),
+            );
+
+            // Already copied with the bundled package.
+            continue;
+          } catch {
+            // Resolve from the root node_modules instead.
+          }
+        }
+
+        pending.push(dependency);
+      }
+
       for (const optionalPackage of Object.keys(manifest.optionalDependencies ?? {})) {
         try {
           await fs.access(packageDirectory(optionalPackage));
           pending.push(optionalPackage);
         } catch {
-          // Platform-specific optional packages that are not installed are omitted.
+          // Platform-specific optional packages are omitted.
         }
       }
     } catch (error) {
-      throw new Error(`Unable to package runtime dependency "${packageName}".`, {
+      throw new Error(`Unable to package runtime dependency "${packageName}": ${String(error)}`, {
         cause: error,
       });
     }

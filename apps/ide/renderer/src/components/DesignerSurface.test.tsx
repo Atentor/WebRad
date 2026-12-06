@@ -1099,17 +1099,17 @@ describe('DesignerSurface responsive projection', () => {
         const { container, unmount } = renderSurface(page, { zoom });
         const host = container.querySelector<HTMLElement>('.wr-designer-scroll');
         if (host === null) throw new Error('Expected scroll host.');
-        host.style.padding = '40px 32px';
+        host.style.padding = '0px';
         act(() => notifyResize?.());
         const surface = container.querySelector<HTMLElement>('.wr-page-surface');
         const frame = container.querySelector<HTMLElement>('.wr-page-zoom-frame');
         expect(surface?.style.getPropertyValue('--wr-designer-scale')).toBe(String(zoom / 100));
-        expect((Number.parseFloat(surface?.style.width ?? '') * zoom) / 100).toBeCloseTo(900);
-        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(900);
+        expect((Number.parseFloat(surface?.style.width ?? '') * zoom) / 100).toBeCloseTo(964);
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(964);
 
         hostWidth = 704;
         act(() => notifyResize?.());
-        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(640);
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(704);
 
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'tablet' } });
         expect(surface?.style.width).toBe('768px');
@@ -1119,7 +1119,7 @@ describe('DesignerSurface responsive projection', () => {
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'mobile' } });
         expect(surface?.style.width).toBe('390px');
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'desktop' } });
-        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(740);
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(804);
         expect(JSON.stringify(page)).toBe(originalPage);
         unmount();
         expect(disconnect).toHaveBeenCalled();

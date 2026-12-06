@@ -41,7 +41,12 @@ import { synchronizeInstallationIcon } from './installation-icon';
 import { applicationWindowIconPath } from './application-icon';
 import { presentMainWindow } from './main-window-presentation';
 import { installApplicationMenu, setPreviewMenuMode } from './menu';
-import { closePreviewServer, publishPreviewHtml, revokePreview } from './preview-server';
+import {
+  closePreviewServer,
+  publishPreviewHtml,
+  publishedPreviewUrl,
+  revokePreview,
+} from './preview-server';
 import { installPreviewExternalLinks } from './preview-external-links';
 import { previewRouteScript } from '../shared/preview-route';
 import { closeRendererServer, publishRenderer } from './renderer-server';
@@ -147,10 +152,36 @@ function stopSmokeActivity(): void {
 }
 
 function installPermissionPolicy(): void {
-  session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
-    callback(false);
+  const isPreviewOrigin = (ownerId: number | undefined, requestingUrl: string): boolean => {
+    if (ownerId === undefined) return false;
+
+    try {
+      const previewUrl = publishedPreviewUrl(ownerId);
+
+      if (!previewUrl) return false;
+
+      return new URL(requestingUrl).origin === new URL(previewUrl).origin;
+    } catch {
+      return false;
+    }
+  };
+
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    return (
+      isPreviewOrigin(webContents?.id, requestingOrigin) &&
+      permission === 'clipboard-sanitized-write'
+    );
   });
+
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      callback(
+        isPreviewOrigin(webContents.id, details.requestingUrl) &&
+          permission === 'clipboard-sanitized-write',
+      );
+    },
+  );
+
   session.defaultSession.setDevicePermissionHandler(() => false);
 }
 
