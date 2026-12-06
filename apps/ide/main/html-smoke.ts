@@ -906,8 +906,21 @@ export async function runHtmlSmoke(
     window,
     `(() => {
       const frame = document.querySelector(${JSON.stringify(previewSelector)});
-      return frame?.allowFullscreen === true
-        && frame.getAttribute('allow') === 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+
+      if (!(frame instanceof HTMLIFrameElement)) return false;
+
+      const permissions = (frame.getAttribute('allow') ?? '')
+        .split(';')
+        .map(permission => permission.trim());
+
+      return frame.allowFullscreen === true
+        && [
+          'autoplay',
+          'encrypted-media',
+          'fullscreen',
+          'picture-in-picture',
+          'clipboard-write',
+        ].every(permission => permissions.includes(permission));
     })()`,
   );
   const deadline = Date.now() + 10_000;
