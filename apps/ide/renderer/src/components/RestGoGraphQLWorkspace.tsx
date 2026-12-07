@@ -1,6 +1,7 @@
 import {
   buildProjectGraphQLOperation,
   canUseGraphQLEditorLookup,
+  describeGraphQLSelectionFields,
   groupGraphQLEndpoints,
   type GraphQLOperationChoice,
   type GraphQLSchema,
@@ -18,6 +19,7 @@ import {
   RestGoGraphQLConditionGroup,
   RestGoGraphQLMutationInputs,
 } from './RestGoGraphQLParameters';
+import { RestGoGraphQLSelectionTree } from './RestGoGraphQLSelectionTree';
 import {
   buildGraphQLSpec,
   describeGraphQLTables,
@@ -117,8 +119,12 @@ export function RestGoGraphQLWorkspace({
         ...spec.inputs.map(({ field }) => field),
       ]),
       ...GRAPHQL_ACTIONS.flatMap((kind) =>
-        (tableChoices?.[kind] ?? []).flatMap(({ selection, inputs }) => [
-          ...selection.filter(({ path }) => !path.includes('.')).map(({ path }) => path),
+        (tableChoices?.[kind] ?? []).flatMap(({ rootField, inputs }) => [
+          ...(schema
+            ? describeGraphQLSelectionFields(schema, rootField, kind)
+                .filter(({ selectionKind }) => selectionKind === 'field')
+                .map(({ path }) => path)
+            : []),
           ...inputs.map(({ field }) => field),
         ]),
       ),
@@ -234,8 +240,13 @@ export function RestGoGraphQLWorkspace({
     if (checked) {
       let next = disabledActions[kind];
       const available = tableChoices?.[kind]?.[0];
-      if (!next && database && available) {
-        next = [newGraphQLAction(kind, available, database.defaultPageSize)];
+      if (!next && database && available && schema) {
+        const rootScalarFields = describeGraphQLSelectionFields(
+          schema,
+          available.rootField,
+          kind,
+        ).filter(({ selectionKind }) => selectionKind === 'field');
+        next = [newGraphQLAction(kind, available, database.defaultPageSize, rootScalarFields)];
       }
       if (!next) return;
       actions[kind] = next;
@@ -387,8 +398,8 @@ export function RestGoGraphQLWorkspace({
             onClick={() => selectDraft(editGraphQLTable(entry), true)}
           >
             <span>
-              <strong>{entry.name}</strong>
-              <small>
+              <strong title={entry.name}>{entry.name}</strong>
+              <small title={`${entry.database}/${entry.table}`}>
                 {entry.database}/{entry.table}
               </small>
             </span>
@@ -634,13 +645,18 @@ export function RestGoGraphQLWorkspace({
                             const next = selectedChoices.find(
                               ({ rootField }) => rootField === event.currentTarget.value,
                             );
-                            if (next)
+                            if (next && schema)
                               updateOperation({
                                 ...selectedOperation,
                                 spec: newGraphQLSpec(
                                   selectedOperation.spec.kind,
                                   selectedOperation.spec.pageSize,
                                   next,
+                                  describeGraphQLSelectionFields(
+                                    schema,
+                                    next.rootField,
+                                    selectedOperation.spec.kind,
+                                  ).filter(({ selectionKind }) => selectionKind === 'field'),
                                 ),
                               });
                           }}
@@ -675,12 +691,13 @@ export function RestGoGraphQLWorkspace({
                       <Icon name="delete" /> Remove this operation
                     </button>
                   )}
-                  {choice && database && (
+                  {choice && database && schema && (
                     <GraphQLOperationFields
-                      key={selectedOperation.id}
+                      key={`${selectedOperation.id}:${selectedOperation.spec.rootField}`}
                       draft={selectedOperation}
                       database={database}
                       choice={choice}
+                      schema={schema}
                       lookupQueries={lookupQueries}
                       onChange={(spec) => updateOperation({ ...selectedOperation, spec })}
                     />
@@ -717,6 +734,7 @@ interface OperationFieldsProps {
   readonly draft: OperationDraft;
   readonly database: RestGoAdminGraphQLDatabase;
   readonly choice: GraphQLOperationChoice;
+  readonly schema: GraphQLSchema;
   readonly lookupQueries: readonly ProjectGraphQLOperation[];
   readonly onChange: (spec: OperationDraft['spec']) => void;
 }
@@ -725,6 +743,7 @@ function GraphQLOperationFields({
   draft: { spec },
   database,
   choice,
+  schema,
   lookupQueries,
   onChange,
 }: OperationFieldsProps): ReactElement {
@@ -733,8 +752,6 @@ function GraphQLOperationFields({
   );
   const firstOrder = availableOrder[0];
   const firstDirection = firstOrder?.directions[0];
-  const visibleFields = new Set(choice.selection.map((field) => field.path));
-  const missingFields = spec.selectionPaths.filter((field) => !visibleFields.has(field));
   return (
     <>
       {choice.inputs.length > 0 && (
@@ -762,40 +779,17 @@ function GraphQLOperationFields({
           />
         </section>
       )}
-      {(choice.selection.length > 0 || missingFields.length > 0) && (
-        <section className="wr-restgo-graphql-setting">
-          <h3>Return fields</h3>
-          <div className="wr-restgo-graphql-selection">
-            {[
-              ...choice.selection.map((field) => ({
-                path: field.path,
-                label: field.label,
-                type: field.type,
-              })),
-              ...missingFields.map((path) => ({ path, label: path, type: 'Unavailable' })),
-            ].map((field) => (
-              <label key={field.path} className="wr-restgo-graphql-check" title={field.path}>
-                <input
-                  type="checkbox"
-                  checked={spec.selectionPaths.includes(field.path)}
-                  onChange={(event) =>
-                    onChange({
-                      ...spec,
-                      selectionPaths: event.currentTarget.checked
-                        ? [...spec.selectionPaths, field.path]
-                        : spec.selectionPaths.filter((path) => path !== field.path),
-                    })
-                  }
-                />
-                <span>
-                  {field.label}
-                  <small>{field.type}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-        </section>
-      )}
+      <section className="wr-restgo-graphql-setting">
+        <h3>Return fields</h3>
+        <RestGoGraphQLSelectionTree
+          schema={schema}
+          rootField={choice.rootField}
+          table={choice.table}
+          kind={spec.kind}
+          selectionPaths={spec.selectionPaths}
+          onChange={(selectionPaths) => onChange({ ...spec, selectionPaths })}
+        />
+      </section>
       {(choice.orderBy.length > 0 || choice.pagination) && (
         <section className="wr-restgo-graphql-setting">
           <h3>{choice.orderBy.length > 0 ? 'Sort and paginate' : 'Pagination'}</h3>

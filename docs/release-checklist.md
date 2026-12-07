@@ -926,7 +926,12 @@ shows `=` and `<>`, and the saved filter retains `neq`. It reopens the single
 table entry and adds a draft OR group with a condition. At desktop and narrow
 widths it checks the continuous editor surface, responsive filter rows, matching
 30 px heights for fields, selectors and condition buttons, indentation of the
-group, inline pagination and absence of horizontal overflow.
+group, inline pagination and absence of horizontal overflow. The Return fields
+tree must show collapsed relationships, compact rows, Lucide field/relationship
+icons, GraphQL types, the collection filter, search, selected-field count, and
+Expand All/Collapse All controls without a redundant table header or toolbar
+overflow. The endpoint list stacks its name and database/table metadata and
+never breaks the endpoint name mid-word.
 It captures both presented frames, removes the draft group and confirms the
 editor is clean. Authoring must use read-only RestGo requests.
 In the Designer, the Data Grid initially has no endpoint for an empty GraphQL

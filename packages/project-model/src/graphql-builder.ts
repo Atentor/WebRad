@@ -111,6 +111,21 @@ export interface GraphQLSelectionChoice extends GraphQLValueChoice {
   readonly label: string;
 }
 
+export interface GraphQLSelectionTreeField extends GraphQLValueChoice {
+  readonly name: string;
+  readonly path: string;
+  readonly selectionKind: 'field' | ObjectSelectionKind;
+  readonly isCollection: boolean;
+  readonly expandable: boolean;
+}
+
+export interface GraphQLSelectionSearchResult {
+  readonly paths: readonly string[];
+  readonly truncated: boolean;
+}
+
+export const GRAPHQL_SELECTION_MAX_DEPTH = 8;
+
 export interface GraphQLFilterChoice {
   readonly field: string;
   readonly operators: readonly (GraphQLValueChoice & { readonly operator: string })[];
@@ -141,6 +156,8 @@ export interface GraphQLOperationChoice {
 
 type SchemaLookup = ReadonlyMap<string, GraphQLType>;
 type ObjectSelectionKind = 'object' | 'list' | 'connection';
+const selectionSchemaIndexes = new WeakMap<GraphQLSchema, SchemaLookup>();
+const selectionRecordCache = new WeakMap<GraphQLSchema, Map<string, GraphQLType | undefined>>();
 
 interface Selection {
   readonly field: GraphQLField;
@@ -310,6 +327,141 @@ function operationRecord(
   return kind === 'query'
     ? connectionNode(index, field)
     : lookupType(index, recordsField(index, field)?.type);
+}
+
+function operationRecordFor(
+  index: SchemaLookup,
+  schema: GraphQLSchema,
+  rootField: string,
+  kind: WebGraphQLOperationKind,
+): GraphQLType | undefined {
+  let records = selectionRecordCache.get(schema);
+  if (!records) {
+    records = new Map();
+    selectionRecordCache.set(schema, records);
+  }
+  const cacheKey = `${kind}:${rootField}`;
+  if (records.has(cacheKey)) return records.get(cacheKey);
+  const field = roots(index, schema, kind).find((candidate) => candidate.name === rootField);
+  const record = field ? operationRecord(index, field, kind) : undefined;
+  records.set(cacheKey, record);
+  return record;
+}
+
+function selectionSchemaIndex(schema: GraphQLSchema): SchemaLookup {
+  let index = selectionSchemaIndexes.get(schema);
+  if (!index) {
+    index = new Map(schema.types.map((type) => [type.name, type]));
+    selectionSchemaIndexes.set(schema, index);
+  }
+  return index;
+}
+
+function selectionTreeFields(
+  index: SchemaLookup,
+  type: GraphQLType | undefined,
+  parentPath: string,
+  depth: number,
+  maxDepth: number,
+): GraphQLSelectionTreeField[] {
+  return selectableFields(index, type).map(({ field, nested }) => ({
+    ...valueChoice(index, field.type),
+    name: field.name,
+    path: parentPath ? `${parentPath}.${field.name}` : field.name,
+    selectionKind: nested?.kind ?? 'field',
+    isCollection: nested !== undefined && nested.kind !== 'object',
+    expandable: nested !== undefined && depth < maxDepth,
+  }));
+}
+
+function selectionPathType(
+  index: SchemaLookup,
+  root: GraphQLType | undefined,
+  parentPath: string,
+): { readonly type: GraphQLType | undefined; readonly depth: number } {
+  let type = root;
+  let depth = 0;
+  for (const name of parentPath ? parentPath.split('.') : []) {
+    const field = selectableFields(index, type).find((candidate) => candidate.field.name === name);
+    if (!field?.nested) return { type: undefined, depth };
+    type = field.nested.type;
+    depth++;
+  }
+  return { type, depth };
+}
+
+/** Describe one relationship level without recursively building its descendants. */
+export function describeGraphQLSelectionFields(
+  schema: GraphQLSchema,
+  rootField: string,
+  kind: WebGraphQLOperationKind,
+  parentPath = '',
+  maxDepth = GRAPHQL_SELECTION_MAX_DEPTH,
+): readonly GraphQLSelectionTreeField[] {
+  const index = selectionSchemaIndex(schema);
+  const root = operationRecordFor(index, schema, rootField, kind);
+  const parent = selectionPathType(index, root, parentPath);
+  if (parent.depth > maxDepth) return [];
+  return selectionTreeFields(index, parent.type, parentPath, parent.depth, maxDepth);
+}
+
+/** Resolve a previously selected field while preserving paths missing from a refreshed schema. */
+export function describeGraphQLSelectionPath(
+  schema: GraphQLSchema,
+  rootField: string,
+  kind: WebGraphQLOperationKind,
+  path: string,
+  maxDepth = GRAPHQL_SELECTION_MAX_DEPTH,
+): GraphQLSelectionTreeField | undefined {
+  const parts = path.split('.');
+  const name = parts.pop();
+  if (!name) return undefined;
+  const index = selectionSchemaIndex(schema);
+  const root = operationRecordFor(index, schema, rootField, kind);
+  const parentPath = selectionPathType(index, root, parts.join('.'));
+  if (parentPath.depth > maxDepth) return undefined;
+  return selectionTreeFields(
+    index,
+    parentPath.type,
+    parts.join('.'),
+    parentPath.depth,
+    maxDepth,
+  ).find((field) => field.name === name);
+}
+
+/** Search schema paths with bounded traversal; results are paths, not eagerly built tree nodes. */
+export function searchGraphQLSelectionFields(
+  schema: GraphQLSchema,
+  rootField: string,
+  kind: WebGraphQLOperationKind,
+  query: string,
+  maxDepth = GRAPHQL_SELECTION_MAX_DEPTH,
+  maxResults = 300,
+): GraphQLSelectionSearchResult {
+  const search = query.trim().toLocaleLowerCase();
+  if (!search) return { paths: [], truncated: false };
+  const index = selectionSchemaIndex(schema);
+  const root = operationRecordFor(index, schema, rootField, kind);
+  const paths: string[] = [];
+  let visitedFields = 0;
+  let truncated = false;
+
+  function visit(type: GraphQLType | undefined, parentPath: string, depth: number): void {
+    for (const { field, nested } of selectableFields(index, type)) {
+      if (visitedFields >= 5000 || paths.length >= maxResults) {
+        truncated = true;
+        return;
+      }
+      visitedFields++;
+      const path = parentPath ? `${parentPath}.${field.name}` : field.name;
+      if (field.name.toLocaleLowerCase().includes(search)) paths.push(path);
+      if (nested && depth < maxDepth) visit(nested.type, path, depth + 1);
+      if (truncated) return;
+    }
+  }
+
+  visit(root, '', 0);
+  return { paths, truncated };
 }
 
 function describeOperation(

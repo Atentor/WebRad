@@ -59,8 +59,7 @@
 
 .wr-restgo-graphql-operation-fields,
 .wr-restgo-graphql-row-fields,
-.wr-restgo-graphql-parameters,
-.wr-restgo-graphql-selection {
+.wr-restgo-graphql-parameters {
   display: grid;
   gap: 8px;
   margin-top: 6px;
@@ -73,11 +72,6 @@
 
 .wr-restgo-graphql-settings .wr-restgo-graphql-operation-fields {
   max-width: 540px;
-}
-
-.wr-restgo-graphql-selection {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
-  max-width: 900px;
 }
 
 .wr-restgo-graphql-editor label {
@@ -163,14 +157,14 @@
 }
 
 .wr-restgo-graphql-editor
-  :is(.wr-restgo-graphql-action-picker, .wr-restgo-graphql-selection)
+  :is(.wr-restgo-graphql-action-picker, .wr-restgo-graphql-tree-toolbar-filters)
   .wr-restgo-graphql-check {
   padding: 2px 4px;
   border-radius: 3px;
 }
 
 .wr-restgo-graphql-action-picker .wr-restgo-graphql-check:has(input:enabled),
-.wr-restgo-graphql-selection .wr-restgo-graphql-check {
+.wr-restgo-graphql-tree-toolbar-filters .wr-restgo-graphql-check {
   cursor: pointer;
 }
 
@@ -180,6 +174,329 @@
 
 .wr-restgo-graphql-check > span > small {
   margin-inline-start: 5px;
+}
+
+.wr-restgo-graphql-tree {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 900px;
+}
+
+.wr-restgo-graphql-tree-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--wr-border);
+}
+
+.wr-restgo-graphql-tree-toolbar-filters,
+.wr-restgo-graphql-tree-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.wr-restgo-graphql-tree-toolbar-filters {
+  flex: 1 1 350px;
+}
+
+.wr-restgo-graphql-tree-toolbar-actions {
+  justify-content: flex-end;
+}
+
+.wr-restgo-graphql-editor .wr-restgo-graphql-tree-search {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: 7px;
+  max-width: 250px;
+  min-width: 150px;
+  padding: 0 8px;
+  border: 1px solid var(--wr-border);
+  border-radius: 5px;
+  background: var(--wr-bg);
+}
+
+.wr-restgo-graphql-tree-search > .wr-icon {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--wr-muted-text);
+}
+
+.wr-restgo-graphql-tree-search input {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 0 !important;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.wr-restgo-graphql-tree-search input:is(:focus, :focus-visible) {
+  outline: 0;
+  box-shadow: none;
+}
+
+.wr-restgo-graphql-tree-search:focus-within {
+  border-color: var(--wr-accent);
+  outline: 2px solid color-mix(in srgb, var(--wr-accent) 24%, transparent);
+}
+
+.wr-restgo-graphql-tree-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding-inline: 8px;
+  border-inline-end: 1px solid var(--wr-border);
+  color: var(--wr-muted-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.wr-restgo-graphql-tree-count > .wr-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--wr-accent);
+}
+
+.wr-restgo-graphql-tree-toolbar-actions > .wr-restgo-button {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--wr-muted-text);
+  font-size: 11px;
+}
+
+.wr-restgo-graphql-tree-toolbar-actions > .wr-restgo-button:hover:enabled {
+  border-color: var(--wr-border);
+  background: var(--wr-surface-hover);
+  color: var(--wr-text);
+}
+
+.wr-restgo-graphql-tree-toolbar-actions > .wr-restgo-button > .wr-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wr-restgo-graphql-tree-view {
+  max-height: 360px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--wr-border);
+  border-radius: 7px;
+  background: var(--wr-bg);
+}
+
+.wr-restgo-graphql-tree-row {
+  display: flex;
+  min-height: 25px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--wr-text);
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background-color 100ms ease;
+}
+
+.wr-restgo-graphql-tree-row:hover {
+  background: var(--wr-surface-hover);
+}
+
+.wr-restgo-graphql-tree-children {
+  min-width: 0;
+}
+
+.wr-restgo-graphql-tree-children.is-root-children {
+  padding-inline-start: 2px;
+}
+
+.wr-restgo-graphql-tree-children.is-nested {
+  margin-inline-start: 12px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--wr-border);
+}
+
+.wr-restgo-graphql-tree-toggle,
+.wr-restgo-graphql-tree-toggle-placeholder {
+  display: grid;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 22px;
+  place-items: center;
+}
+
+.wr-restgo-graphql-tree-toggle,
+.wr-restgo-graphql-tree-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.wr-restgo-graphql-tree-toggle > .wr-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--wr-muted-text);
+}
+
+.wr-restgo-graphql-tree-toggle:not(:disabled):hover > .wr-icon {
+  color: var(--wr-accent);
+}
+
+.wr-restgo-graphql-tree-toggle:disabled,
+.wr-restgo-graphql-tree-name:disabled {
+  cursor: default;
+}
+
+.wr-restgo-graphql-tree-kind.wr-icon {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+}
+
+.wr-restgo-graphql-tree-kind.is-field {
+  width: 13px;
+  height: 13px;
+  color: var(--wr-muted-text);
+}
+
+.wr-restgo-graphql-tree-kind.is-relationship {
+  color: var(--wr-accent);
+}
+
+.wr-restgo-graphql-tree-kind.is-collection {
+  color: var(--wr-accent);
+}
+
+.wr-restgo-graphql-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wr-restgo-graphql-tree-name:not(:disabled):hover {
+  color: var(--wr-accent);
+  text-decoration: underline;
+}
+
+.wr-restgo-graphql-editor .wr-restgo-graphql-tree-field {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 22px;
+  color: var(--wr-text);
+  cursor: pointer;
+}
+
+.wr-restgo-graphql-tree-field > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-restgo-graphql-tree-field input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--wr-accent);
+}
+
+.wr-restgo-graphql-tree-type {
+  flex: 0 0 auto;
+  margin-inline-start: 3px;
+  padding: 2px 5px;
+  border: 1px solid var(--wr-border);
+  border-radius: 4px;
+  background: var(--wr-surface);
+  color: var(--wr-muted-text);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.wr-restgo-graphql-tree-badge,
+.wr-restgo-graphql-tree-selected {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--wr-accent-soft);
+  color: var(--wr-accent);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.wr-restgo-graphql-tree-badge.is-collection {
+  background: var(--wr-surface-hover);
+  color: var(--wr-text);
+}
+
+.wr-restgo-graphql-tree-select-all {
+  display: grid;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wr-muted-text);
+  cursor: pointer;
+}
+
+.wr-restgo-graphql-tree-select-all:hover {
+  border-color: var(--wr-border);
+  color: var(--wr-accent);
+  background: var(--wr-surface-hover);
+}
+
+.wr-restgo-graphql-tree-select-all > .wr-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wr-restgo-graphql-tree-note,
+.wr-restgo-graphql-tree-unavailable {
+  color: var(--wr-muted-text);
+  font-size: 11px;
+}
+
+.wr-restgo-graphql-tree-note {
+  margin: 0;
+  padding: 5px 8px;
+  border-inline-start: 2px solid var(--wr-accent);
+  border-radius: 0 4px 4px 0;
+  background: var(--wr-accent-soft);
+}
+
+.wr-restgo-graphql-tree-unavailable {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--wr-border);
+  border-radius: 5px;
+  background: var(--wr-surface);
+}
+
+.wr-restgo-graphql-tree-unavailable .wr-restgo-graphql-tree-field {
+  overflow-wrap: anywhere;
 }
 
 .wr-restgo-graphql-action-picker .wr-restgo-graphql-check:has(input:disabled) {

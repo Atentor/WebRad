@@ -1054,6 +1054,25 @@
 .wr-restgo-endpoint-list-item small {
   font-size: 10px;
 }
+.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item > span:first-child {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item strong,
+.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item small {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item strong {
+  overflow-wrap: normal;
+  word-break: normal;
+}
 .wr-restgo-endpoint-list-item:hover:enabled {
   background: var(--wr-surface-hover);
 }

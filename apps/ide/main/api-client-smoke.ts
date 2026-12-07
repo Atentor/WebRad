@@ -214,7 +214,12 @@ function graphQLSmokeSchema(): object {
             field('pageInfo', object('PageInfo')),
           ]),
           objectType('customersEdge', [field('node', object('customers'))]),
-          objectType('customers', [field('id', scalar('Int')), field('name', scalar('String'))]),
+          objectType('customers', [
+            field('id', scalar('Int')),
+            field('name', scalar('String')),
+            field('customerTiers', object('customerTiers')),
+            field('customerTiersCollection', object('customerTiersConnection')),
+          ]),
           objectType('customerTiersConnection', [
             field('edges', list(object('customerTiersEdge'))),
             field('pageInfo', object('PageInfo')),
@@ -270,7 +275,29 @@ async function exerciseRestGoGraphQL(
   );
   const requiredFilter = `${workspace} .wr-restgo-graphql-filter-row .wr-restgo-graphql-check input`;
   await click(window, requiredFilter);
-  await click(window, `${workspace} .wr-restgo-graphql-selection label[title="name"] input`);
+  await click(window, `${workspace} [aria-label="Select name"]`);
+  const treeCollectionToggle =
+    `${workspace} .wr-restgo-graphql-tree-toolbar-filters input[type="checkbox"]`;
+  const treeCollectionRow =
+    `${workspace} [role="treeitem"][aria-label="customerTiersCollection Collection 1:N"]`;
+  await ready(
+    window,
+    `(() => {
+      const toggle = document.querySelector(${JSON.stringify(treeCollectionToggle)});
+      const relationship = document.querySelector('${workspace} [role="treeitem"][aria-label="customerTiers Relationship"]');
+      return toggle?.checked === false && relationship?.getAttribute('aria-expanded') === 'false';
+    })()`,
+  );
+  await click(window, treeCollectionToggle);
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(treeCollectionRow)}) !== null`,
+  );
+  await click(window, treeCollectionToggle);
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(treeCollectionRow)}) === null`,
+  );
   await setControl(window, '[aria-label="Display name for name"]', 'Customer name');
   await click(window, `${workspace} [aria-label="Enable Insert"]`);
   await ready(
@@ -425,6 +452,17 @@ async function exerciseRestGoGraphQL(
     const editor = content?.querySelector('.wr-restgo-graphql-editor');
     const table = editor?.querySelector('.wr-restgo-graphql-table');
     const settings = editor?.querySelector('.wr-restgo-graphql-settings');
+    const endpointName = content?.parentElement?.querySelector('.wr-restgo-endpoint-list-item span:first-child > strong');
+    const endpointNameGroup = endpointName?.parentElement;
+    const tree = settings?.querySelector('.wr-restgo-graphql-tree');
+    const treeToolbar = tree?.querySelector('.wr-restgo-graphql-tree-toolbar');
+    const treeView = tree?.querySelector('.wr-restgo-graphql-tree-view');
+    const treeSearch = treeToolbar?.querySelector('[placeholder="Search fields..."]');
+    const selectedCount = treeToolbar?.querySelector('.wr-restgo-graphql-tree-count');
+    const selectedField = treeView?.querySelector('[aria-label="Select name"]');
+    const fieldType = selectedField?.closest('.wr-restgo-graphql-tree-row')
+      ?.querySelector('.wr-restgo-graphql-tree-type');
+    const treeRows = [...(treeView?.querySelectorAll('.wr-restgo-graphql-tree-row') ?? [])];
     const heading = settings?.querySelector('.wr-restgo-graphql-section-heading h2');
     const tabs = settings?.querySelector('.wr-restgo-graphql-action-settings');
     const rows = [...(settings?.querySelectorAll('.wr-restgo-graphql-setting h3') ?? [])];
@@ -434,7 +472,8 @@ async function exerciseRestGoGraphQL(
     const parameter = rule?.querySelector('.wr-restgo-graphql-parameters input');
     const nested = settings?.querySelector('.wr-restgo-graphql-condition-group.is-nested');
     const nestedField = nested?.querySelector('.wr-restgo-graphql-filter-row select');
-    if (!content || !editor || !table || !settings || !heading || !tabs || !pageSize || !rule || !field ||
+    if (!content || !editor || !table || !settings || !endpointName || !endpointNameGroup || !tree || !treeToolbar || !treeView ||
+      !treeSearch || !selectedCount || !selectedField || !fieldType || !heading || !tabs || !pageSize || !rule || !field ||
       !parameter || !nested || !nestedField) return false;
     const controls = editor.querySelectorAll('input:not([type="checkbox"]), select, .wr-restgo-graphql-group-actions > button');
     const uniformControlHeight = [...controls].every((control) =>
@@ -450,6 +489,28 @@ async function exerciseRestGoGraphQL(
     const continuousSurface = [table, settings, rule, nested].every(
       (element) => getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)',
     );
+    const compactTree = treeRows.length > 0 && treeRows.every((row) => {
+      const height = row.getBoundingClientRect().height;
+      return height >= 22 && height <= 36;
+    });
+    const treeControlsVisible = treeSearch.getAttribute('aria-label') === 'Search fields' &&
+      [...treeToolbar.querySelectorAll('button')].some((button) => button.textContent?.includes('Expand All')) &&
+      [...treeToolbar.querySelectorAll('button')].some((button) => button.textContent?.includes('Collapse All')) &&
+      treeToolbar.textContent?.includes('Show collections (1:N)') &&
+      selectedCount.textContent?.includes('field') && selectedCount.textContent?.includes('selected');
+    const treeVisualsPresent = Boolean(
+      treeView.querySelector('.wr-restgo-graphql-tree-kind.is-field') &&
+      treeView.querySelector('.wr-restgo-graphql-tree-kind.is-relationship') &&
+      !treeView.querySelector('.wr-restgo-graphql-tree-root, .wr-restgo-graphql-tree-row.is-root-row') &&
+      treeView.querySelector('[role="treeitem"][aria-label="customerTiers Relationship"][aria-expanded="false"]') &&
+      fieldType.textContent?.trim(),
+    );
+    const treeToolbarContained = treeToolbar.scrollWidth <= treeToolbar.clientWidth + 1;
+    const endpointNameStyle = getComputedStyle(endpointName);
+    const readableEndpointName = getComputedStyle(endpointNameGroup).flexDirection === 'column' &&
+      endpointNameStyle.whiteSpace === 'nowrap' &&
+      endpointNameStyle.overflowWrap === 'normal' &&
+      endpointNameStyle.textOverflow === 'ellipsis';
     const nestedStyle = getComputedStyle(nested);
     const indentedGroup = nestedStyle.borderInlineStartWidth === '1px' &&
       nestedStyle.borderBlockStartWidth === '0px' &&
@@ -457,7 +518,9 @@ async function exerciseRestGoGraphQL(
     const aligned = settings.clientWidth < 440 || (actions.left >= title.right && actions.top < title.bottom);
     const alignedPagination = settings.clientWidth < 360 ||
       pageSize.querySelector('input').getBoundingClientRect().left >= pageSize.querySelector('span').getBoundingClientRect().right;
-    return uniformControlHeight && continuousSurface && indentedGroup && alignedFilter && aligned && alignedPagination &&
+    return uniformControlHeight && continuousSurface && compactTree && treeControlsVisible &&
+      treeVisualsPresent && treeToolbarContained && readableEndpointName && indentedGroup &&
+      alignedFilter && aligned && alignedPagination &&
       nested.querySelector('.wr-restgo-graphql-match select')?.value === 'or' &&
       rows.map(row => row.textContent).join(',') === 'Conditions,Return fields,Pagination' &&
       content.scrollWidth <= content.clientWidth + 1 && settings.scrollWidth <= settings.clientWidth + 1;

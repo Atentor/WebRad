@@ -1,5 +1,25 @@
 # WebRAD delivery plan
 
+## RestGO GraphQL hierarchical field selection
+
+The RestGO GraphQL editor keeps the saved dotted `selectionPaths` contract and
+query generator, but replaces the flat field checklist with an expandable tree.
+The tree materializes one relationship level from the cached introspection
+schema only on expansion, supports bounded search and depth, identifies
+collections from GraphQL connection/list structure, and preserves unavailable
+saved selections.
+Focused regression tests cover nested/recursive relationships, collection
+visibility, search, persistence, generated connection selections and large
+schemas. On Windows, all 14 focused tests passed; repository lint, typecheck and
+the production application package build also passed.
+
+The tree toolbar and rows now use compact themed styling and native Lucide
+icons, and the GraphQL editor smoke targets the hierarchical field controls and
+checks their presentation at desktop and narrow widths. This visual update has
+not been run through validation. Endpoint cards stack names over database/table
+metadata and truncate overflow without breaking identifiers; the smoke checks
+this behavior at desktop and narrow widths.
+
 ## Live API Client declarations in Monaco
 
 The TypeScript worker can keep using an old generated API declaration when

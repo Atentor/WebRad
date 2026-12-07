@@ -8,6 +8,16 @@
 4. Switch between the enabled actions to configure their fields and parameters. WebRAD generates the names used by code, such as `Customers_query` and `Customers_insert`. For **Insert** and **Update**, choose the fields to write. For **Update** and **Delete**, add a condition that identifies the record.
 5. Click **Save endpoint**, then save the WebRAD project. Reopen the endpoint to rename it or change its actions. Clear bindings to an action before removing it. Clear the endpoint selection from its clients before removing the endpoint.
 
+For each action, choose **Return fields** from the hierarchical field tree.
+Scalar fields show their GraphQL type. Expand individual relationships to browse
+their fields; expanding one branch does not expand its siblings. The
+**Show collections (1:N)** option is off for new actions. Turn it on to browse
+collection relationships, including nested collections. Existing selections in
+collections remain saved and are shown when collections are enabled. Search
+filters field and relationship names without changing the saved selection.
+**Expand All** opens only relationships already materialized in the tree.
+Older dotted field selections remain compatible with the generated query.
+
 Under **Conditions**, use **Add condition** for each filter. When the published schema supports both AND and OR, use **Add condition group** to combine filters under a different match rule. A vertical guide marks the conditions that belong to each subgroup.
 
 Under **Field display names**, enter a label such as **Full name** for the

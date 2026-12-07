@@ -6,6 +6,7 @@ import {
   type GraphQLInput,
   type GraphQLOperationChoice,
   type GraphQLOperationSpec,
+  type GraphQLSelectionChoice,
   type GraphQLSchema,
   type GraphQLValueChoice,
   type ProjectGraphQLEndpoint,
@@ -76,8 +77,13 @@ export function newGraphQLAction(
   kind: GraphQLAction,
   choice: GraphQLOperationChoice,
   pageSize: number,
+  rootScalarFields: readonly Pick<GraphQLSelectionChoice, 'path'>[],
 ): OperationDraft {
-  return { id: defaultIdFactory(), name: '', spec: newGraphQLSpec(kind, pageSize, choice) };
+  return {
+    id: defaultIdFactory(),
+    name: '',
+    spec: newGraphQLSpec(kind, pageSize, choice, rootScalarFields),
+  };
 }
 
 export interface ParameterDraft {
@@ -158,12 +164,11 @@ export function newGraphQLSpec(
   kind: GraphQLOperationSpec['kind'],
   pageSize: number,
   operation: GraphQLOperationChoice,
+  rootScalarFields: readonly Pick<GraphQLSelectionChoice, 'path'>[],
 ): OperationDraft['spec'] {
-  const fields = kind === 'query' ? operation.selection : [];
+  const fields = kind === 'query' ? rootScalarFields.filter(({ path }) => !path.includes('.')) : [];
   const firstField =
-    fields.find(({ path }) => path === 'id') ??
-    fields.find(({ path }) => !path.includes('.')) ??
-    fields[0];
+    fields.find(({ path }) => path === 'id') ?? fields.find(({ path }) => !path.includes('.'));
   return {
     kind,
     pageSize,
