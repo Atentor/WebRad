@@ -777,7 +777,10 @@ describe('CodeEditor professional Monaco workspace', () => {
     expect(mocks.editorProps?.beforeMount).toBeTypeOf('function');
     mocks.editorProps?.beforeMount?.({});
     expect(mocks.configureMonaco).toHaveBeenCalled();
-    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenCalledWith(props.extraLibraries);
+    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenCalledWith(
+      props.extraLibraries,
+      Object.keys(props.projectSources),
+    );
     expect(mocks.editorProps).toMatchObject({
       defaultLanguage: 'typescript',
       defaultValue: props.value,
@@ -1004,7 +1007,9 @@ describe('CodeEditor professional Monaco workspace', () => {
 
     expect(mocks.models.get(CANONICAL_MAIN_RESOURCE)?.getValue()).toBe(source);
     expect(mocks.models.has(CANONICAL_OTHER_RESOURCE)).toBe(false);
-    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenLastCalledWith(nextLibraries);
+    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenLastCalledWith(nextLibraries, [
+      MAIN_RESOURCE,
+    ]);
     expect(mocks.setModelMarkers).toHaveBeenLastCalledWith(
       mocks.models.get(CANONICAL_MAIN_RESOURCE),
       'webrad-build',
@@ -1013,6 +1018,39 @@ describe('CodeEditor professional Monaco workspace', () => {
     mocks.models.get(CANONICAL_MAIN_RESOURCE)?.fireUserChange(`${source}\n`);
     expect(onSourceChange).toHaveBeenLastCalledWith(MAIN_RESOURCE, `${source}\n`);
     expect(props.onSourceChange).not.toHaveBeenCalled();
+  });
+
+  it('synchronizes changed declarations through Undo/Redo and editor remounts', () => {
+    const props = codeEditorProps();
+    const updatedLibraries = {
+      ...props.extraLibraries,
+      'file:///pages/PageMain.generated.d.ts':
+        'export interface ApiClient2ApiOutputs { readonly GetMeusprodutos: unknown; }',
+    };
+    const { rerender, unmount } = render(<CodeEditor {...props} />);
+    const editor = mocks.createEditor(CANONICAL_MAIN_RESOURCE);
+    mocks.editorProps?.onMount?.(editor);
+
+    rerender(<CodeEditor {...props} extraLibraries={updatedLibraries} />);
+    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenLastCalledWith(
+      updatedLibraries,
+      Object.keys(props.projectSources),
+    );
+    expect(editor.dispose).not.toHaveBeenCalled();
+
+    rerender(<CodeEditor {...props} extraLibraries={props.extraLibraries} />);
+    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenLastCalledWith(
+      props.extraLibraries,
+      Object.keys(props.projectSources),
+    );
+
+    unmount();
+    render(<CodeEditor {...props} extraLibraries={updatedLibraries} />);
+    mocks.editorProps?.beforeMount?.({});
+    expect(mocks.synchronizeMonacoExtraLibraries).toHaveBeenLastCalledWith(
+      updatedLibraries,
+      Object.keys(props.projectSources),
+    );
   });
 
   it('owns cursor, scroll, and folding restoration across documents and Code/Designer switches', () => {

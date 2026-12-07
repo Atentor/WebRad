@@ -63,9 +63,8 @@ let configured = false;
 let typeScriptWorkerFactoryPromise:
   ReturnType<typeof typescriptApi.getTypeScriptWorker> | undefined;
 
-// Monaco 0.56 embeds TypeScript 5.9, but its public compatibility enums stop at ES2020/NodeJs.
-// These are the stable TypeScript enum values for ScriptTarget.ES2022 and
-// ModuleResolutionKind.Bundler, respectively.
+// Monaco 0.58 embeds TypeScript 5.9.3, but its public compatibility enums stop at ES2020/NodeJs.
+// These are the TypeScript enum values for ScriptTarget.ES2022 and ModuleResolutionKind.Bundler.
 const SCRIPT_TARGET_ES2022 = 9 as typescriptApi.ScriptTarget;
 const MODULE_RESOLUTION_BUNDLER = 100 as typescriptApi.ModuleResolutionKind;
 
@@ -278,12 +277,70 @@ export function configureMonaco(): void {
   configured = true;
 }
 
-export function synchronizeMonacoExtraLibraries(libraries: Readonly<Record<string, string>>): void {
+type ExtraLibraryModelChange =
+  | {
+      readonly kind: 'update';
+      readonly model: monacoApi.editor.ITextModel;
+      readonly content: string;
+    }
+  | { readonly kind: 'dispose'; readonly model: monacoApi.editor.ITextModel };
+
+function planExtraLibraryModelChange(
+  path: string,
+  previousContent: string | undefined,
+  nextContent: string | undefined,
+): ExtraLibraryModelChange | null {
+  const model = monacoApi.editor.getModel(monacoApi.Uri.parse(path));
+  if (model === null || model.isDisposed()) return null;
+
+  const content = model.getValue();
+  if (nextContent === undefined) {
+    if (previousContent !== undefined && content === previousContent)
+      return { kind: 'dispose', model };
+    throw new Error(`A Monaco model conflicts with the removed TypeScript declaration at ${path}.`);
+  }
+  if (content === nextContent) return null;
+  if (previousContent !== undefined && content === previousContent) {
+    return { kind: 'update', model, content: nextContent };
+  }
+  throw new Error(`A Monaco model conflicts with the TypeScript declaration at ${path}.`);
+}
+
+export function synchronizeMonacoExtraLibraries(
+  libraries: Readonly<Record<string, string>>,
+  projectSourceResources: readonly string[] = [],
+): void {
   configureMonaco();
   const canonicalLibraries = new Map(
     Object.entries(libraries).map(([path, content]) => [canonicalMonacoResource(path), content]),
   );
   const nextPaths = new Set(canonicalLibraries.keys());
+  const projectSourcePaths = new Set(projectSourceResources.map(canonicalMonacoResource));
+  const modelChanges = new Map<string, ExtraLibraryModelChange>();
+
+  for (const path of new Set([...extraLibraryRegistrations.keys(), ...nextPaths])) {
+    if (projectSourcePaths.has(path)) {
+      throw new Error(
+        `A project source model conflicts with the TypeScript declaration at ${path}.`,
+      );
+    }
+  }
+  for (const [path, registration] of extraLibraryRegistrations) {
+    const nextContent = canonicalLibraries.get(path);
+    if (nextContent === registration.content) continue;
+    const change = planExtraLibraryModelChange(path, registration.content, nextContent);
+    if (change !== null) modelChanges.set(path, change);
+  }
+  for (const [path, content] of canonicalLibraries) {
+    if (extraLibraryRegistrations.has(path)) continue;
+    const change = planExtraLibraryModelChange(path, undefined, content);
+    if (change !== null) modelChanges.set(path, change);
+  }
+
+  for (const change of modelChanges.values()) {
+    if (change.kind === 'dispose') change.model.dispose();
+    else change.model.setValue(change.content);
+  }
 
   for (const [path, registration] of extraLibraryRegistrations) {
     if (nextPaths.has(path)) continue;

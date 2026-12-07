@@ -43,6 +43,7 @@ import type { NativePrerequisiteReport } from '@webrad/native-build/contracts';
 interface MockCodeEditorProps {
   readonly path: string;
   readonly value: string;
+  readonly extraLibraries: Readonly<Record<string, string>>;
   readonly pageComponents: readonly {
     readonly name: string;
     readonly type: string;
@@ -80,6 +81,7 @@ vi.mock('./components/CodeEditor', () => ({
   CodeEditor: ({
     path,
     value,
+    extraLibraries,
     pageComponents,
     navigateTo,
     onSourceChange,
@@ -93,6 +95,12 @@ vi.mock('./components/CodeEditor', () => ({
       className="monaco-editor"
     >
       <output data-testid="mock-monaco-page-components">{JSON.stringify(pageComponents)}</output>
+      <output data-testid="mock-monaco-generated-declarations">
+        {Object.entries(extraLibraries)
+          .filter(([resource]) => resource.endsWith('.generated.d.ts'))
+          .map(([, content]) => content)
+          .join('\n')}
+      </output>
       <textarea
         aria-label="Mock Monaco editor"
         value={value}
@@ -1841,6 +1849,9 @@ describe('App MVP integration', () => {
       expect.objectContaining({ method: 'GET' }),
     );
     await user.selectOptions(tester.getByLabelText('Type for id'), 'string');
+    await user.click(tester.getByRole('button', { name: 'Add operation' }));
+    await user.clear(tester.getByLabelText('Operation name'));
+    await user.type(tester.getByLabelText('Operation name'), 'GetMeusprodutos');
     await user.click(tester.getByRole('button', { name: 'Save API Client' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'API Client' })).toBeNull();
@@ -1854,11 +1865,15 @@ describe('App MVP integration', () => {
     if (persistedApiClient === undefined) throw new Error('Expected the persisted API Client.');
     expect(persistedApiClient.props.baseUrl).toBe('https://api.example.test/v1');
     const configuration = parseApiClientConfiguration(persistedApiClient.props.apiClientConfig);
-    expect(configuration.operations).toHaveLength(1);
+    expect(configuration.operations).toHaveLength(2);
     expect(configuration.operations[0]).toMatchObject({
       name: 'Request',
       method: 'GET',
       path: '/customers',
+    });
+    expect(configuration.operations[1]).toMatchObject({
+      name: 'GetMeusprodutos',
+      responseSchema: null,
     });
     const responseSchema = configuration.operations[0]?.responseSchema;
     expect(responseSchema).not.toBeNull();
@@ -1869,6 +1884,31 @@ describe('App MVP integration', () => {
       path: '/customers/*/id',
     });
     expect(JSON.stringify(configuration)).not.toContain('Ada');
+
+    await user.click(screen.getByRole('tab', { name: 'Code' }));
+    const generatedDeclarations = await screen.findByTestId('mock-monaco-generated-declarations');
+    expect(generatedDeclarations.textContent).toContain('"GetMeusprodutos"');
+    expect(generatedDeclarations.textContent).toContain('ApiClient1ApiOutputs');
+    expect(generatedDeclarations.textContent).toContain('readonly "GetMeusprodutos": unknown;');
+    expect(generatedDeclarations.textContent).toContain('readonly "id": string;');
+
+    await user.click(screen.getByRole('tab', { name: 'Design' }));
+    await act(async () => harness.invokeCommand('edit.undo'));
+    await user.click(screen.getByRole('tab', { name: 'Code' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-monaco-generated-declarations').textContent).not.toContain(
+        '"GetMeusprodutos"',
+      ),
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'Design' }));
+    await act(async () => harness.invokeCommand('edit.redo'));
+    await user.click(screen.getByRole('tab', { name: 'Code' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-monaco-generated-declarations').textContent).toContain(
+        '"GetMeusprodutos"',
+      ),
+    );
   }, 15000);
   it('edits static ComboBox labels and values in a modal and undoes both lists together', async () => {
     const seeded = comboBoxProject();

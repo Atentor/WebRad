@@ -753,7 +753,10 @@ export function CodeEditor({
 
   const beforeMount = (): void => {
     configureMonaco();
-    synchronizeMonacoExtraLibraries(extraLibrariesRef.current);
+    synchronizeMonacoExtraLibraries(
+      extraLibrariesRef.current,
+      Object.keys(projectSourcesRef.current),
+    );
     synchronizeProjectModels();
   };
 
@@ -901,7 +904,10 @@ export function CodeEditor({
       }),
     ];
     synchronizeProjectModels();
-    synchronizeMonacoExtraLibraries(extraLibrariesRef.current);
+    synchronizeMonacoExtraLibraries(
+      extraLibrariesRef.current,
+      Object.keys(projectSourcesRef.current),
+    );
     synchronizeBuildMarkers(buildProblemsRef.current);
     activateProjectModel(editor, true);
     synchronizeDebuggerDecorations();
@@ -921,7 +927,7 @@ export function CodeEditor({
   }, [activateProjectModel, path, projectSources, publishMarkers, synchronizeProjectModels]);
 
   useEffect(() => {
-    synchronizeMonacoExtraLibraries(extraLibraries);
+    synchronizeMonacoExtraLibraries(extraLibraries, Object.keys(projectSourcesRef.current));
   }, [extraLibraries]);
 
   useEffect(() => {

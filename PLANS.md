@@ -1,5 +1,16 @@
 # WebRAD delivery plan
 
+## Live API Client declarations in Monaco
+
+The TypeScript worker can keep using an old generated API declaration when
+Monaco has materialized that extra library as a model; worker requests prefer
+the model over the extra-library snapshot. Synchronize matching declaration
+models during extra-library updates and removals, while rejecting collisions
+with project-authored source models. Regression tests cover operation changes,
+typed inputs and responses, missing response schemas, history navigation, and
+Designer/Code switching. On Windows, all 96 focused tests passed; typecheck,
+lint, and the Electron application package build also passed.
+
 ## Production dependency security
 
 The production dependency audit for `1c4493b` flagged Monaco's transitive

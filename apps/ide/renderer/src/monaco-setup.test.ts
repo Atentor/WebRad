@@ -16,11 +16,22 @@ const mocks = vi.hoisted(() => {
   const getCompletionsAtPosition = vi.fn();
   const typeScriptWorkerFactory = vi.fn(async () => ({ getCompletionsAtPosition }));
   const getTypeScriptWorker = vi.fn(async () => typeScriptWorkerFactory);
+  const models = new Map<
+    string,
+    {
+      readonly dispose: ReturnType<typeof vi.fn>;
+      readonly getValue: ReturnType<typeof vi.fn>;
+      readonly isDisposed: ReturnType<typeof vi.fn>;
+      readonly setValue: ReturnType<typeof vi.fn>;
+    }
+  >();
   return {
     addExtraLib,
     defineTheme: vi.fn(),
     getCompletionsAtPosition,
     getTypeScriptWorker,
+    getModel: vi.fn((uri: { toString(): string }) => models.get(uri.toString()) ?? null),
+    models,
     registrations,
     registerLanguage: vi.fn(),
     setCompilerOptions: vi.fn(),
@@ -41,7 +52,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('monaco-editor/editor', () => ({
-  editor: { defineTheme: mocks.defineTheme },
+  editor: { defineTheme: mocks.defineTheme, getModel: mocks.getModel },
   languages: {
     register: mocks.registerLanguage,
     setLanguageConfiguration: mocks.setLanguageConfiguration,
@@ -117,6 +128,7 @@ import {
 beforeEach(() => {
   resetMonacoSetupForTests();
   mocks.registrations.length = 0;
+  mocks.models.clear();
   vi.clearAllMocks();
 });
 
@@ -241,6 +253,50 @@ describe('Monaco setup', () => {
     synchronizeMonacoExtraLibraries({});
     expect(mocks.registrations[2]?.dispose).toHaveBeenCalledOnce();
     expect(mocks.registrations[3]?.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('updates and removes declaration models that shadow their extra libraries', () => {
+    const path = 'file:///pages/PageMain.generated.d.ts';
+    const original = 'export declare const ApiClient2: { GetDashboard_total(): number };';
+    const updated =
+      'export declare const ApiClient2: { GetDashboard_total(): number; GetMeusprodutos(): string };';
+    synchronizeMonacoExtraLibraries({ [path]: original });
+    const model = {
+      dispose: vi.fn(),
+      getValue: vi.fn(() => original),
+      isDisposed: vi.fn(() => false),
+      setValue: vi.fn(),
+    };
+    mocks.models.set(path, model);
+
+    synchronizeMonacoExtraLibraries({ [path]: updated });
+
+    expect(model.setValue).toHaveBeenCalledExactlyOnceWith(updated);
+
+    model.getValue.mockReturnValue(updated);
+    synchronizeMonacoExtraLibraries({});
+
+    expect(model.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('does not overwrite a project source model that conflicts with a declaration URI', () => {
+    const path = 'file:///pages/PageMain.generated.d.ts';
+    const original = 'export declare const ApiClient2: { GetDashboard_total(): number };';
+    const updated =
+      'export declare const ApiClient2: { GetDashboard_total(): number; GetMeusprodutos(): string };';
+    synchronizeMonacoExtraLibraries({ [path]: original });
+    const model = {
+      dispose: vi.fn(),
+      getValue: vi.fn(() => 'export class UserAuthored {}'),
+      isDisposed: vi.fn(() => false),
+      setValue: vi.fn(),
+    };
+    mocks.models.set(path, model);
+
+    expect(() => synchronizeMonacoExtraLibraries({ [path]: updated }, [path])).toThrow(
+      `A project source model conflicts with the TypeScript declaration at ${path}.`,
+    );
+    expect(model.setValue).not.toHaveBeenCalled();
   });
 
   it('registers extra libraries with the same canonical Windows URI used by Monaco models', () => {
