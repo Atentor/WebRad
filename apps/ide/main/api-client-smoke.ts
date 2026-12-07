@@ -276,10 +276,8 @@ async function exerciseRestGoGraphQL(
   const requiredFilter = `${workspace} .wr-restgo-graphql-filter-row .wr-restgo-graphql-check input`;
   await click(window, requiredFilter);
   await click(window, `${workspace} [aria-label="Select name"]`);
-  const treeCollectionToggle =
-    `${workspace} .wr-restgo-graphql-tree-toolbar-filters input[type="checkbox"]`;
-  const treeCollectionRow =
-    `${workspace} [role="treeitem"][aria-label="customerTiersCollection Collection 1:N"]`;
+  const treeCollectionToggle = `${workspace} .wr-restgo-graphql-tree-toolbar-filters input[type="checkbox"]`;
+  const treeCollectionRow = `${workspace} [role="treeitem"][aria-label="customerTiersCollection Collection 1:N"]`;
   await ready(
     window,
     `(() => {
@@ -289,15 +287,9 @@ async function exerciseRestGoGraphQL(
     })()`,
   );
   await click(window, treeCollectionToggle);
-  await ready(
-    window,
-    `document.querySelector(${JSON.stringify(treeCollectionRow)}) !== null`,
-  );
+  await ready(window, `document.querySelector(${JSON.stringify(treeCollectionRow)}) !== null`);
   await click(window, treeCollectionToggle);
-  await ready(
-    window,
-    `document.querySelector(${JSON.stringify(treeCollectionRow)}) === null`,
-  );
+  await ready(window, `document.querySelector(${JSON.stringify(treeCollectionRow)}) === null`);
   await setControl(window, '[aria-label="Display name for name"]', 'Customer name');
   await click(window, `${workspace} [aria-label="Enable Insert"]`);
   await ready(
