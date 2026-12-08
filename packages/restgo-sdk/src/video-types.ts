@@ -1,4 +1,4 @@
-import type { RestGoUploadProgress } from './types';
+import type { RestGoMetadata, RestGoMetadataUpdate, RestGoUploadProgress } from './types';
 
 export type RestGoVideoStatus =
   'uploading' | 'pending' | 'processing' | 'ready' | 'failed' | 'deleting';
@@ -41,7 +41,7 @@ export interface RestGoVideoVariant {
   averageBandwidth: number;
   codecs: string;
 }
-export interface RestGoVideo {
+export interface RestGoVideo extends RestGoMetadata {
   id: string;
   ownerId?: string;
   title: string;
@@ -94,19 +94,20 @@ export interface RestGoVideoHlsDescriptor {
 export interface RestGoVideoRequestOptions {
   signal?: AbortSignal;
 }
-export interface RestGoVideoCreateInput {
+export interface RestGoVideoCreateInput extends RestGoMetadata {
   filename: string;
   sizeBytes: number;
   title?: string;
   descri?: string;
   isPublic?: boolean;
 }
-export interface RestGoVideoUpdate {
+export interface RestGoVideoUpdate extends RestGoMetadataUpdate {
   title: string;
   descri: string;
   isPublic: boolean;
 }
-export interface RestGoVideoListOptions extends RestGoVideoRequestOptions {
+/** tag and filter are optional exact-match criteria. */
+export interface RestGoVideoListOptions extends RestGoVideoRequestOptions, RestGoMetadata {
   limit?: number;
   offset?: number;
   q?: string;
@@ -137,7 +138,7 @@ export interface RestGoVideoResumeToken {
   /** SHA-256 chain over consecutive 8 MiB parts of the complete file. */
   readonly fingerprint: string;
 }
-export interface RestGoVideoUploadOptions extends RestGoVideoRequestOptions {
+export interface RestGoVideoUploadOptions extends RestGoVideoRequestOptions, RestGoMetadata {
   title?: string;
   descri?: string;
   isPublic?: boolean;

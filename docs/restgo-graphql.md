@@ -4,12 +4,13 @@
 
 1. Enable the project's RestGO integration in **RestGO > Connection**. Connect the IDE to the same RestGo instance for administrative schema discovery.
 2. Open **RestGO > GraphQL** and choose an already published database. Manage GraphQL activation, table and column permissions, and user access in RestGo. [RestGo GraphQL documentation](https://restgo.atentor.com/docs/graphql)
-3. Click **New**, select a table, and give the endpoint a name such as **Customers**. The table name is suggested automatically. Enable **Query** and **Insert**, for example, to read and add records through the same endpoint. Actions unavailable in the published schema are disabled. After changing a table or its columns in RestGo, click **Refresh** to reload the available fields.
-4. Switch between the enabled actions to configure their fields and parameters. WebRAD generates the names used by code, such as `Customers_query` and `Customers_insert`. For **Insert** and **Update**, choose the fields to write. For **Update** and **Delete**, add a condition that identifies the record.
+3. Click **New**. In **Overview**, select a table and give the endpoint a name such as **Customers**. The table name is suggested automatically. Enable **Query** and **Insert**, for example, to read and add records through the same endpoint. Actions unavailable in the published schema are disabled. After changing a table or its columns in RestGo, click **Refresh** to reload the available fields.
+4. Open an enabled action’s tab to configure its fields and parameters. WebRAD generates the names used by code, such as `Customers_query` and `Customers_insert`. For **Insert** and **Update**, choose the fields to write. For **Update** and **Delete**, add a condition that identifies the record.
 5. Click **Save endpoint**, then save the WebRAD project. Reopen the endpoint to rename it or change its actions. Clear bindings to an action before removing it. Clear the endpoint selection from its clients before removing the endpoint.
 
 For each action, choose **Return fields** from the hierarchical field tree.
-Scalar fields show their GraphQL type. Expand individual relationships to browse
+Selected rows are highlighted and display their GraphQL type on the right.
+Expand individual relationships to browse
 their fields; expanding one branch does not expand its siblings. The
 **Show collections (1:N)** option is off for new actions. Turn it on to browse
 collection relationships, including nested collections. Existing selections in
@@ -20,8 +21,13 @@ Older dotted field selections remain compatible with the generated query.
 
 Under **Conditions**, use **Add condition** for each filter. When the published schema supports both AND and OR, use **Add condition group** to combine filters under a different match rule. A vertical guide marks the conditions that belong to each subgroup.
 
-Under **Field display names**, enter a label such as **Full name** for the
-field `nome`. The endpoint shares these labels across its actions. The Data
+For **Update**, set the record conditions before choosing the fields to write.
+For **Query**, **Sort order** describes the direction and placement of nulls.
+**Pagination** shows the published page-size limit. These controls sit beside
+the return fields when the editor has enough space.
+
+In **Field labels**, search for a source field such as `nome` and enter a label
+such as **Full name**. The endpoint shares these labels across its actions. The Data
 Grid uses them for writable fields in its add and edit dialogs. A blank label
 uses the original field name. A field label set in the grid's **Labels** tab
 takes precedence for that grid. All fields currently available in the published
@@ -32,7 +38,7 @@ The project assigns one endpoint to each database and table pair. Its actions sh
 ## Set up a GraphQL Client
 
 1. Add a **GraphQL Client** to the page or reusable element.
-2. Double-click the client in the nonvisual tray. Select the endpoints the
+2. Double-click the client in the Nonvisual Components tab. Select the endpoints the
    page or reusable element needs, such as **Customers** and **CustomerTiers**.
    Search by name, database, table, or action. **Active** shows attached
    endpoints and **Inactive** shows the rest. The list shows up to 50 endpoints
@@ -219,7 +225,7 @@ Handle **OnSaveChanges** to confirm writes and **OnSaveError** to present failur
 ### Choose values with a ComboBox
 
 In **RestGO > GraphQL**, open the endpoint's **Insert** or **Update** action.
-Under **Values to write**, turn on **ComboBox** for a compatible field and
+Under **Fields to write**, turn on **ComboBox** for a compatible field and
 choose its source. Each mutation action has its own field configuration.
 
 - **Fixed list** pairs a visible **Label** with the **Value** sent to GraphQL.

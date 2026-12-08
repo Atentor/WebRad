@@ -647,6 +647,23 @@ async function runDesignerEditingSmoke(
   );
   await click(window, root);
   await click(window, 'button[role="tab"][aria-label="Properties"]');
+  const originalPageHeight: unknown = await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-page-surface')?.style.height`,
+    true,
+  );
+  if (typeof originalPageHeight !== 'string') throw new Error('Page height is unavailable.');
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const input = ${inspectorField('Height')};
+      if (!(input instanceof HTMLInputElement) || input.readOnly) throw new Error('Page height is not editable.');
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2400');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.blur();
+    })()`,
+    true,
+  );
+  await ready(window, `document.querySelector('.wr-page-surface')?.style.height === '2400px'`);
   const insertFromPalette = async (type: string): Promise<void> => {
     const selector = `[data-palette-component-type=${JSON.stringify(type)}]`;
     await ready(
@@ -660,7 +677,64 @@ async function runDesignerEditingSmoke(
     window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
   };
+  const popupPalette = '[data-palette-component-type="WebPopup"]';
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(popupPalette)}) instanceof HTMLButtonElement`,
+  );
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const item = document.querySelector(${JSON.stringify(popupPalette)});
+      const canvas = document.querySelector('.wr-designer-scroll');
+      const overlay = canvas?.querySelector('.wr-design-overlay');
+      if (!item || !canvas || !overlay) throw new Error('Popup palette item or Designer canvas is missing.');
+      const rect = canvas.getBoundingClientRect();
+      const dataTransfer = new DataTransfer();
+      const drop = {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+        clientX: rect.left + canvas.clientWidth / 2,
+        clientY: rect.top + canvas.clientHeight / 2,
+      };
+      item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+      const accepted = !overlay.dispatchEvent(new DragEvent('dragover', drop));
+      if (accepted) overlay.dispatchEvent(new DragEvent('drop', drop));
+      item.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+      if (!accepted) throw new Error('The Designer rejected a Popup drop.');
+    })()`,
+    true,
+  );
+  await ready(
+    window,
+    `(() => {
+      const editor = document.querySelector('.wr-popup-designer-editor');
+      const hit = document.querySelector('.wr-design-hit.selected');
+      return Boolean(editor?.querySelector('[data-component-type="WebPopup"]')) &&
+        editor.dataset.designerNodeId === hit?.dataset.componentId &&
+        document.querySelector('#wr-view-tab-design')?.getAttribute('aria-selected') === 'true';
+    })()`,
+  );
+  const droppedPopupId: unknown = await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-popup-designer-editor')?.dataset.designerNodeId`,
+    true,
+  );
+  if (typeof droppedPopupId !== 'string') throw new Error('Popup drop has no component ID.');
+  const droppedPopupRow = `[role="treeitem"][data-component-id=${JSON.stringify(droppedPopupId)}]`;
+  await click(window, root);
+  await undo();
+  await ready(
+    window,
+    `document.querySelector('.wr-popup-designer-editor') === null &&
+      document.querySelector(${JSON.stringify(droppedPopupRow)}) === null`,
+  );
   await insertFromPalette('WebPopup');
+  await ready(
+    window,
+    `document.querySelector('#wr-view-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
+      document.querySelector('.wr-nonvisual-item[aria-label$=", Popup"][aria-pressed="true"]') !== null`,
+  );
+  await click(window, '#wr-view-tab-design');
   await ready(
     window,
     `document.querySelector('.wr-popup-designer-editor [data-component-type="WebPopup"]') !== null`,
@@ -670,42 +744,179 @@ async function runDesignerEditingSmoke(
     true,
   );
   if (typeof popupId !== 'string') throw new Error('Popup editor has no component ID.');
-  const popupEvidence: unknown = await window.webContents.executeJavaScript(
+  const popupRow = `[role="treeitem"][data-component-id=${JSON.stringify(popupId)}]`;
+  const popupHit = `.wr-design-hit.selected[data-component-id=${JSON.stringify(popupId)}]`;
+  const popupGeometry = `(() => {
+    const canvas = document.querySelector('.wr-designer-scroll');
+    const backdrop = canvas?.querySelector('.wr-designer-popup-backdrop');
+    const editor = canvas?.querySelector('.wr-popup-designer-editor');
+    const hit = canvas?.querySelector(${JSON.stringify(popupHit)});
+    if (!canvas || !backdrop || !editor || !hit) return null;
+    const canvasRect = canvas.getBoundingClientRect();
+    const left = canvasRect.left + canvas.clientLeft;
+    const top = canvasRect.top + canvas.clientTop;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const popup = editor.getBoundingClientRect();
+    const shade = backdrop.getBoundingClientRect();
+    const selection = hit.getBoundingClientRect();
+    const style = getComputedStyle(backdrop);
+    return {
+      scrollTop: canvas.scrollTop,
+      coversCanvas: Math.abs(left - shade.left) < 1 && Math.abs(top - shade.top) < 1 &&
+        Math.abs(width - shade.width) < 1 && Math.abs(height - shade.height) < 1,
+      centered: Math.abs(popup.left + popup.width / 2 - (left + width / 2)) < 1 &&
+        Math.abs(popup.top + popup.height / 2 - (top + height / 2)) < 1,
+      selectionAligned: ['top', 'left', 'width', 'height'].every(key => Math.abs(popup[key] - selection[key]) < 1),
+      hasBackdrop: style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.pointerEvents === 'none',
+    };
+  })()`;
+  const popupCenteredAt = (scrollTop: number): string => `(() => {
+    const evidence = ${popupGeometry};
+    return evidence?.scrollTop === ${scrollTop} && evidence.coversCanvas && evidence.centered &&
+      evidence.selectionAligned && evidence.hasBackdrop;
+  })()`;
+  await ready(window, popupCenteredAt(0));
+  const backgroundEdit = '[data-designer-node-id="hello-webrad-component-edit-name-v1"]';
+  const backgroundHit = '.wr-design-hit[data-component-id="hello-webrad-component-edit-name-v1"]';
+  window.webContents.focus();
+  const backgroundPoint: unknown = await window.webContents.executeJavaScript(
     `(() => {
+      const background = document.querySelector(${JSON.stringify(backgroundEdit)});
+      const editor = document.querySelector('.wr-popup-designer-editor');
       const surface = document.querySelector('.wr-page-surface');
-      const backdrop = surface?.querySelector('.wr-designer-popup-backdrop');
-      const editor = surface?.querySelector('.wr-popup-designer-editor');
-      if (!surface || !backdrop || !editor) return null;
-      const s = surface.getBoundingClientRect(), b = backdrop.getBoundingClientRect(), p = editor.getBoundingClientRect();
-      const style = getComputedStyle(backdrop);
-      return { coversCanvas: Math.abs(s.left-b.left) < 1 && Math.abs(s.top-b.top) < 1 && Math.abs(s.width-b.width) < 1 && Math.abs(s.height-b.height) < 1,
-        centered: Math.abs((p.left+p.right)-(s.left+s.right)) < 2 && Math.abs((p.top+p.bottom)-(s.top+s.bottom)) < 2,
-        background: style.backgroundColor, pointerEvents: style.pointerEvents };
+      const input = background?.querySelector('input');
+      if (!(input instanceof HTMLInputElement) || !editor || !(surface instanceof HTMLElement))
+        throw new Error('Popup or background edit control is missing.');
+      surface.focus({ preventScroll: true });
+      input.focus({ preventScroll: true });
+      if (document.activeElement !== surface || document.querySelector(${JSON.stringify(backgroundHit)}))
+        throw new Error('The page behind the open Popup can receive focus or selection.');
+      document.querySelector(${JSON.stringify(popupRow)}).focus({ preventScroll: true });
+      const rect = background.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      const popup = editor.getBoundingClientRect();
+      if (x >= popup.left && x <= popup.right && y >= popup.top && y <= popup.bottom) return null;
+      return document.elementFromPoint(x, y)?.matches('.wr-design-overlay') ? { x, y } : null;
     })()`,
     true,
   );
   if (
-    popupEvidence === null ||
-    typeof popupEvidence !== 'object' ||
-    Reflect.get(popupEvidence, 'coversCanvas') !== true ||
-    Reflect.get(popupEvidence, 'centered') !== true ||
-    Reflect.get(popupEvidence, 'background') === 'rgba(0, 0, 0, 0)' ||
-    Reflect.get(popupEvidence, 'pointerEvents') !== 'none'
+    typeof backgroundPoint !== 'object' ||
+    backgroundPoint === null ||
+    typeof Reflect.get(backgroundPoint, 'x') !== 'number' ||
+    typeof Reflect.get(backgroundPoint, 'y') !== 'number'
   ) {
-    throw new Error(`Popup canvas presentation failed: ${JSON.stringify(popupEvidence)}`);
+    throw new Error('The Designer background edit control is outside the visible canvas.');
   }
-  await insertFromPalette('WebButton');
+  const backdropPoint = backgroundPoint as { x: number; y: number };
+  window.webContents.sendInputEvent({ type: 'mouseMove', ...backdropPoint });
+  window.webContents.sendInputEvent({
+    type: 'mouseDown',
+    button: 'left',
+    clickCount: 1,
+    ...backdropPoint,
+  });
+  window.webContents.sendInputEvent({
+    type: 'mouseUp',
+    button: 'left',
+    clickCount: 1,
+    ...backdropPoint,
+  });
   await ready(
     window,
-    `document.querySelector('.wr-popup-designer-editor [data-component-type="WebButton"]') !== null && document.querySelector('.wr-designer-popup-backdrop') !== null`,
+    `document.activeElement?.matches('.wr-page-surface') === true && ${popupCenteredAt(0)}`,
   );
   await click(window, root);
   await ready(window, `document.querySelector('.wr-designer-popup-backdrop') === null`);
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-designer-scroll').scrollTop = 240`,
+    true,
+  );
+  await click(window, popupRow);
+  await ready(window, popupCenteredAt(240));
+  const scrollCanvasUp = async (): Promise<void> => {
+    await window.webContents.executeJavaScript(
+      'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+      true,
+    );
+    const debuggerSession = window.webContents.debugger;
+    const wasAttached = debuggerSession.isAttached();
+    if (!wasAttached) debuggerSession.attach('1.3');
+    try {
+      await debuggerSession.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        ...backdropPoint,
+        deltaX: 0,
+        deltaY: -120,
+      });
+    } finally {
+      if (!wasAttached && debuggerSession.isAttached()) debuggerSession.detach();
+    }
+  };
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const canvas = document.querySelector('.wr-designer-scroll');
+      canvas.addEventListener('wheel', () => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          canvas.dataset.smokeWheelOffset = String(canvas.scrollTop);
+        }));
+      }, { capture: true, once: true, passive: true });
+    })()`,
+    true,
+  );
+  await scrollCanvasUp();
+  await ready(
+    window,
+    `document.querySelector('.wr-designer-scroll')?.dataset.smokeWheelOffset === '240' &&
+      ${popupCenteredAt(240)}`,
+  );
+  const popupEvidence: unknown = await window.webContents.executeJavaScript(popupGeometry, true);
+  await insertFromPalette('WebButton');
+  await ready(
+    window,
+    `(() => {
+      const button = document.querySelector('.wr-popup-designer-editor [data-component-type="WebButton"]');
+      const selected = document.querySelector('.wr-design-hit.selected');
+      return button !== null && button.dataset.componentId === selected?.dataset.componentId &&
+        document.querySelector('.wr-designer-popup-backdrop') !== null;
+    })()`,
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-page-surface').focus({ preventScroll: true })`,
+    true,
+  );
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  await ready(
+    window,
+    `document.querySelector('.wr-designer-popup-backdrop') === null &&
+      document.querySelector(${JSON.stringify(backgroundHit)}) !== null &&
+      document.querySelector(${JSON.stringify(backgroundEdit)})?.closest('[inert]') === null &&
+      document.querySelector('.wr-designer-scroll')?.scrollTop === 240`,
+  );
+  await scrollCanvasUp();
+  await ready(window, `document.querySelector('.wr-designer-scroll')?.scrollTop < 240`);
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const input = document.querySelector(${JSON.stringify(backgroundEdit)})?.querySelector('input');
+      input?.focus({ preventScroll: true });
+      if (document.activeElement !== input) throw new Error('The page stayed inert after the Popup closed.');
+      document.querySelector('.wr-page-surface').focus({ preventScroll: true });
+    })()`,
+    true,
+  );
   await undo();
   await undo();
   await ready(
     window,
-    `document.querySelector('[data-designer-node-id=${JSON.stringify(popupId)}]') === null && document.querySelector('[role="treeitem"][data-component-id=${JSON.stringify(popupId)}]') === null`,
+    `document.querySelector('[data-designer-node-id=${JSON.stringify(popupId)}]') === null && document.querySelector(${JSON.stringify(popupRow)}) === null`,
+  );
+  await undo();
+  await ready(
+    window,
+    `document.querySelector('.wr-page-surface')?.style.height === ${JSON.stringify(originalPageHeight)}`,
   );
   await window.webContents.send('webrad:menu-command', 'file.save');
   await ready(
@@ -713,7 +924,7 @@ async function runDesignerEditingSmoke(
     `document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'`,
   );
   log(
-    `renderer UX Designer editing passed: native Enter palette insertion, Inspector width applied after pause and blur with canvas and undo evidence, multiline ListBox draft persisted, incomplete numeric draft canceled, multi-selection events saved for both IDs and undone atomically; Popup canvas backdrop, centered editor, child insertion and dismissal ${JSON.stringify(popupEvidence)}`,
+    `renderer UX Designer editing passed: native Enter palette insertion, Inspector width applied after pause and blur with canvas and undo evidence, multiline ListBox draft persisted, incomplete numeric draft canceled, multi-selection events saved for both IDs and undone atomically; Popup drop opens its editor in Design; Popup centered in visible canvas after scrolling and reopening, with backdrop, selection alignment, child insertion and dismissal; Popup blocks canvas background focus and selection; Popup locks and restores canvas scrolling ${JSON.stringify(popupEvidence)}`,
   );
 }
 

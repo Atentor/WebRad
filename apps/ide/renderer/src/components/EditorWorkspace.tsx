@@ -2,7 +2,13 @@ import type { ReactElement, ReactNode } from 'react';
 import { applicationIconUrl } from '../application-assets';
 import { Icon } from './Icon';
 
-export type ViewMode = 'design' | 'code';
+export type ViewMode = 'design' | 'code' | 'nonvisual';
+
+const documentViews = [
+  { view: 'design', label: 'Design', icon: 'layout' },
+  { view: 'code', label: 'Code', icon: 'code' },
+  { view: 'nonvisual', label: 'Nonvisual Components', icon: 'layers' },
+] as const;
 
 export interface DocumentTab {
   id: string;
@@ -36,6 +42,15 @@ export function EditorWorkspace({
     activeDocument?.kind === 'restgo' ||
     activeDocument?.kind === 'asset';
   const hasDocumentViews = activeDocument !== undefined && !stylesDocumentActive;
+  const views = documentViews.filter(
+    ({ view }) =>
+      view !== 'nonvisual' ||
+      activeDocument?.kind === 'page' ||
+      activeDocument?.kind === 'reusable',
+  );
+  const enabledViews = views.filter(
+    ({ view }) => view !== 'design' || activeDocument?.kind !== 'code',
+  );
 
   return (
     <section
@@ -50,46 +65,40 @@ export function EditorWorkspace({
     >
       {hasDocumentViews && (
         <div className="wr-view-tabs" role="tablist" aria-label="Document view">
-          {(
-            [
-              { view: 'design', label: 'Design', icon: 'layout' },
-              { view: 'code', label: 'Code', icon: 'code' },
-            ] as const
-          ).map(({ view, label, icon }) => (
+          {views.map(({ view, label, icon }) => (
             <button
               key={view}
+              id={`wr-view-tab-${view}`}
               type="button"
               role="tab"
               aria-label={label}
-              title={label + ' (F12)'}
-              aria-keyshortcuts="F12"
+              title={view === 'nonvisual' ? label : `${label} (F12)`}
+              aria-keyshortcuts={view === 'nonvisual' ? undefined : 'F12'}
+              aria-controls="wr-document-view-panel"
               aria-selected={activeView === view}
               tabIndex={activeView === view ? 0 : -1}
               onKeyDown={(event) => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
-                const view =
-                  activeDocument?.kind === 'code'
-                    ? 'code'
-                    : event.key === 'Home'
-                      ? 'design'
-                      : event.key === 'End'
-                        ? 'code'
-                        : activeView === 'design'
-                          ? 'code'
-                          : 'design';
-                onSelectView(view);
+                const index = enabledViews.findIndex((item) => item.view === view);
+                let nextIndex = 0;
+                if (event.key === 'End') nextIndex = enabledViews.length - 1;
+                else if (event.key !== 'Home') {
+                  const offset = event.key === 'ArrowRight' ? 1 : -1;
+                  nextIndex = (index + offset + enabledViews.length) % enabledViews.length;
+                }
+                const nextView = enabledViews[nextIndex]?.view;
+                if (nextView === undefined) return;
+                onSelectView(nextView);
                 event.currentTarget.parentElement
-                  ?.querySelector<HTMLButtonElement>(
-                    `[aria-label="${view === 'design' ? 'Design' : 'Code'}"]`,
-                  )
+                  ?.querySelector<HTMLButtonElement>(`#wr-view-tab-${nextView}`)
                   ?.focus();
               }}
               onClick={() => onSelectView(view)}
               disabled={view === 'design' && activeDocument?.kind === 'code'}
             >
               <Icon name={icon} />
-              <span>{label}</span>
+              <span className="wr-view-tab-label">{label}</span>
               {activeDocument?.dirty && (
                 <span aria-label="Unsaved changes">
                   <Icon name="circle" className="wr-unsaved-dot" />
@@ -103,7 +112,14 @@ export function EditorWorkspace({
         stylesDocumentActive ? (
           <div className="wr-editor-content wr-editor-content-full">{children}</div>
         ) : (
-          <div className="wr-editor-content">{children}</div>
+          <div
+            id="wr-document-view-panel"
+            className="wr-editor-content"
+            role="tabpanel"
+            aria-labelledby={`wr-view-tab-${activeView}`}
+          >
+            {children}
+          </div>
         )
       ) : (
         <div className="wr-welcome">

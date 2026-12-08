@@ -53,6 +53,7 @@ import {
 } from './debugger-ipc';
 import type { DebugStartRequest } from '../shared/debugger-contracts';
 import { DeployDirectoryGrants } from './deploy-grants';
+import type { ProjectOpenRequests } from './project-open-requests';
 import {
   resolveDeploymentDirectory,
   validateDeploymentDestination,
@@ -647,6 +648,7 @@ export interface RegisterIpcHandlersOptions {
   readonly nativeInspectionLog?: (message: string) => void;
   readonly compilationLog?: (message: string) => void;
   readonly automatedOpenProjectPath?: string;
+  readonly projectOpenRequests?: ProjectOpenRequests;
   readonly userDataPath?: string;
   readonly disableCodexConnection?: boolean;
 }
@@ -771,7 +773,18 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
     requireTrustedSender(event);
     if (input.length > 0)
       throw new Error('Restoring the last project does not accept renderer input.');
+    const requestedPath = options.projectOpenRequests?.take();
+    if (requestedPath !== undefined) {
+      return selectProject(event, () => loadProjectFiles(requestedPath));
+    }
     return selectProject(event, async () => (await lastProject?.restore()) ?? null, false);
+  });
+  ipcMain.handle('webrad:project:respond-to-open', (event, ...input: unknown[]) => {
+    requireTrustedSender(event);
+    const [id, accepted] = z.tuple([z.number().int().positive(), z.boolean()]).parse(input);
+    const requestedPath = options.projectOpenRequests?.take(id);
+    if (!accepted || requestedPath === undefined) return null;
+    return selectProject(event, () => loadProjectFiles(requestedPath));
   });
   ipcMain.handle('webrad:project:create', (event, input) =>
     selectProject(event, () => createProjectHandler(event, input)),

@@ -52,10 +52,10 @@ The same style classes render in the Designer, configuration preview, compiled
 Preview and exported applications; browser exports need no Tailwind compiler.
 
 Panel uses the ordinary component layout and can be placed inside another Panel.
-The primary action uses fit-content width and is horizontally centered as a whole
-inside the panel, with its width capped at the available space. This placement
-takes precedence over linked Style sizing and margins; its caption alignment
-continues to follow the linked Button Style.
+The primary action is centered and capped at the available space. The sign-in
+button has a 120 px minimum width where space permits and grows for longer
+captions. Registration and recovery actions use fit-content width. The linked
+Button Style controls caption alignment.
 The compact defaults use 14 px type, 20 px panel padding on every side, 8 px field spacing and
 36 px desktop fields before selected Style overrides. Remember me and the password visibility action share one
 row. The card fits its content rather than stretching to the component height.
@@ -81,6 +81,11 @@ login form, retains the email and displays its configured success message.
 if server activation or email confirmation is required. Account creation still
 emits `OnRegister` before that login attempt. Email confirmation forms remain
 separate from this component.
+
+In **Configure Login → Behavior → Registration metadata**, set optional **Tag**
+and **Filter** defaults for new RestGo accounts. Each accepts up to 30 characters.
+Leave a field empty to omit it. Application code can override the defaults
+through `registrationTag` and `registrationFilter` on the component.
 
 Remember me controls the RestGo session lifetime request. Browser persistence is
 still determined by the project's Connection session-storage settings. Startup

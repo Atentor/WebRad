@@ -4,7 +4,7 @@ import type {
   RestGoFileOptions,
   RestGoFileUpdate,
   RestGoList,
-  RestGoListOptions,
+  RestGoStorageListOptions,
   RestGoStorageUsage,
   RestGoStoredFile,
 } from './types';
@@ -15,22 +15,25 @@ function validId(id: string): boolean {
 
 function fileForm(file: Blob | undefined, options: RestGoFileOptions): FormData {
   const body = new FormData();
-  if (file)
-    body.append(
-      'file',
-      file,
-      options.name ?? (typeof File !== 'undefined' && file instanceof File ? file.name : 'file'),
-    );
+  if (file) {
+    const originalName = typeof File !== 'undefined' && file instanceof File ? file.name : 'file';
+    const filename = options.name?.trim() ? options.name : originalName;
+    body.append('file', file, filename);
+  }
   if (options.name !== undefined) body.append('name', options.name);
   if (options.isPublic !== undefined) body.append('isPublic', String(options.isPublic));
   if (options.ownerId !== undefined) body.append('ownerId', options.ownerId);
+  if (options.tag !== undefined) body.append('tag', options.tag);
+  if (options.filter !== undefined) body.append('filter', options.filter);
   return body;
 }
 
 export class RestGoStorageClient {
   constructor(private readonly transport: RestGoTransport) {}
 
-  list(options: RestGoListOptions = {}): Promise<RestGoResult<RestGoList<RestGoStoredFile>>> {
+  list(
+    options: RestGoStorageListOptions = {},
+  ): Promise<RestGoResult<RestGoList<RestGoStoredFile>>> {
     return this.transport.request('/storage/files', {
       auth: 'session',
       sessionAuthority: true,
@@ -40,6 +43,8 @@ export class RestGoStorageClient {
         page_size: options.pageSize,
         q: options.q,
         ownerId: options.ownerId,
+        tag: options.tag,
+        filter: options.filter,
       },
     });
   }

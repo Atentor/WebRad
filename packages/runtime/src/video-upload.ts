@@ -26,6 +26,8 @@ export interface WebVideoUploadConfiguration extends WebNonvisualComponentOption
   readonly enabled?: boolean;
   readonly title?: string;
   readonly descri?: string;
+  readonly tag?: string;
+  readonly filter?: string;
   readonly isPublic?: boolean;
   readonly chunkSizeBytes?: number;
   /** MiB (1024² bytes). Null disables the local file-size limit. */
@@ -36,6 +38,8 @@ export interface WebVideoUploadConfiguration extends WebNonvisualComponentOption
 export interface WebVideoUploadOptions {
   readonly title?: string;
   readonly descri?: string;
+  readonly tag?: string;
+  readonly filter?: string;
   readonly isPublic?: boolean;
   readonly signal?: AbortSignal;
 }
@@ -112,6 +116,8 @@ export class WebVideoUpload extends WebNonvisualComponent {
 
   public title = '';
   public descri = '';
+  public tag = '';
+  public filter = '';
   public isPublic = false;
   public constructor(configuration: WebVideoUploadConfiguration = {}) {
     super(configuration);
@@ -125,6 +131,8 @@ export class WebVideoUpload extends WebNonvisualComponent {
     this.enabled = configuration.enabled ?? true;
     this.title = configuration.title ?? '';
     this.descri = configuration.descri ?? '';
+    this.tag = configuration.tag ?? '';
+    this.filter = configuration.filter ?? '';
     this.isPublic = configuration.isPublic ?? false;
     this.chunkSizeBytes = configuration.chunkSizeBytes ?? 8 * 1024 * 1024;
     this.maxFileSizeMB = configuration.maxFileSizeMB ?? null;
@@ -453,6 +461,8 @@ export class WebVideoUpload extends WebNonvisualComponent {
       const sdkOptions: RestGoVideoUploadOptions = {
         title: options.title ?? this.title,
         descri: options.descri ?? this.descri,
+        tag: (options.tag ?? this.tag) || undefined,
+        filter: (options.filter ?? this.filter) || undefined,
         isPublic: options.isPublic ?? this.isPublic,
         chunkSizeBytes: this.chunkSizeBytes,
         signal,

@@ -92,9 +92,9 @@ export function RestGoGraphQLSelectionTree({
   const materializedPaths = new Set<string>();
   function collectMaterialized(parentPath: string): void {
     for (const field of fieldsAt(parentPath)) {
-      if (field.selectionKind === 'field' || (field.isCollection && !showCollections)) continue;
+      if (!field.expandable || (field.isCollection && !showCollections)) continue;
       materializedPaths.add(field.path);
-      if (field.expandable && openPaths.has(field.path)) collectMaterialized(field.path);
+      if (openPaths.has(field.path)) collectMaterialized(field.path);
     }
   }
   collectMaterialized('');
@@ -199,6 +199,9 @@ export function RestGoGraphQLSelectionTree({
                   onChange={(event) => toggleSelection(field.path, event.currentTarget.checked)}
                 />
                 <span>{field.name}</span>
+                <code className="wr-restgo-graphql-tree-type" title={field.type}>
+                  {field.type}
+                </code>
               </label>
             )}
             {children.some((child) => child.selectionKind === 'field') && (
@@ -221,9 +224,13 @@ export function RestGoGraphQLSelectionTree({
               </span>
             )}
             {relationship && hasSelectedDescendant && (
-              <span className="wr-restgo-graphql-tree-selected">Selected</span>
+              <span className="wr-restgo-graphql-tree-selected">Selected fields</span>
             )}
-            <span className="wr-restgo-graphql-tree-type">{field.type}</span>
+            {relationship && (
+              <code className="wr-restgo-graphql-tree-type" title={field.type}>
+                {field.type}
+              </code>
+            )}
           </div>
           {relationship && expanded && field.expandable && (
             <div className="wr-restgo-graphql-tree-children is-nested" role="group">
@@ -239,14 +246,6 @@ export function RestGoGraphQLSelectionTree({
     <div className="wr-restgo-graphql-tree">
       <div className="wr-restgo-graphql-tree-toolbar">
         <div className="wr-restgo-graphql-tree-toolbar-filters">
-          <label className="wr-restgo-graphql-check">
-            <input
-              type="checkbox"
-              checked={showCollections}
-              onChange={(event) => setShowCollections(event.currentTarget.checked)}
-            />
-            <span>Show collections (1:N)</span>
-          </label>
           <label className="wr-restgo-graphql-tree-search">
             <Icon name="search" />
             <input
@@ -257,12 +256,19 @@ export function RestGoGraphQLSelectionTree({
               onChange={(event) => setSearch(event.currentTarget.value)}
             />
           </label>
-        </div>
-        <div className="wr-restgo-graphql-tree-toolbar-actions">
-          <span className="wr-restgo-graphql-tree-count">
-            <Icon name="list-checks" />
+          <label className="wr-restgo-graphql-check">
+            <input
+              type="checkbox"
+              checked={showCollections}
+              onChange={(event) => setShowCollections(event.currentTarget.checked)}
+            />
+            <span>Show collections (1:N)</span>
+          </label>
+          <span className="wr-restgo-graphql-tree-count" aria-live="polite">
             {selectionPaths.length} {selectionPaths.length === 1 ? 'field' : 'fields'} selected
           </span>
+        </div>
+        <div className="wr-restgo-graphql-tree-toolbar-actions">
           <button
             type="button"
             className="wr-restgo-button"
@@ -275,6 +281,7 @@ export function RestGoGraphQLSelectionTree({
           <button
             type="button"
             className="wr-restgo-button"
+            disabled={![...materializedPaths].some((path) => !openPaths.has(path))}
             onClick={() => setExpandedPaths(new Set([...expandedPaths, ...materializedPaths]))}
           >
             <Icon name="chevrons-up-down" />
@@ -283,6 +290,7 @@ export function RestGoGraphQLSelectionTree({
           <button
             type="button"
             className="wr-restgo-button"
+            disabled={expandedPaths.size === 0}
             onClick={() => setExpandedPaths(new Set())}
           >
             <Icon name="list-collapse" />

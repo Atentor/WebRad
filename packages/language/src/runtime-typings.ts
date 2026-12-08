@@ -561,12 +561,16 @@ ${WEB_BUTTON_ICON_TYPINGS};
   export interface WebFileUploadOptions {
     readonly isPublic?: boolean;
     readonly name?: string;
+    readonly tag?: string;
+    readonly filter?: string;
     readonly signal?: AbortSignal;
   }
 
   export interface WebFileUploadConfiguration extends WebNonvisualComponentOptions {
     readonly accept?: string;
     readonly isPublic?: boolean;
+    readonly tag?: string;
+    readonly filter?: string;
     readonly enabled?: boolean;
   }
 
@@ -595,6 +599,8 @@ ${WEB_BUTTON_ICON_TYPINGS};
     constructor(configuration?: WebFileUploadConfiguration);
     accept: string;
     isPublic: boolean;
+    tag: string;
+    filter: string;
     enabled: boolean;
     readonly selectedFile: File | null;
     readonly selection: WebFileUploadSelection | null;

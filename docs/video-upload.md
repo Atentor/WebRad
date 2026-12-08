@@ -18,6 +18,8 @@ if (!selection) return;
 const video = await this.VideoUpload1.SendToRestGO({
   title: 'Lesson 1',
   descri: 'Introduction',
+  tag: 'lesson',
+  filter: '2026',
   isPublic: false,
 });
 // Upload completion confirms the original; server conversion may continue.
@@ -29,15 +31,16 @@ preserves the previous selection. Metadata includes `name`, `path`, `size` in
 bytes, `extension`, and `duration` in seconds. `path` may be `null`; browsers do
 not expose an absolute local path.
 
-| Inspector property         | API                  | Effect                                                                        |
-| -------------------------- | -------------------- | ----------------------------------------------------------------------------- |
-| Accepted video types       | `accept`             | Defaults to `.mp4,.mov,.mkv,.webm`; validation also rejects other extensions. |
-| Enabled                    | `enabled`            | Allows selection and starting/resuming; does not cancel existing work.        |
-| Title / Description        | `title` / `descri`   | Defaults overridden by upload options.                                        |
-| Public video               | `isPublic`           | Defaults to `false`; publishing also needs server support.                    |
-| Chunk size (bytes)         | `chunkSizeBytes`     | Defaults to 8 MiB, capped by session `maxChunkBytes`.                         |
-| Maximum file size (MB)     | `maxFileSizeMB`      | Optional positive limit; 1 MB = 1024² bytes; empty/`null` disables.           |
-| Maximum duration (seconds) | `maxDurationSeconds` | Optional positive limit; empty/`null` disables.                               |
+| Inspector property         | API                  | Effect                                                                                |
+| -------------------------- | -------------------- | ------------------------------------------------------------------------------------- |
+| Accepted video types       | `accept`             | Defaults to `.mp4,.mov,.mkv,.webm`; validation also rejects other extensions.         |
+| Enabled                    | `enabled`            | Allows selection and starting/resuming; does not cancel existing work.                |
+| Title / Description        | `title` / `descri`   | Defaults overridden by upload options.                                                |
+| Tag / Filter               | `tag` / `filter`     | Optional RestGo metadata, up to 30 characters each. Upload options override defaults. |
+| Public video               | `isPublic`           | Defaults to `false`; publishing also needs server support.                            |
+| Chunk size (bytes)         | `chunkSizeBytes`     | Defaults to 8 MiB, capped by session `maxChunkBytes`.                                 |
+| Maximum file size (MB)     | `maxFileSizeMB`      | Optional positive limit; 1 MB = 1024² bytes; empty/`null` disables.                   |
+| Maximum duration (seconds) | `maxDurationSeconds` | Optional positive limit; empty/`null` disables.                                       |
 
 Limits are checked on selection and before upload, including code changes.
 Duration comes from video `loadedmetadata` without playback. Unsupported codecs
@@ -51,6 +54,8 @@ calls share the active promise. Binary chunks use `PUT /videos/uploads/{id}/chun
 creation responses are not retried automatically; transient chunk failures and
 conflicts use bounded retries, offset reconciliation, and backoff. Finalization
 is idempotent by session ID. Cookies and administrative credentials are omitted.
+The result includes `tag` and `filter` when stored. These fields are set when the
+upload session is created and remain in place when resuming an existing session.
 
 `Pause()` aborts local work; `Resume()` continues the existing session. Pausing
 during hashing can resume preparation without a session. Pausing during creation

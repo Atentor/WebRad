@@ -56,7 +56,6 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ComponentIcon } from './ComponentIcon';
 import { WEBRAD_COMPONENT_DRAG_TYPE, WEBRAD_REUSABLE_ELEMENT_DRAG_TYPE } from './ToolPalette';
 import { getDesignerDragPayload, type DesignerDragPayload } from './designer-drag-data';
 import { useDesignerDropFeedback } from './useDesignerDropFeedback';
@@ -92,6 +91,7 @@ interface DesignerSurfaceProps {
     point: Point,
     parentId: string,
     beforeComponentId?: string | null,
+    openInDesigner?: boolean,
   ) => void;
   onAddReusableElement?: (
     reusableElementId: string,
@@ -276,12 +276,12 @@ function appearsInDesignerTray(type: string): boolean {
 }
 
 /**
- * A visual container can be authored from the tray when it represents a
+ * A visual container can be listed under Nonvisual Components when it represents a
  * floating runtime surface. The registry, rather than a component-type
  * conditional, defines that behavior for the Designer.
  */
-function isDesignerFloatingContainer(node: ComponentNode): boolean {
-  const definition = componentRegistry.get(node.type);
+function isDesignerFloatingContainer(type: string): boolean {
+  const definition = componentRegistry.get(type);
   return (
     definition !== undefined &&
     definition.visual &&
@@ -298,7 +298,7 @@ function floatingContainerEditorRootId(
     const seen = new Set<string>();
     let current = byId.get(selectedId);
     while (current !== undefined && !seen.has(current.id)) {
-      if (isDesignerFloatingContainer(current)) return current.id;
+      if (isDesignerFloatingContainer(current.type)) return current.id;
       seen.add(current.id);
       current = current.parentId === null ? undefined : byId.get(current.parentId);
     }
@@ -306,14 +306,11 @@ function floatingContainerEditorRootId(
   return undefined;
 }
 
-function centeredFloatingContainerBounds(
-  node: ComponentNode,
-  designViewport: DesignViewport,
-): Bounds {
+function centeredFloatingContainerBounds(node: ComponentNode, viewport: Bounds): Bounds {
   return {
     ...node.bounds,
-    x: Math.round((designViewport.width - node.bounds.width) / 2),
-    y: Math.round((designViewport.height - node.bounds.height) / 2),
+    x: viewport.x + (viewport.width - node.bounds.width) / 2,
+    y: viewport.y + (viewport.height - node.bounds.height) / 2,
   };
 }
 
@@ -397,7 +394,7 @@ function layoutBoundsResizeHandles(
   }
   // Floating surfaces own their dimensions independently of item sizing and
   // the parent flow. The ordinary layout contract governs every other item.
-  return isDesignerFloatingContainer(node) || isFloatingComponent(node)
+  return isDesignerFloatingContainer(node.type) || isFloatingComponent(node)
     ? RESIZE_HANDLES
     : getBoundsResizeHandles(node.layout.item, parentMode);
 }
@@ -605,14 +602,16 @@ function projectDesignerItemStyle(
       interaction?.kind === 'resize' && interaction.id === node.id
         ? interaction.currentBounds
         : floatingEditorBounds;
+    const marginLeft = Number.parseFloat(visual.style.marginLeft ?? visual.style.margin ?? '0');
+    const marginTop = Number.parseFloat(visual.style.marginTop ?? visual.style.margin ?? '0');
     return {
       position: 'absolute',
       // Selection feedback measures this structural wrapper. Making it a flex
       // host prevents inline controls from being baseline-aligned inside a
       // different visual rectangle.
       display: 'flex',
-      left: `${String(bounds.x)}px`,
-      top: `${String(bounds.y)}px`,
+      left: `${String(bounds.x - marginLeft)}px`,
+      top: `${String(bounds.y - marginTop)}px`,
       width: `${String(bounds.width)}px`,
       height: `${String(bounds.height)}px`,
       boxSizing: 'border-box',
@@ -866,7 +865,7 @@ function useReusableDefinitionFitContentSizes(
           isLayoutChild: (child) => {
             const childNodeId = child.dataset.designerDefinitionNodeId;
             const childNode = childNodeId === undefined ? undefined : byId.get(childNodeId);
-            return childNode === undefined || !isDesignerFloatingContainer(childNode);
+            return childNode === undefined || !isDesignerFloatingContainer(childNode.type);
           },
         },
       );
@@ -946,7 +945,7 @@ function parentModeOf(
   node: ComponentNode,
   byId: ReadonlyMap<string, ComponentNode>,
 ): ContainerLayoutMode {
-  if (isFloatingComponent(node) || isDesignerFloatingContainer(node)) return 'fixed';
+  if (isFloatingComponent(node) || isDesignerFloatingContainer(node.type)) return 'fixed';
   return node.parentId === null
     ? 'fixed'
     : (byId.get(node.parentId)?.layout.container.mode ?? 'fixed');
@@ -1415,11 +1414,33 @@ export function DesignerSurface({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const availableWidth = useDesignerAvailableWidth(scrollRef);
   const [floatingHost, setFloatingHost] = useState<HTMLElement | null>(null);
+  const [popupHost, setPopupHost] = useState<HTMLElement | null>(null);
   const [localViewportName, setLocalViewportName] = useState<ViewportName>('desktop');
   const viewportName = controlledViewportName ?? localViewportName;
+  const byId = useMemo(() => new Map(page.components.map((node) => [node.id, node])), [page]);
+  const floatingContainerEditorNodeId = useMemo(
+    () => floatingContainerEditorRootId(selectedIds, byId),
+    [byId, selectedIds],
+  );
   const interactionContext = useMemo(
-    () => ({ page, zoom, viewportName, availableWidth, settings, selectedPaletteType }),
-    [page, zoom, viewportName, availableWidth, settings, selectedPaletteType],
+    () => ({
+      page,
+      zoom,
+      viewportName,
+      availableWidth,
+      settings,
+      selectedPaletteType,
+      floatingContainerEditorNodeId,
+    }),
+    [
+      page,
+      zoom,
+      viewportName,
+      availableWidth,
+      settings,
+      selectedPaletteType,
+      floatingContainerEditorNodeId,
+    ],
   );
   const pointerInteraction = useDesignerPointerInteraction<Interaction>(interactionContext);
   const dropFeedback = useDesignerDropFeedback<DesignerInsertionPreview>(
@@ -1437,9 +1458,12 @@ export function DesignerSurface({
   const [fitContentSizes, setFitContentSizes] = useState<
     ReadonlyMap<string, RuntimeFitContentSize>
   >(() => new Map());
+  const [canvasViewport, setCanvasViewport] = useState<Bounds>();
+  if (floatingContainerEditorNodeId === undefined && canvasViewport !== undefined) {
+    setCanvasViewport(undefined);
+  }
   const scale = zoom / 100;
   const viewport = VIEWPORTS[viewportName];
-  const byId = useMemo(() => new Map(page.components.map((node) => [node.id, node])), [page]);
   const root = byId.get(page.rootComponentId);
   const responsiveWidth =
     viewport.width ?? (availableWidth === undefined ? page.width : availableWidth / scale);
@@ -1470,66 +1494,85 @@ export function DesignerSurface({
     () => new Map(styles.map((style) => [style.id, resolveComponentStyleClassName(style)])),
     [styles],
   );
-  const floatingContainerEditorNodeId = useMemo(
-    () => floatingContainerEditorRootId(selectedIds, byId),
-    [byId, selectedIds],
-  );
   const floatingContainerEditorNode =
     floatingContainerEditorNodeId === undefined
       ? undefined
       : byId.get(floatingContainerEditorNodeId);
   const floatingContainerEditor = useMemo<FloatingContainerEditor | undefined>(() => {
     if (floatingContainerEditorNode === undefined) return undefined;
-    const currentRoot = page.components.find((node) => node.id === page.rootComponentId);
-    const currentRootFitContentSize =
-      currentRoot === undefined ? undefined : fitContentSizes.get(currentRoot.id);
-    const currentViewportWidth =
-      currentRoot?.layout.item.width === 'fit-content' &&
-      currentRootFitContentSize?.width !== undefined
-        ? currentRootFitContentSize.width
-        : previewWidth;
-    const currentViewportHeight =
-      currentRoot?.layout.item.height === 'fit-content' &&
-      currentRootFitContentSize?.height !== undefined
-        ? currentRootFitContentSize.height
-        : page.height;
-    const centeredBounds = centeredFloatingContainerBounds(floatingContainerEditorNode, {
-      width: currentViewportWidth,
-      height: currentViewportHeight,
-    });
     return {
       rootId: floatingContainerEditorNode.id,
       bounds:
         interaction?.kind === 'resize' && interaction.id === floatingContainerEditorNode.id
           ? interaction.currentBounds
-          : centeredBounds,
+          : centeredFloatingContainerBounds(
+              floatingContainerEditorNode,
+              canvasViewport ?? { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
+            ),
     };
-  }, [fitContentSizes, floatingContainerEditorNode, interaction, page, previewWidth]);
+  }, [canvasViewport, floatingContainerEditorNode, interaction, viewportHeight, viewportWidth]);
   const layout = useMemo(
     () => buildLayout(page, byId, measuredBounds, floatingContainerEditor),
     [byId, floatingContainerEditor, measuredBounds, page],
+  );
+  const floatingEditorIds = useMemo(
+    () =>
+      floatingContainerEditorNodeId === undefined
+        ? undefined
+        : collectSubtreeIds(page, [floatingContainerEditorNodeId]),
+    [floatingContainerEditorNodeId, page],
+  );
+  const canvasTargets = useMemo(
+    () =>
+      floatingEditorIds === undefined
+        ? layout
+        : layout.filter(({ node }) => floatingEditorIds.has(node.id)),
+    [floatingEditorIds, layout],
+  );
+  const canvasSelectedIds = useMemo(
+    () =>
+      floatingEditorIds === undefined
+        ? selectedIds
+        : selectedIds.filter((id) => floatingEditorIds.has(id)),
+    [floatingEditorIds, selectedIds],
   );
   const contentBounds = useMemo(
     () =>
       unionBounds([
         { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-        ...layout.map(({ absoluteBounds }) => absoluteBounds),
+        // The floating editor follows the scrollport and does not position the page.
+        ...layout
+          .filter(({ node }) => !floatingEditorIds?.has(node.id))
+          .map(({ absoluteBounds }) => absoluteBounds),
       ]),
-    [layout, viewportHeight, viewportWidth],
+    [floatingEditorIds, layout, viewportHeight, viewportWidth],
   );
   // Keep the scroll range and page origin stable while a component is moving.
   // Otherwise the scroll host can clamp its offset before the drag is committed.
   const workspaceBounds = interaction?.workspaceBounds ?? contentBounds;
+  const { x: workspaceLeft, y: workspaceTop } = workspaceBounds;
+  const measureCanvasViewport = useCallback((): void => {
+    if (floatingContainerEditorNodeId === undefined) return;
+    const scroll = scrollRef.current;
+    const surface = surfaceRef.current;
+    if (!scroll || !surface || isWorkbenchResizing(surface)) return;
+    const { clientWidth, clientHeight, clientLeft, clientTop } = scroll;
+    if (clientWidth <= 0 || clientHeight <= 0) return;
+
+    // Keep the floating editor and the interaction overlay in page coordinates.
+    const scrollRect = scroll.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    const next = {
+      x: (scrollRect.left + clientLeft - surfaceRect.left) / scale,
+      y: (scrollRect.top + clientTop - surfaceRect.top) / scale,
+      width: clientWidth / scale,
+      height: clientHeight / scale,
+    };
+    setCanvasViewport((current) => (current && sameBounds(current, next) ? current : next));
+  }, [floatingContainerEditorNodeId, scale]);
   const layoutById = useMemo(() => new Map(layout.map((item) => [item.node.id, item])), [layout]);
   const rootStyleClassName =
     root?.styleId === undefined ? undefined : (styleClassNames.get(root.styleId) ?? '');
-  const nonvisualComponents = useMemo(
-    () =>
-      page.components.filter(
-        (node) => node.id !== page.rootComponentId && appearsInDesignerTray(node.type),
-      ),
-    [page],
-  );
   const automaticLayout = useCallback(
     (node: ComponentNode) =>
       componentRegistry
@@ -1539,13 +1582,13 @@ export function DesignerSurface({
   );
   const selectedVisualIds = useMemo(
     () =>
-      selectedIds.filter(
+      canvasSelectedIds.filter(
         (id) =>
           id !== page.rootComponentId &&
           (appearsOnDesignerCanvas(byId.get(id)?.type ?? '') ||
             id === floatingContainerEditorNodeId),
       ),
-    [byId, floatingContainerEditorNodeId, page.rootComponentId, selectedIds],
+    [byId, canvasSelectedIds, floatingContainerEditorNodeId, page.rootComponentId],
   );
   const positionMovableSelectedIds = useMemo(() => {
     const topLevelIds = normalizeTopLevelIds(page, selectedVisualIds);
@@ -1553,7 +1596,7 @@ export function DesignerSurface({
       const node = byId.get(id);
       return (
         node !== undefined &&
-        !isDesignerFloatingContainer(node) &&
+        !isDesignerFloatingContainer(node.type) &&
         parentModeOf(node, byId) === 'fixed' &&
         !automaticLayout(node)
       );
@@ -1636,7 +1679,7 @@ export function DesignerSurface({
         isLayoutChild: (child) => {
           const childNodeId = child.dataset.designerNodeId;
           const childNode = childNodeId === undefined ? undefined : byId.get(childNodeId);
-          return childNode === undefined || !isDesignerFloatingContainer(childNode);
+          return childNode === undefined || !isDesignerFloatingContainer(childNode.type);
         },
       });
       if (size.width !== undefined || size.height !== undefined) next.set(node.id, size);
@@ -1654,18 +1697,32 @@ export function DesignerSurface({
   ]);
 
   useLayoutEffect(() => {
-    // A tray-authored visual container is mounted into the floating portal
-    // only while it (or a descendant) is selected. Its DOM geometry can
-    // therefore change without a project-model change; refresh it before the
-    // overlay paints instead of reusing the previous opening's measurements.
+    measureCanvasViewport();
+  }, [measureCanvasViewport, viewportHeight, viewportWidth, workspaceLeft, workspaceTop]);
+
+  useLayoutEffect(() => {
     measureFitContentSizes();
-    measureLayout();
   }, [
     fitContentSizes,
     floatingContainerEditorNodeId,
     floatingHost,
+    popupHost,
     interaction,
     measureFitContentSizes,
+    page,
+    viewportHeight,
+    viewportWidth,
+  ]);
+
+  useLayoutEffect(() => {
+    // Refresh child hit targets when the editor opens or follows the canvas scroll.
+    measureLayout();
+  }, [
+    fitContentSizes,
+    floatingContainerEditor,
+    floatingHost,
+    popupHost,
+    interaction,
     measureLayout,
     page,
     viewportHeight,
@@ -1692,12 +1749,14 @@ export function DesignerSurface({
 
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
+    const scroll = floatingContainerEditorNodeId === undefined ? null : scrollRef.current;
     if (!surface) return undefined;
     let frame: number | undefined;
     const scheduleMeasure = (): void => {
       if (frame !== undefined || isWorkbenchResizing(surface)) return;
       frame = window.requestAnimationFrame(() => {
         frame = undefined;
+        measureCanvasViewport();
         measureFitContentSizes();
         measureLayout();
       });
@@ -1707,6 +1766,8 @@ export function DesignerSurface({
     const workbench = surface.closest('.wr-workbench');
     workbench?.addEventListener(WORKBENCH_RESIZE_END, scheduleMeasure);
     observer?.observe(surface);
+    if (scroll) observer?.observe(scroll);
+    scroll?.addEventListener('scroll', measureCanvasViewport);
     for (const element of surface.querySelectorAll<HTMLElement>(
       '[data-designer-node-id], [data-designer-definition-node-id]',
     )) {
@@ -1716,11 +1777,14 @@ export function DesignerSurface({
     return () => {
       observer?.disconnect();
       workbench?.removeEventListener(WORKBENCH_RESIZE_END, scheduleMeasure);
+      scroll?.removeEventListener('scroll', measureCanvasViewport);
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
   }, [
     floatingContainerEditorNodeId,
     floatingHost,
+    popupHost,
+    measureCanvasViewport,
     measureFitContentSizes,
     measureLayout,
     page.components,
@@ -1741,22 +1805,24 @@ export function DesignerSurface({
     point: Point,
     excludedIds: ReadonlySet<string> = new Set(),
     movingIds: readonly string[] = [],
-  ): {
-    parentId: string;
-    point: Point;
-    origin: Point;
-    beforeComponentId?: string | null;
-    indicatorBounds?: Bounds;
-  } => {
-    const candidates = [...layout]
+  ):
+    | {
+        parentId: string;
+        point: Point;
+        origin: Point;
+        beforeComponentId?: string | null;
+        indicatorBounds?: Bounds;
+      }
+    | undefined => {
+    const parent = [...canvasTargets]
       .reverse()
-      .filter(
+      .find(
         (item) =>
           componentRegistry.get(item.node.type)?.canHaveChildren === true &&
           !excludedIds.has(item.node.id) &&
           pointInside(item.absoluteBounds, point),
       );
-    const parent = candidates[0];
+    if (parent === undefined && floatingEditorIds !== undefined) return undefined;
     const parentId = parent?.node.id ?? page.rootComponentId;
     const host = measureDesignerChildrenHost(surfaceRef.current, parentId, scale);
     const targetParent = byId.get(parentId);
@@ -1822,6 +1888,7 @@ export function DesignerSurface({
     const sourceParents = new Set(nodes.map((node) => node.parentId));
     const excludedIds = collectSubtreeIds(page, ids);
     const target = insertionTarget(point, excludedIds, ids);
+    if (target === undefined) return undefined;
     if (sourceParents.size === 1 && sourceParents.has(target.parentId)) return undefined;
     const parent = byId.get(target.parentId);
     if (parent === undefined || componentRegistry.get(parent.type)?.canHaveChildren !== true)
@@ -1927,9 +1994,11 @@ export function DesignerSurface({
     )
       return null;
     const tray = resolveComponentDesignerPresentation(definition) === 'tray';
+    if (tray && floatingEditorIds !== undefined) return null;
     const target: ReturnType<typeof insertionTarget> = tray
       ? { parentId: page.rootComponentId, point: { x: 0, y: 0 }, origin: { x: 0, y: 0 } }
       : insertionTarget(point);
+    if (target === undefined) return null;
     const parent = byId.get(target.parentId);
     if (parent === undefined) return null;
     const bounds = projectInsertionBounds(
@@ -1965,7 +2034,7 @@ export function DesignerSurface({
     const detail = invalid
       ? 'A reusable cannot contain itself'
       : tray
-        ? 'Add to the nonvisual tray'
+        ? 'Add to Nonvisual Components'
         : automatic
           ? 'Automatic placement'
           : flow
@@ -2046,13 +2115,19 @@ export function DesignerSurface({
     dropFeedback.clear();
   };
 
-  const insertAt = (type: string, point: Point): void => {
+  const insertAt = (type: string, point: Point, fromDrop = false): void => {
     dropFeedback.clear();
     if (appearsInDesignerTray(type)) {
-      onAddComponent(type, { x: 0, y: 0 }, page.rootComponentId);
+      if (floatingEditorIds !== undefined) return;
+      if (fromDrop && isDesignerFloatingContainer(type)) {
+        onAddComponent(type, { x: 0, y: 0 }, page.rootComponentId, undefined, true);
+      } else {
+        onAddComponent(type, { x: 0, y: 0 }, page.rootComponentId);
+      }
       return;
     }
     const target = insertionTarget(point);
+    if (target === undefined) return;
     if (target.beforeComponentId !== undefined)
       onAddComponent(type, target.point, target.parentId, target.beforeComponentId);
     else onAddComponent(type, target.point, target.parentId);
@@ -2062,6 +2137,7 @@ export function DesignerSurface({
     dropFeedback.clear();
     if (reusableElementId === page.id) return;
     const target = insertionTarget(point);
+    if (target === undefined) return;
     if (target.beforeComponentId !== undefined)
       onAddReusableElement?.(
         reusableElementId,
@@ -2097,18 +2173,18 @@ export function DesignerSurface({
       return;
     }
     if (event.shiftKey) {
-      const next = selectedIds.includes(node.id)
-        ? selectedIds.filter((id) => id !== node.id)
-        : [...selectedIds, node.id];
+      const next = canvasSelectedIds.includes(node.id)
+        ? canvasSelectedIds.filter((id) => id !== node.id)
+        : [...canvasSelectedIds, node.id];
       onSelect(next, node.id);
       return;
     }
-    const selection = selectedIds.includes(node.id) ? selectedIds : [node.id];
+    const selection = canvasSelectedIds.includes(node.id) ? canvasSelectedIds : [node.id];
     onSelect(selection, node.id);
     const ids = normalizeTopLevelIds(page, selection).filter((id) => id !== page.rootComponentId);
     // Tray-authored visual containers are intentionally centered by their
     // editor/runtime host, so their page coordinates are never mutated.
-    if (isDesignerFloatingContainer(node) || automaticLayout(node)) return;
+    if (isDesignerFloatingContainer(node.type) || automaticLayout(node)) return;
     const parentMode = parentModeOf(node, byId);
     // Anchored components have no safe x/y mutation. Selection and resize are
     // retained; an anchor-aware command can be supplied later by the host.
@@ -2222,7 +2298,7 @@ export function DesignerSurface({
       parentHost?.bounds ??
       (parent === undefined ? undefined : layoutById.get(parent.id)?.absoluteBounds);
     const isFloatingContainerEditor =
-      isDesignerFloatingContainer(node) && node.id === floatingContainerEditor?.rootId;
+      isDesignerFloatingContainer(node.type) && node.id === floatingContainerEditor?.rootId;
     const editorBounds = isFloatingContainerEditor
       ? (layoutById.get(node.id)?.absoluteBounds ?? floatingContainerEditor?.bounds ?? node.bounds)
       : node.bounds;
@@ -2234,7 +2310,7 @@ export function DesignerSurface({
       !isFloatingContainerEditor;
     const margins = measureDesignerNodeMargins(surfaceRef.current, node.id);
     const viewportOwned = isFloatingComponent(node) || isFloatingContainerEditor;
-    const containerBounds: Bounds = useParentHost
+    const parentBounds: Bounds = useParentHost
       ? {
           x: editorBounds.x - (visualBounds.x - parentHost.origin.x) + margins.left,
           y: editorBounds.y - (visualBounds.y - parentHost.origin.y) + margins.top,
@@ -2263,7 +2339,7 @@ export function DesignerSurface({
         originalVisualBounds: visualBounds,
         currentBounds: editorBounds,
         activated: false,
-        containerBounds,
+        containerBounds: (isFloatingContainerEditor ? canvasViewport : undefined) ?? parentBounds,
       },
       event.currentTarget,
     );
@@ -2278,6 +2354,7 @@ export function DesignerSurface({
       return;
     event.preventDefault();
     surfaceRef.current?.focus({ preventScroll: true });
+    if (floatingEditorIds !== undefined) return;
     const point = eventPoint(event);
     if (selectedPaletteType) {
       insertAt(selectedPaletteType, point);
@@ -2446,7 +2523,7 @@ export function DesignerSurface({
     } else if (interaction.kind === 'resize') {
       const node = byId.get(interaction.id);
       const nextBounds =
-        node !== undefined && isDesignerFloatingContainer(node)
+        node !== undefined && isDesignerFloatingContainer(node.type)
           ? { ...interaction.currentBounds, x: 0, y: 0 }
           : interaction.currentBounds;
       if (node !== undefined && !sameBounds(node.bounds, nextBounds)) {
@@ -2463,16 +2540,20 @@ export function DesignerSurface({
         if (!interaction.additive) onSelect([page.rootComponentId], page.rootComponentId);
         return;
       }
-      const matched = layout
+      const matched = canvasTargets
         .filter((item) => intersectsBounds(bounds, item.absoluteBounds))
         .map((item) => item.node.id);
-      onSelect(interaction.additive ? [...new Set([...selectedIds, ...matched])] : matched);
+      onSelect(interaction.additive ? [...new Set([...canvasSelectedIds, ...matched])] : matched);
     }
   };
 
   const handleKeyboard = (event: KeyboardEvent<HTMLElement>): void => {
     if (pointerInteraction.get() !== null) return;
-    if (event.key.startsWith('Arrow') && positionMovableSelectedIds.length > 0) {
+    const selectionOnCanvas = canvasSelectedIds.length === selectedIds.length;
+    if (event.key === 'Escape' && floatingEditorIds !== undefined) {
+      event.preventDefault();
+      onSelect([page.rootComponentId], page.rootComponentId);
+    } else if (event.key.startsWith('Arrow') && positionMovableSelectedIds.length > 0) {
       const distance = event.shiftKey ? 8 : 1;
       const deltas: Record<string, Point> = {
         ArrowLeft: { x: -distance, y: 0 },
@@ -2510,14 +2591,15 @@ export function DesignerSurface({
       }
     } else if (event.key === 'Delete') {
       event.preventDefault();
-      onDeleteSelection();
+      if (selectionOnCanvas) onDeleteSelection();
     } else if (event.ctrlKey || event.metaKey) {
       const key = event.key.toLocaleLowerCase();
-      if (key === 'c') onCopy();
-      else if (key === 'v') onPaste();
-      else if (key === 'x') {
-        onCopy();
-        onDeleteSelection();
+      if (key === 'c' || key === 'v' || key === 'x') {
+        if (selectionOnCanvas) {
+          if (key === 'v') onPaste();
+          else onCopy();
+          if (key === 'x') onDeleteSelection();
+        }
       } else if (key === 'z' && event.shiftKey) onRedo();
       else if (key === 'z') onUndo();
       else if (key === 'y') onRedo();
@@ -2539,16 +2621,7 @@ export function DesignerSurface({
       return;
     }
     const type = event.dataTransfer.getData(WEBRAD_COMPONENT_DRAG_TYPE);
-    if (type) insertAt(type, eventPoint(event));
-  };
-
-  const handleNonvisualDrop = (event: DragEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    dropFeedback.clear();
-    const type = event.dataTransfer.getData(WEBRAD_COMPONENT_DRAG_TYPE);
-    if (appearsInDesignerTray(type)) {
-      onAddComponent(type, { x: 0, y: 0 }, page.rootComponentId);
-    }
+    if (type) insertAt(type, eventPoint(event), true);
   };
 
   const marqueeBounds =
@@ -2601,7 +2674,11 @@ export function DesignerSurface({
           </label>
         </div>
       )}
-      <div ref={scrollRef} className="wr-designer-scroll">
+      <div
+        ref={scrollRef}
+        className="wr-designer-scroll"
+        data-popup-open={floatingContainerEditor !== undefined ? '' : undefined}
+      >
         <div
           className="wr-page-zoom-frame"
           data-workbench-fluid-width={
@@ -2614,8 +2691,8 @@ export function DesignerSurface({
           style={{
             width: viewportWidth * scale,
             height: viewportHeight * scale,
-            left: -workspaceBounds.x * scale,
-            top: -workspaceBounds.y * scale,
+            left: -workspaceLeft * scale,
+            top: -workspaceTop * scale,
           }}
         >
           <div
@@ -2640,48 +2717,65 @@ export function DesignerSurface({
               {projectThemeCss(settings.themes, { layered: true })}
             </style>
             <SharedComponentStyles />
-            {root !== undefined && (
-              <ComponentView node={root} designTime styleClassName={rootStyleClassName}>
-                {settings.showGrid && (
+            <div className="wr-designer-page-content" inert={floatingEditorIds !== undefined}>
+              {root !== undefined && (
+                <ComponentView node={root} designTime styleClassName={rootStyleClassName}>
+                  {settings.showGrid && (
+                    <div
+                      className="wr-page-grid"
+                      style={{ backgroundSize: `${settings.gridSize}px ${settings.gridSize}px` }}
+                    />
+                  )}
                   <div
-                    className="wr-page-grid"
-                    style={{ backgroundSize: `${settings.gridSize}px ${settings.gridSize}px` }}
-                  />
-                )}
-                <div
-                  className={`wr-runtime-children wr-runtime-children-${root.layout.container.mode}`}
-                  data-designer-parent-id={root.id}
-                  style={projectChildrenStyle(root)}
-                >
-                  {root.children.map((childId) => {
-                    const child = byId.get(childId);
-                    return child && appearsOnDesignerCanvas(child.type) ? (
-                      <RuntimeNode
-                        key={child.id}
-                        node={child}
-                        byId={byId}
-                        reusableElementsById={reusableElementsById}
-                        styleClassNames={styleClassNames}
-                        fitContentSizes={fitContentSizes}
-                        parentContainer={root.layout.container}
-                        interaction={interaction}
-                        designViewport={{
-                          width: viewportWidth,
-                          height: viewportHeight,
-                          responsiveWidth: responsiveWidth,
-                        }}
-                        scale={scale}
-                        floatingHost={floatingHost}
-                      />
-                    ) : null;
-                  })}
-                </div>
-              </ComponentView>
-            )}
+                    className={`wr-runtime-children wr-runtime-children-${root.layout.container.mode}`}
+                    data-designer-parent-id={root.id}
+                    style={projectChildrenStyle(root)}
+                  >
+                    {root.children.map((childId) => {
+                      const child = byId.get(childId);
+                      return child && appearsOnDesignerCanvas(child.type) ? (
+                        <RuntimeNode
+                          key={child.id}
+                          node={child}
+                          byId={byId}
+                          reusableElementsById={reusableElementsById}
+                          styleClassNames={styleClassNames}
+                          fitContentSizes={fitContentSizes}
+                          parentContainer={root.layout.container}
+                          interaction={interaction}
+                          designViewport={{
+                            width: viewportWidth,
+                            height: viewportHeight,
+                            responsiveWidth: responsiveWidth,
+                          }}
+                          scale={scale}
+                          floatingHost={floatingHost}
+                        />
+                      ) : null;
+                    })}
+                  </div>
+                </ComponentView>
+              )}
+              <div className="wr-designer-floating-layer" ref={setFloatingHost} />
+            </div>
             {floatingContainerEditor !== undefined && (
-              <div className="wr-designer-popup-backdrop" aria-hidden="true" />
+              <div
+                className="wr-designer-popup-backdrop"
+                aria-hidden="true"
+                style={
+                  canvasViewport === undefined
+                    ? undefined
+                    : {
+                        inset: 'auto',
+                        left: canvasViewport.x,
+                        top: canvasViewport.y,
+                        width: canvasViewport.width,
+                        height: canvasViewport.height,
+                      }
+                }
+              />
             )}
-            <div className="wr-designer-floating-layer" ref={setFloatingHost} />
+            <div className="wr-designer-floating-layer" ref={setPopupHost} />
             {root !== undefined &&
               floatingContainerEditorNode !== undefined &&
               floatingContainerEditor !== undefined && (
@@ -2705,7 +2799,7 @@ export function DesignerSurface({
                     responsiveWidth: responsiveWidth,
                   }}
                   scale={scale}
-                  floatingHost={floatingHost}
+                  floatingHost={popupHost}
                   floatingEditorBounds={floatingContainerEditor.bounds}
                 />
               )}
@@ -2738,8 +2832,8 @@ export function DesignerSurface({
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
             >
-              {layout.map(({ node, absoluteBounds, order }) => {
-                const selected = selectedIds.includes(node.id);
+              {canvasTargets.map(({ node, absoluteBounds, order }) => {
+                const selected = canvasSelectedIds.includes(node.id);
                 const parentMode = parentModeOf(node, byId);
                 return (
                   <div
@@ -2765,7 +2859,7 @@ export function DesignerSurface({
                     onPointerDown={(event) => startComponentDrag(event, node)}
                   >
                     {selected &&
-                      selectedIds.length === 1 &&
+                      canvasSelectedIds.length === 1 &&
                       boundsResizeHandles(node, parentMode, automaticLayout(node)).map((handle) => (
                         <div
                           className={`wr-resize-handle handle-${handle}`}
@@ -2814,73 +2908,6 @@ export function DesignerSurface({
               )}
             </div>
           </div>
-        </div>
-      </div>
-      <div
-        className={`wr-nonvisual-tray${dropFeedback.feedback?.tray ? ' wr-nonvisual-tray-drop-active' : ''}`}
-        onDragOver={(event) => {
-          const payload = dragPayload(event);
-          if (payload?.kind === 'component' && appearsInDesignerTray(payload.type))
-            handleDragOver(event);
-          else dropFeedback.clear();
-        }}
-        onDragLeave={handleDragLeave}
-        onDrop={handleNonvisualDrop}
-      >
-        <div className="wr-nonvisual-tray-header" id="wr-nonvisual-tray-heading">
-          <strong>Nonvisual Components</strong>
-          <span>{nonvisualComponents.length}</span>
-        </div>
-        <div
-          className="wr-nonvisual-tray-items"
-          role="listbox"
-          aria-labelledby="wr-nonvisual-tray-heading"
-          aria-multiselectable="true"
-        >
-          {nonvisualComponents.length === 0 ? (
-            <span className="wr-nonvisual-tray-empty">
-              Drop a nonvisual component here or double-click it in the palette.
-            </span>
-          ) : (
-            nonvisualComponents.map((node) => {
-              const definition = componentRegistry.require(node.type);
-              const selected = selectedIds.includes(node.id);
-              return (
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  aria-label={`${node.name}, ${definition.displayName}`}
-                  className={`wr-nonvisual-item${selected ? ' selected' : ''}`}
-                  data-nonvisual-component-id={node.id}
-                  key={node.id}
-                  title={`${node.name}: ${node.type}. Double-click to activate.`}
-                  onClick={(event) => {
-                    const next = event.shiftKey
-                      ? selected
-                        ? selectedIds.filter((id) => id !== node.id)
-                        : [...selectedIds, node.id]
-                      : [node.id];
-                    onSelect(next, node.id);
-                  }}
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    onSelect([node.id], node.id);
-                    activateComponent(node.id);
-                  }}
-                  onKeyDown={handleKeyboard}
-                >
-                  <span className="wr-nonvisual-item-icon" data-icon={definition.icon}>
-                    <ComponentIcon icon={definition.icon} />
-                  </span>
-                  <span className="wr-nonvisual-item-text">
-                    <strong>{node.name}</strong>
-                    <small>{definition.displayName}</small>
-                  </span>
-                </button>
-              );
-            })
-          )}
         </div>
       </div>
     </div>

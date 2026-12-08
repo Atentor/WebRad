@@ -109,10 +109,9 @@ session/memory modes or disabled persistence. Ordinary exported applications
 continue to use their own browser storage and receive no Preview capability.
 
 Open **RestGo integration** through the database icon in the activity rail.
-**Connection** separates the **Application connection** card from the IDE-only
-**Administrative access** and **Development login** cards. These cards appear
-in one column and fill the available workspace width. Related fields appear side
-by side when space allows and stack in narrow workspaces.
+**Connection** has **Application**, **Administration**, and **Development login**
+tabs. Application settings fill the work area, with related fields side by side
+when space allows. **Apply configuration** stays in view while the settings scroll.
 
 - Enable **Use RestGO in this application** and enter the HTTP(S) instance URL.
   Reverse-proxy prefixes, such as `https://example.com/backend`, are preserved.
@@ -140,7 +139,7 @@ on the server; an application token is part of exported project code.
 
 ## Endpoint administration in the IDE
 
-Set a separate administrative API token in **Connection**. **Connect admin** checks
+Set a separate administrative API token in **Connection > Administration**. **Connect admin** checks
 permission against the saved integration URL. Apply URL changes before connecting.
 The token stays in Electron's main process. Optional remembering uses encrypted
 OS storage in the local IDE profile after the connection is verified; if secure
@@ -154,9 +153,9 @@ the token, check that it is active and still has administrative permission.
 **Disconnect** removes the remembered credential. It never enters `.wrproj`,
 API Client operations, Preview, or Build.
 
-In **Endpoints**, **Endpoint details** identifies the slug/version and **HTTP
-methods** configures each handler. Select a method tab and add its handler if
-needed, then choose **SQL script** or an existing **API Operation**. Saved methods
+In **Endpoints**, **Overview** holds the slug and version. Select an HTTP method
+tab and add its handler if needed, then choose **SQL script** or an existing
+**API Operation**. Saved methods
 show their activation state and a method-specific activation action.
 
 The endpoint list has a database filter combined with its text search. It
@@ -165,13 +164,13 @@ the catalog, and preserves a user's manual selection during the workspace
 session. Database filtering uses publication links, including inactive
 publications. Choose **All databases** to include endpoints without publications.
 
-**Edit SQL** opens a dedicated editor with a compact preview left in the main
-workspace. **Apply SQL** (Ctrl+Enter) updates the endpoint draft; **Cancel** or
-Escape discards unapplied SQL and returns focus to the launch button. **Save
-endpoint** sends every configured method to RestGO. SQL is not executed by this
-editor. Draft edits are included in the IDE's pending-edit tracking.
+Edit the SQL directly in the method tab. Monaco highlights PostgreSQL syntax
+using the current IDE theme. Each method keeps its own draft when
+you switch tabs. **Discard changes** restores the saved endpoint configuration.
+**Save endpoint** sends every configured method to RestGO. SQL is not executed
+by this editor. Draft edits are included in the IDE's pending-edit tracking.
 
-**Publication & access** lists the endpoint's database publications. Use **Add
+The **Publication** tab lists the endpoint's database publications. Use **Add
 publication** or **Edit access** to open the database and credential form.
 Publishing binds the group to a database, selects JWT/API Token/public access,
 and activates required records. All methods share the publication access policy.
@@ -183,7 +182,8 @@ credential**. Selecting another database loads its saved authentication policy
 when a publication already exists. The initial publication form prefers the
 application's configured default database when that database is active.
 **Published APIs** lists routes, database, version, method, authentication, and
-availability. Only active routes with active database/endpoint and any required
+availability. Search and database filters stay visible while the catalog scrolls.
+Only active routes with active database/endpoint and any required
 API Operation can be imported.
 
 Add/open an **API Client** and choose **Import from RestGo**. Import preserves
@@ -405,6 +405,33 @@ It returns `null` without a session or during initial restoration. Await
 `RestGO.auth.ready` to wait for restoration. Reading does not make a request or
 prove current server validity; use `getUser()` for that. Independent clients
 expose the same property.
+
+## Tag and filter metadata
+
+RestGo instances with metadata support accept optional `tag` and `filter` fields
+of up to 30 characters. Keep them unset when targeting older servers.
+
+```ts
+const profile = await RestGO.auth.updateUser({ tag: 'customer', filter: '' });
+if (profile.error) throw profile.error;
+Message(RestGO.CurrentUser?.tag ?? 'No tag');
+
+const files = await RestGO.storage.list({ tag: 'contract', filter: '2026' });
+const videos = await RestGO.videos.list({ tag: 'lesson', filter: '2026' });
+```
+
+`auth.signUp()` and **WebLogin → Behavior → Registration metadata** can supply
+these values. WebLogin also accepts code overrides through `registrationTag`
+and `registrationFilter`. Login and registration events,
+user responses, and `RestGO.CurrentUser` expose the fields when present. Editing
+only these fields preserves sessions and pending account links on updated RestGo
+servers.
+
+Files use multipart fields on `storage.upload()` and `storage.update()`. Videos
+use JSON on `videos.uploads.create()` and `videos.update()`. Both list methods
+combine exact metadata filters with their existing search and pagination. Omit a
+field to keep its value on update. JSON profile and video updates also accept
+`null` to preserve a value. An empty string clears the field.
 
 ## User privileges
 

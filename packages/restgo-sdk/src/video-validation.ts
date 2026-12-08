@@ -52,6 +52,8 @@ export function videoRecord(value: unknown): value is RestGoVideo {
   return (
     videoId(value.id) &&
     strings(value, ['title', 'descri', 'error', 'createdAt', 'updatedAt']) &&
+    (value.tag === undefined || typeof value.tag === 'string') &&
+    (value.filter === undefined || typeof value.filter === 'string') &&
     typeof value.isPublic === 'boolean' &&
     typeof value.originalRetained === 'boolean' &&
     typeof value.hasThumbnail === 'boolean' &&

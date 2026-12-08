@@ -22,6 +22,7 @@ function renderWorkspace(open: ReturnType<typeof vi.fn>): void {
   });
   render(
     <RestGoWorkspace
+      theme="dark"
       projectId="test-project"
       settings={DEFAULT_REST_GO_PROJECT_SETTINGS}
       section="connection"

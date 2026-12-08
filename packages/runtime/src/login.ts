@@ -83,6 +83,9 @@ export class WebLogin extends WebComponent<HTMLElement> {
   readonly #interactive!: boolean;
   readonly #prefix = `wr-login-${++sequence}`;
 
+  #registrationTagOverride?: string;
+  #registrationFilterOverride?: string;
+
   public constructor(element: HTMLElement, options: WebLoginOptions = {}) {
     super(element);
     const existing = instances.get(element);
@@ -141,6 +144,19 @@ export class WebLogin extends WebComponent<HTMLElement> {
     this.#configuration = configuration;
     this.#view = configuration.initialView;
     this.#render();
+  }
+  /** Metadata for new RestGo accounts. An empty override omits the field. */
+  public get registrationTag(): string {
+    return this.#registrationTagOverride ?? this.#configuration.registrationTag ?? '';
+  }
+  public set registrationTag(value: string) {
+    this.#registrationTagOverride = value;
+  }
+  public get registrationFilter(): string {
+    return this.#registrationFilterOverride ?? this.#configuration.registrationFilter ?? '';
+  }
+  public set registrationFilter(value: string) {
+    this.#registrationFilterOverride = value;
   }
   public get controls(): WebLoginControls {
     return this.#controls;
@@ -550,9 +566,12 @@ export class WebLogin extends WebComponent<HTMLElement> {
       await client.auth.ready;
       if (this.#disposed || revision !== this.#revision) return;
       if (operation === 'register') {
+        const { registrationTag: tag, registrationFilter: filter } = this;
         const registered = await client.auth.signUp({
           ...input,
           ...(config.showFullName ? { fullName } : {}),
+          ...(tag ? { tag } : {}),
+          ...(filter ? { filter } : {}),
         });
         if (this.#disposed || revision !== this.#revision) return;
         if (registered.error) {
@@ -567,6 +586,8 @@ export class WebLogin extends WebComponent<HTMLElement> {
             id: user.id,
             emailconfirmed: user.emailConfirmed,
             ativo: user.active,
+            ...(user.tag === undefined ? {} : { tag: user.tag }),
+            ...(user.filter === undefined ? {} : { filter: user.filter }),
           },
           restored: false,
         } satisfies WebLoginUserEvent);
@@ -753,8 +774,10 @@ export class WebLogin extends WebComponent<HTMLElement> {
       options.append(toggle.element);
     }
     const submit = new WebButton(element('button', 'wr-login-submit', 'submit'));
-    // The template owns the primary action's content-sized, centered placement.
+    // The template owns the primary action's centered placement and sign-in width.
     submit.element.style.setProperty('width', 'fit-content', 'important');
+    if (this.#view === 'login')
+      submit.element.style.setProperty('min-width', 'min(120px, 100%)', 'important');
     submit.element.style.setProperty('max-width', '100%', 'important');
     submit.element.style.setProperty('align-self', 'center', 'important');
     submit.element.style.setProperty('margin-inline', 'auto', 'important');

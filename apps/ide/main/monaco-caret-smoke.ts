@@ -83,7 +83,12 @@ export async function runMonacoCaretSmoke(
           const glyphEnd = range.getBoundingClientRect();
           const caret = cursor.getBoundingClientRect();
           const cursorStyle = getComputedStyle(cursor);
+          const block = line.closest('.monaco-editor').querySelector('.wr-monaco-active-function');
+          const contentRight = block && block.closest('.monaco-editor').getBoundingClientRect().left +
+            Number.parseFloat(block.style.left) + Number.parseFloat(block.style.width);
+          const expectedBlockRight = block && Math.min(contentRight, glyphEnd.right + 4);
           resolve({
+            blockRightGap: block && expectedBlockRight - block.getBoundingClientRect().right,
             delta: Math.abs(caret.left - glyphEnd.left),
             caretX: caret.left,
             glyphEndX: glyphEnd.left,
@@ -107,6 +112,9 @@ export async function runMonacoCaretSmoke(
         evidence === null ||
         !Number.isFinite(Reflect.get(evidence, 'delta')) ||
         Number(Reflect.get(evidence, 'delta')) > 1.5 ||
+        (fragment.length > 1 &&
+          (!Number.isFinite(Reflect.get(evidence, 'blockRightGap')) ||
+            Number(Reflect.get(evidence, 'blockRightGap')) > 1.5)) ||
         Reflect.get(evidence, 'animation') !== 'none' ||
         Reflect.get(evidence, 'transition') !== '0s' ||
         Reflect.get(evidence, 'textRendering') !== 'auto' ||
@@ -151,7 +159,7 @@ export async function runMonacoCaretSmoke(
     }
   }
   log(
-    `renderer Monaco caret alignment passed: ${JSON.stringify({ samples, maxDelta, elapsedMilliseconds: Date.now() - started, inputMilliseconds, frameMilliseconds, maxFrameMilliseconds })}`,
+    `renderer Monaco caret alignment passed: ${JSON.stringify({ samples, maxDelta, blockFitCheckedInFirstFrame: true, elapsedMilliseconds: Date.now() - started, inputMilliseconds, frameMilliseconds, maxFrameMilliseconds })}`,
   );
   await runMonacoWorkspaceSmoke(window, { log, sendKey });
 }

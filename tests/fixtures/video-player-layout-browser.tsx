@@ -65,6 +65,10 @@ async function run() {
     flushSync(() => changeProject({ ...project, pages: [{ ...project.pages[0]!, width }] }));
     await pause();
     await pause();
+    assert(
+      Math.abs(surface.getBoundingClientRect().width - width) < 1,
+      `Designer surface at ${width}px measures ${surface.getBoundingClientRect().width}px`,
+    );
     for (const mode of ['fixed', 'align-to-parent', 'row', 'column']) {
       for (const [index, ratio] of [16 / 9, 9 / 16, null].entries()) {
         const id = `${mode}${index}`;

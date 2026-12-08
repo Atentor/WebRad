@@ -25,7 +25,19 @@ export interface RestGoClientOptions {
   apiToken?: string;
 }
 
-export interface RestGoUser {
+/** Optional application metadata. RestGo accepts up to 30 characters per field. */
+export interface RestGoMetadata {
+  tag?: string;
+  filter?: string;
+}
+
+/** JSON updates preserve omitted or null fields. An empty string clears the value. */
+export interface RestGoMetadataUpdate {
+  tag?: string | null;
+  filter?: string | null;
+}
+
+export interface RestGoUser extends RestGoMetadata {
   id: string;
   email: string;
   fullName: string;
@@ -37,7 +49,7 @@ export interface RestGoUser {
 }
 
 /** Readonly projection of the last server-confirmed user identity. */
-export interface RestGoCurrentUser {
+export interface RestGoCurrentUser extends Readonly<RestGoMetadata> {
   readonly nome: string;
   readonly email: string;
   readonly id: string;
@@ -106,7 +118,7 @@ export interface RestGoSignInInput {
   remember?: boolean;
 }
 
-export interface RestGoSignUpInput {
+export interface RestGoSignUpInput extends RestGoMetadata {
   email: string;
   password: string;
   fullName?: string;
@@ -114,7 +126,7 @@ export interface RestGoSignUpInput {
 }
 
 /** Self-service fields; activation and confirmation remain server-controlled. */
-export interface RestGoUpdateUserInput {
+export interface RestGoUpdateUserInput extends RestGoMetadataUpdate {
   fullName?: string;
   email?: string;
   password?: string;
@@ -178,7 +190,10 @@ export interface RestGoListPage<T> {
 
 export type RestGoList<T> = T[] | RestGoListPage<T>;
 
-export interface RestGoStoredFile {
+/** tag and filter are optional exact-match criteria. */
+export interface RestGoStorageListOptions extends RestGoListOptions, RestGoMetadata {}
+
+export interface RestGoStoredFile extends RestGoMetadata {
   id: string;
   ownerId?: string;
   ownerEmail?: string;
@@ -191,7 +206,8 @@ export interface RestGoStoredFile {
   downloadUrl: string;
 }
 
-export interface RestGoFileOptions {
+/** For metadata edits, an omitted field is preserved and an empty string clears it. */
+export interface RestGoFileOptions extends RestGoMetadata {
   name?: string;
   isPublic?: boolean;
   ownerId?: string;

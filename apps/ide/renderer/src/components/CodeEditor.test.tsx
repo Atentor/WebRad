@@ -24,6 +24,7 @@ interface MockEditorProps {
 const mocks = vi.hoisted(() => {
   interface MockUri {
     readonly value: string;
+    readonly path: string;
     toString(): string;
   }
 
@@ -110,7 +111,7 @@ const mocks = vi.hoisted(() => {
   }
 
   function uri(value: string): MockUri {
-    return { value, toString: () => value };
+    return { value, path: value, toString: () => value };
   }
 
   function disposable(remove?: () => void): { readonly dispose: ReturnType<typeof vi.fn> } {
@@ -162,6 +163,15 @@ const mocks = vi.hoisted(() => {
         version += 1;
         for (const listener of contentListeners) listener();
       },
+      getLineFirstNonWhitespaceColumn: vi.fn((line: number) => {
+        const content = value.split('\n')[line - 1] ?? '';
+        const trimmed = content.trimStart();
+        return trimmed.length === 0 ? 0 : content.length - trimmed.length + 1;
+      }),
+      getLineLastNonWhitespaceColumn: vi.fn((line: number) => {
+        const content = value.split('\n')[line - 1]?.trimEnd() ?? '';
+        return content.length === 0 ? 0 : content.length + 1;
+      }),
       getLanguageId: vi.fn(() => languageId),
       getEOL: vi.fn(() => eol),
       getOffsetAt(position: { readonly lineNumber: number; readonly column: number }): number {
@@ -361,6 +371,20 @@ const mocks = vi.hoisted(() => {
         selectionListeners.add(listener);
         return disposable(() => selectionListeners.delete(listener));
       }),
+      getOption: vi.fn(() => ({ typicalHalfwidthCharacterWidth: 8 })),
+      getScrollLeft: vi.fn(() => 0),
+      getVisibleColumnFromPosition: vi.fn(({ column }: { column: number }) => column),
+      onDidChangeConfiguration: vi.fn(() => disposable()),
+      onDidChangeModelOptions: vi.fn(() => disposable()),
+      getLayoutInfo: vi.fn(() => ({ contentWidth: 800, verticalScrollbarWidth: 12 })),
+      onDidLayoutChange: vi.fn(() => disposable()),
+      onDidScrollChange: vi.fn(() => disposable()),
+      onDidChangeModelContent: vi.fn(() => disposable()),
+      createDecorationsCollection: vi.fn(() => ({
+        clear: vi.fn(),
+        getRange: vi.fn(() => null),
+        set: vi.fn(() => []),
+      })),
       onDidChangeModel: vi.fn((listener: () => void) => {
         modelListeners.add(listener);
         return disposable(() => modelListeners.delete(listener));
@@ -473,6 +497,7 @@ vi.mock('monaco-editor/editor', () => ({
     remeasureFonts: vi.fn(),
     TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 },
     MouseTargetType: { GUTTER_GLYPH_MARGIN: 2 },
+    EditorOption: { fontInfo: 59 },
     ShowLightbulbIconMode: { On: 'on' },
     createModel: mocks.createModel,
     getModel: mocks.getModel,
@@ -868,7 +893,7 @@ describe('CodeEditor professional Monaco workspace', () => {
 
     const bare = await provider.provideCompletionItems(
       {
-        uri: { value: CANONICAL_MAIN_RESOURCE, toString: () => CANONICAL_MAIN_RESOURCE },
+        uri: mocks.parseUri(CANONICAL_MAIN_RESOURCE),
         getOffsetAt: () => 120,
         getVersionId: () => 1,
         isDisposed: () => false,
@@ -901,7 +926,7 @@ describe('CodeEditor professional Monaco workspace', () => {
     mocks.isTypeScriptThisExpressionPosition.mockResolvedValueOnce(false);
     const afterThis = await provider.provideCompletionItems(
       {
-        uri: { value: CANONICAL_MAIN_RESOURCE, toString: () => CANONICAL_MAIN_RESOURCE },
+        uri: mocks.parseUri(CANONICAL_MAIN_RESOURCE),
         getOffsetAt: () => 130,
         getVersionId: () => 1,
         isDisposed: () => false,
@@ -913,7 +938,7 @@ describe('CodeEditor professional Monaco workspace', () => {
 
     const otherResource = await provider.provideCompletionItems(
       {
-        uri: { value: CANONICAL_OTHER_RESOURCE, toString: () => CANONICAL_OTHER_RESOURCE },
+        uri: mocks.parseUri(CANONICAL_OTHER_RESOURCE),
         getOffsetAt: () => 10,
         getVersionId: () => 1,
         isDisposed: () => false,
@@ -1223,7 +1248,7 @@ describe('CodeEditor professional Monaco workspace', () => {
       const token = { isCancellationRequested: false };
       const pending = provider.provideCompletionItems(
         {
-          uri: { value: CANONICAL_MAIN_RESOURCE, toString: () => CANONICAL_MAIN_RESOURCE },
+          uri: mocks.parseUri(CANONICAL_MAIN_RESOURCE),
           getOffsetAt: () => 120,
           getVersionId: () => version,
           isDisposed: () => disposed,
@@ -1425,7 +1450,7 @@ describe('CodeEditor professional Monaco workspace', () => {
     const props = codeEditorProps();
     render(<CodeEditor {...props} />);
     mocks.editorProps?.onMount?.(mocks.createEditor(CANONICAL_MAIN_RESOURCE));
-    const uri = (value: string) => ({ value, toString: () => value });
+    const uri = mocks.parseUri;
     let marker = {
       owner: 'typescript',
       resource: uri(CANONICAL_MAIN_RESOURCE),

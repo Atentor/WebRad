@@ -287,6 +287,8 @@ function createBridgeHarness(seed: ProjectSession): BridgeHarness {
       importAsset: vi.fn<WebRadBridge['project']['importAsset']>(async () => null),
       create,
       open,
+      onOpenRequested: () => () => undefined,
+      respondToOpenRequest: vi.fn(async () => null),
       restore,
       save,
       saveAs: async (
@@ -1168,7 +1170,7 @@ describe('App MVP integration', () => {
       bounds: { x: 304, y: 84, width: 100, height: 36 },
     });
   }, 15000);
-  it('opens Report Builder from the nonvisual tray and commits or cancels its complete template through project history', async () => {
+  it('opens Report Builder from Nonvisual Components and commits or cancels its complete template through project history', async () => {
     const project = reportBuilderProject('https://example.test');
     const page = project.pages[0]!;
     const original = page.components.find((component) => component.id === 'report')!.props
@@ -1182,8 +1184,11 @@ describe('App MVP integration', () => {
     const user = userEvent.setup();
     render(<App />);
     await act(async () => harness.invokeCommand('file.openProject'));
-    const trayItem = await screen.findByRole('option', { name: 'ReportBuilder1, Report Builder' });
-    fireEvent.doubleClick(trayItem);
+    await user.click(await screen.findByRole('tab', { name: 'Nonvisual Components' }));
+    const reportItem = await screen.findByRole('button', {
+      name: 'ReportBuilder1, Report Builder',
+    });
+    fireEvent.doubleClick(reportItem);
     const editor = within(await screen.findByRole('dialog', { name: 'Report template' }));
     await user.clear(editor.getByLabelText('Report template name'));
     await user.type(editor.getByLabelText('Report template name'), 'Canceled report');
@@ -1198,7 +1203,7 @@ describe('App MVP integration', () => {
         .project.pages[0]?.components.find((component) => component.id === 'report')?.props
         .reportTemplate;
     expect(savedTemplate()).toEqual(original);
-    fireEvent.doubleClick(trayItem);
+    fireEvent.doubleClick(reportItem);
     const reopened = within(await screen.findByRole('dialog', { name: 'Report template' }));
     expect(reopened.getByLabelText('Report template name')).toHaveProperty('value', 'Clientes');
     await user.clear(reopened.getByLabelText('Report template name'));
@@ -1223,7 +1228,7 @@ describe('App MVP integration', () => {
     await act(async () => harness.invokeCommand('file.save'));
     await waitFor(() => expect(harness.save).toHaveBeenCalledTimes(4));
     expect(savedTemplate()).toEqual(edited);
-    fireEvent.doubleClick(trayItem);
+    fireEvent.doubleClick(reportItem);
     expect(await screen.findByLabelText('Report template name')).toHaveProperty(
       'value',
       'Quarterly customers',
@@ -1501,7 +1506,7 @@ describe('App MVP integration', () => {
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Toggle output' }));
     expect(
-      await screen.findByText('Could not reopen the last project: Project is unavailable'),
+      await screen.findByText('Could not open the startup project: Project is unavailable'),
     ).toBeDefined();
     await act(async () => harness.invokeCommand('file.newProject'));
     expect(await screen.findByRole('dialog', { name: 'Create a new project' })).toBeDefined();
@@ -1586,7 +1591,8 @@ describe('App MVP integration', () => {
     fireEvent.change(editor, { target: { value: `${editor.value}\n// integration edit\n` } });
     await user.click(screen.getByRole('tab', { name: 'Design' }));
     await user.dblClick(screen.getByRole('button', { name: 'API Client' }));
-    await screen.findByRole('option', { name: 'ApiClient1, API Client' });
+    await screen.findByRole('button', { name: 'ApiClient1, API Client' });
+    await user.click(screen.getByRole('tab', { name: 'Design' }));
     expect(
       document.querySelector('[data-component-id][title="ApiClient1: WebApiClient"]'),
     ).toBeNull();
@@ -1607,14 +1613,15 @@ describe('App MVP integration', () => {
       expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('ApiClient1');
     });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'ApiClientes' } });
-    await user.click(screen.getByRole('tab', { name: 'Design' }));
-    await screen.findByRole('option', { name: 'ApiClientes, API Client' });
+    await user.click(screen.getByRole('tab', { name: 'Nonvisual Components' }));
+    await screen.findByRole('button', { name: 'ApiClientes, API Client' });
     await user.click(screen.getByLabelText('Base URL'));
     fireEvent.change(screen.getByLabelText('Base URL'), {
       target: { value: 'https://api.example.test/v1' },
     });
     await user.dblClick(screen.getByRole('button', { name: 'Popup' }));
-    await screen.findByRole('option', { name: 'Popup1, Popup' });
+    await screen.findByRole('button', { name: 'Popup1, Popup' });
+    await user.click(screen.getByRole('tab', { name: 'Design' }));
     await waitFor(() => {
       expect(
         document.querySelector('[data-component-id][data-component-type="WebPopup"]'),
@@ -1623,7 +1630,7 @@ describe('App MVP integration', () => {
     await user.click(screen.getByRole('tab', { name: 'Builder' }));
     await user.click(screen.getByRole('treeitem', { name: 'index' }));
     await user.dblClick(screen.getByRole('button', { name: 'File Upload' }));
-    const uploadTrayItem = await screen.findByRole('option', { name: 'FileUpload1, File Upload' });
+    const uploadTrayItem = await screen.findByRole('button', { name: 'FileUpload1, File Upload' });
     await waitFor(() => {
       expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('FileUpload1');
     });
@@ -1646,7 +1653,7 @@ describe('App MVP integration', () => {
       'async FileUpload1Success(sender: WebFileUpload, event: CustomEvent<WebFileUploadResult>): Promise<void>',
     );
     expect(uploadEventEditor.value).toContain(
-      'const { id, downloadUrl, url, isPublic } = event.detail;',
+      'const { id, downloadUrl, url, isPublic, tag, filter } = event.detail;',
     );
     await user.click(screen.getByRole('tab', { name: 'Events' }));
     await user.dblClick(screen.getByLabelText('OnProgress'));
@@ -1738,10 +1745,11 @@ describe('App MVP integration', () => {
     expect(harness.release).toHaveBeenCalledWith('C:\\Projects\\MvpProject');
     await act(async () => harness.invokeCommand('file.openProject'));
     await screen.findByTitle('BTNMostrar: WebButton');
-    await screen.findByRole('option', { name: 'ApiClientes, API Client' });
-    await screen.findByRole('option', { name: 'Popup1, Popup' });
+    await user.click(screen.getByRole('tab', { name: 'Nonvisual Components' }));
+    await screen.findByRole('button', { name: 'ApiClientes, API Client' });
+    await screen.findByRole('button', { name: 'Popup1, Popup' });
     expect(
-      (await screen.findByRole('option', { name: 'FileUpload1, File Upload' })).getAttribute(
+      (await screen.findByRole('button', { name: 'FileUpload1, File Upload' })).getAttribute(
         'data-nonvisual-component-id',
       ),
     ).toBe(uploadId);
@@ -1780,7 +1788,8 @@ describe('App MVP integration', () => {
     await user.click(screen.getByRole('button', { name: 'Project Explorer' }));
     await screen.findByRole('tree', { name: 'MvpProject project' });
     await user.dblClick(screen.getByRole('button', { name: 'Popup' }));
-    await screen.findByRole('option', { name: 'Popup1, Popup' });
+    await screen.findByRole('button', { name: 'Popup1, Popup' });
+    await user.click(screen.getByRole('tab', { name: 'Design' }));
     await waitFor(() => {
       expect(
         document.querySelector('[data-component-id][data-component-type="WebPopup"]'),
@@ -1802,7 +1811,7 @@ describe('App MVP integration', () => {
     expect(button.parentId).toBe(popup.id);
     expect(popup.children).toContain(button.id);
   });
-  it('opens the API Client tester from the nonvisual tray and persists its response contract', async () => {
+  it('opens the API Client tester from Nonvisual Components and persists its response contract', async () => {
     const harness = createBridgeHarness(initialSession());
     Object.defineProperty(window, 'webrad', {
       configurable: true,
@@ -1827,7 +1836,7 @@ describe('App MVP integration', () => {
     await user.click(screen.getByRole('button', { name: 'Project Explorer' }));
     await screen.findByRole('tree', { name: 'MvpProject project' });
     await user.dblClick(screen.getByRole('button', { name: 'API Client' }));
-    const apiClient = await screen.findByRole('option', { name: 'ApiClient1, API Client' });
+    const apiClient = await screen.findByRole('button', { name: 'ApiClient1, API Client' });
     await user.dblClick(apiClient);
     const dialog = await screen.findByRole('dialog', { name: 'API Client' });
     expect(dialog).toBeDefined();

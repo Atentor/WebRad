@@ -215,6 +215,8 @@ export async function runLoginSmoke(
   await click('button[role="tab"][aria-label="Properties"]');
   const panelId = await insert();
   await field('Initial view', 'register');
+  await field('Tag', 'smoke-customer');
+  await field('Filter', '2026');
   await tab('Texts');
   await field('Registration title', 'Login smoke registration');
   await tab('Styles');
@@ -283,6 +285,8 @@ export async function runLoginSmoke(
     panel?.type !== 'WebLogin' ||
     popup?.type !== 'WebLogin' ||
     panelConfiguration.initialView !== 'register' ||
+    panelConfiguration.registrationTag !== 'smoke-customer' ||
+    panelConfiguration.registrationFilter !== '2026' ||
     panel.layout.item.height !== 'fit-content' ||
     popup.layout.item.height !== 'fit-content' ||
     panelConfiguration.texts.registerTitle !== 'Login smoke registration' ||
@@ -412,6 +416,11 @@ export async function runLoginSmoke(
         `(async () => {
       const popup = document.querySelector('.wr-login-dialog');
       if (!popup.matches(':modal') || !popup.contains(document.activeElement)) throw new Error('Popup is not modal or lacks focus: ' + JSON.stringify({ open: popup.open, modal: popup.matches(':modal'), documentFocused: document.hasFocus(), containsFocus: popup.contains(document.activeElement), activeTag: document.activeElement?.tagName, activeName: document.activeElement?.getAttribute('name') }));
+      const loginButton = popup.querySelector('.wr-login-submit').getBoundingClientRect();
+      const loginFields = popup.querySelector('.wr-login-fields').getBoundingClientRect();
+      if (Math.abs(loginButton.width - 120) > 1 ||
+          Math.abs(loginButton.left + loginButton.width / 2 - loginFields.left - loginFields.width / 2) > 1)
+        throw new Error('The sign-in button is not centered at its 120 px width: ' + JSON.stringify(loginButton.toJSON()));
       popup.querySelector('[data-login-action="recovery"]').click();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const recovery = document.querySelector('.wr-login-dialog');

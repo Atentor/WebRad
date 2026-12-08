@@ -74,9 +74,9 @@ function ParameterFields({
           }}
         >
           <option value="application">Application parameter</option>
-          <option value="default">Parameter with default value</option>
+          <option value="default">With default value</option>
           {choice?.nullable && !mustSupply && !draft.required && (
-            <option value="null">Parameter with null default</option>
+            <option value="null">With null default</option>
           )}
         </select>
       </label>
@@ -216,6 +216,11 @@ export function RestGoGraphQLConditionGroup({
         )}
         {onRemove && <RemoveField label="Remove condition group" onClick={onRemove} />}
       </div>
+      {group.items.length === 0 && (
+        <p className="wr-restgo-graphql-empty-fields">
+          {requireValues ? 'Add a condition to identify the record.' : 'No conditions added.'}
+        </p>
+      )}
       {group.items.map((item, index) => {
         if ('items' in item) {
           return (
@@ -313,6 +318,18 @@ export function RestGoGraphQLMutationInputs({
   const first = available[0];
   return (
     <div className="wr-restgo-graphql-condition-group">
+      <div className="wr-restgo-graphql-group-actions">
+        <button
+          type="button"
+          className="wr-restgo-button"
+          disabled={!first}
+          onClick={() => first && onChange([...inputs, newGraphQLParameter(first.field)])}
+        >
+          <Icon name="add" />
+          Add input field
+        </button>
+      </div>
+      {inputs.length === 0 && <p className="wr-restgo-graphql-empty-fields">No fields added.</p>}
       {inputs.map((input, index) => {
         const choice = operation.inputs.find((candidate) => candidate.field === input.field);
         const supportsChoices = choice !== undefined && canUseGraphQLEditorChoices(choice);
@@ -408,17 +425,6 @@ export function RestGoGraphQLMutationInputs({
           </div>
         );
       })}
-      <div>
-        <button
-          type="button"
-          className="wr-restgo-button"
-          disabled={!first}
-          onClick={() => first && onChange([...inputs, newGraphQLParameter(first.field)])}
-        >
-          <Icon name="add" />
-          Add input field
-        </button>
-      </div>
     </div>
   );
 }

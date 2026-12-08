@@ -9,14 +9,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
   type ReactElement,
 } from 'react';
+import { designerEditCommandFromKey, type DesignerEditCommand } from '../workbench-commands';
 import { ComponentIcon } from './ComponentIcon';
 import { Icon } from './Icon';
-
-export type ElementTreeEditCommand =
-  'edit.delete' | 'edit.copy' | 'edit.cut' | 'edit.paste' | 'edit.undo' | 'edit.redo';
 
 export interface ElementTreeProps {
   readonly page: PageModel | null;
@@ -24,7 +23,25 @@ export interface ElementTreeProps {
   readonly revealSelection?: number;
   readonly onSelect: (ids: readonly string[], primaryId?: string) => void;
   readonly registry?: ComponentRegistry;
-  readonly onEditCommand?: (command: ElementTreeEditCommand) => void;
+  readonly onEditCommand?: (command: DesignerEditCommand) => void;
+  readonly onReorderComponents?: (
+    parentId: string,
+    componentIds: readonly string[],
+    beforeComponentId: string | null,
+  ) => void;
+  readonly onReparentComponent?: (
+    componentId: string,
+    parentId: string,
+    beforeComponentId: string | null,
+  ) => void;
+}
+
+const ELEMENT_DRAG_TYPE = 'application/x-webrad-element';
+
+interface ElementDropIndicator {
+  readonly pageId: string;
+  readonly targetId: string;
+  readonly edge: 'before' | 'after' | 'inside';
 }
 
 interface ElementRow {
@@ -69,12 +86,16 @@ export function ElementTree({
   onSelect,
   registry = defaultComponentRegistry,
   onEditCommand,
+  onReorderComponents,
+  onReparentComponent,
 }: ElementTreeProps): ReactElement {
   const [searchState, setSearchState] = useState({ value: '', selection: '' });
   // A collapse applies to the selection at that moment. A later canvas selection
   // reveals its ancestors without an effect that writes model-derived state.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [focused, setFocused] = useState<{ id: string; selectionKey: string } | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<ElementDropIndicator | null>(null);
+  const dragSource = useRef<{ pageId: string; id: string; parentId: string } | null>(null);
   const anchorId = useRef<string | null>(null);
   const rowElements = useRef(new Map<string, HTMLDivElement>());
   const listElement = useRef<HTMLDivElement>(null);
@@ -82,6 +103,7 @@ export function ElementTree({
   const selectionKey = JSON.stringify(selectedIds);
   const collapseKey = `${selectionKey}:${revealSelection}`;
   const rows = useMemo(() => elementRows(page), [page]);
+  const nodes = useMemo(() => new Map(rows.map(({ node }) => [node.id, node])), [rows]);
   const primaryId = selectedIds.at(-1);
   const searchSelection = JSON.stringify([page?.id, selectionKey, revealSelection]);
   let search = searchState.value;
@@ -122,6 +144,16 @@ export function ElementTree({
   const visibleRows = rows.filter(
     (row) => matches.has(row.node.id) && row.ancestors.every(isExpanded),
   );
+  const indicator = dropIndicator?.pageId === page?.id ? dropIndicator : null;
+  let indicatorId = indicator?.targetId;
+  if (indicator?.edge === 'after') {
+    // An expanded container moves with its subtree.
+    indicatorId = visibleRows
+      .filter(
+        (row) => row.node.id === indicator.targetId || row.ancestors.includes(indicator.targetId),
+      )
+      .at(-1)?.node.id;
+  }
   const focusedId = focused?.selectionKey === collapseKey ? focused.id : null;
   const activeId =
     (visibleRows.some((row) => row.node.id === focusedId) ? focusedId : null) ??
@@ -188,20 +220,73 @@ export function ElementTree({
     rowElements.current.get(id)?.focus();
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, row: ElementRow): void => {
-    const editKeys: Readonly<Record<string, ElementTreeEditCommand>> = {
-      c: 'edit.copy',
-      x: 'edit.cut',
-      v: 'edit.paste',
-      z: event.shiftKey ? 'edit.redo' : 'edit.undo',
-      y: 'edit.redo',
+  const clearDrag = (): void => {
+    dragSource.current = null;
+    setDropIndicator(null);
+  };
+
+  const resolveDropPosition = (
+    event: DragEvent<HTMLDivElement>,
+    row: ElementRow,
+    rowParent: ComponentNode | undefined,
+  ) => {
+    const source = dragSource.current;
+    if (
+      source === null ||
+      page === null ||
+      page.id !== source.pageId ||
+      !event.dataTransfer.types.includes(ELEMENT_DRAG_TYPE)
+    ) {
+      return undefined;
+    }
+    const dragged = nodes.get(source.id);
+    if (dragged?.parentId !== source.parentId || row.node.id === source.id) return undefined;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const offset = event.clientY - bounds.top;
+    const inside =
+      onReparentComponent !== undefined &&
+      registry.get(row.node.type)?.canHaveChildren === true &&
+      (rowParent === undefined ||
+        (offset >= bounds.height / 3 && offset < (bounds.height * 2) / 3));
+    const parent = inside ? row.node : rowParent;
+    if (parent === undefined || row.ancestors.includes(source.id)) return undefined;
+
+    const sameParent = parent.id === source.parentId;
+    if (sameParent ? onReorderComponents === undefined : onReparentComponent === undefined)
+      return undefined;
+    const definition = registry.get(dragged.type);
+    if (
+      !sameParent &&
+      parent.id !== page.rootComponentId &&
+      (definition === undefined || resolveComponentDesignerPresentation(definition) !== 'canvas')
+    ) {
+      return undefined;
+    }
+    const after = offset >= bounds.height / 2;
+    const insertionIndex = inside
+      ? parent.children.length
+      : parent.children.indexOf(row.node.id) + (after ? 1 : 0);
+    if (sameParent) {
+      const sourceIndex = parent.children.indexOf(source.id);
+      if (insertionIndex === sourceIndex || insertionIndex === sourceIndex + 1) return undefined;
+    }
+    const indicator: ElementDropIndicator = {
+      pageId: source.pageId,
+      targetId: row.node.id,
+      edge: inside ? 'inside' : after ? 'after' : 'before',
     };
-    const editCommand =
-      event.key === 'Delete'
-        ? 'edit.delete'
-        : event.ctrlKey || event.metaKey
-          ? editKeys[event.key.toLocaleLowerCase()]
-          : undefined;
+    return {
+      parentId: parent.id,
+      sourceId: source.id,
+      sameParent,
+      beforeComponentId: parent.children[insertionIndex] ?? null,
+      indicator,
+    };
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, row: ElementRow): void => {
+    const editCommand = designerEditCommandFromKey(event);
     if (editCommand !== undefined && onEditCommand !== undefined) {
       event.preventDefault();
       event.stopPropagation();
@@ -255,6 +340,11 @@ export function ElementTree({
       >
         {visibleRows.map((row) => {
           const definition = registry.get(row.node.type);
+          const parent = nodes.get(row.ancestors.at(-1) ?? '');
+          const draggable =
+            parent !== undefined &&
+            (onReparentComponent !== undefined ||
+              (onReorderComponents !== undefined && parent.children.length > 1));
           const selected = selectedIds.includes(row.node.id);
           const expanded = isExpanded(row.node.id);
           const hidden = row.node.props.visible === false;
@@ -277,6 +367,70 @@ export function ElementTree({
               style={{ paddingLeft: 10 + row.depth * 16 }}
               title={`${row.node.name} · ${definition?.displayName ?? row.node.type}`}
               data-component-id={row.node.id}
+              data-drop-edge={indicatorId === row.node.id ? indicator?.edge : undefined}
+              draggable={draggable}
+              onDragStart={(event) => {
+                if (!draggable || page === null || parent === undefined) {
+                  event.preventDefault();
+                  return;
+                }
+                dragSource.current = { pageId: page.id, id: row.node.id, parentId: parent.id };
+                event.dataTransfer.setData(ELEMENT_DRAG_TYPE, row.node.id);
+                event.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(event) => {
+                if (dragSource.current === null) return;
+                const position = resolveDropPosition(event, row, parent);
+                if (position === undefined) {
+                  setDropIndicator(null);
+                  return;
+                }
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                setDropIndicator((current) =>
+                  current?.pageId === position.indicator.pageId &&
+                  current.targetId === position.indicator.targetId &&
+                  current.edge === position.indicator.edge
+                    ? current
+                    : position.indicator,
+                );
+              }}
+              onDragLeave={(event) => {
+                if (
+                  event.relatedTarget instanceof Node &&
+                  event.currentTarget.contains(event.relatedTarget)
+                ) {
+                  return;
+                }
+                setDropIndicator((current) => (current?.targetId === row.node.id ? null : current));
+              }}
+              onDrop={(event) => {
+                const position = resolveDropPosition(event, row, parent);
+                clearDrag();
+                if (
+                  position === undefined ||
+                  event.dataTransfer.getData(ELEMENT_DRAG_TYPE) !== position.sourceId
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                if (position.sameParent) {
+                  onReorderComponents?.(
+                    position.parentId,
+                    [position.sourceId],
+                    position.beforeComponentId,
+                  );
+                } else {
+                  onReparentComponent?.(
+                    position.sourceId,
+                    position.parentId,
+                    position.beforeComponentId,
+                  );
+                }
+                if (position.indicator.edge === 'inside' && !expanded) toggleExpanded(row.node.id);
+                focusRow(position.sourceId);
+              }}
+              onDragEnd={clearDrag}
               onFocus={() => setFocused({ id: row.node.id, selectionKey: collapseKey })}
               onClick={(event) => {
                 focusRow(row.node.id);

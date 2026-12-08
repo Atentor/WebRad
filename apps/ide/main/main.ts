@@ -20,9 +20,10 @@ import {
   stopPreviewSmoke,
 } from './preview-workspace-smoke';
 import { runPanelFloatingSmoke } from './panel-floating-smoke';
-import { appendFileSync, promises as fs } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { appendFileSync, mkdirSync, promises as fs } from 'node:fs';
 import path from 'node:path';
-import { inspect } from 'node:util';
+import { inspect, promisify } from 'node:util';
 import {
   app,
   BrowserWindow,
@@ -38,6 +39,7 @@ import { compileProject, stopCompilerService } from './compiler-service';
 import { WEBRAD_FONT_FAMILIES } from '@webrad/runtime/fonts';
 import { resolveCompilerEnvironment } from './compiler-environment';
 import { synchronizeInstallationIcon } from './installation-icon';
+import { synchronizeWindowsProjectAssociation } from './windows-project-association';
 import { applicationWindowIconPath } from './application-icon';
 import { presentMainWindow } from './main-window-presentation';
 import { installApplicationMenu, setPreviewMenuMode } from './menu';
@@ -51,8 +53,10 @@ import { installPreviewExternalLinks } from './preview-external-links';
 import { previewRouteScript } from '../shared/preview-route';
 import { closeRendererServer, publishRenderer } from './renderer-server';
 import { installReportPreviewWindows } from './report-preview-windows';
-import { loadProjectFiles } from './project-files';
+import { createProjectFiles, loadProjectFiles } from './project-files';
+import { LastProjectStore } from './last-project';
 import { installDirtyGuard, registerIpcHandlers } from './project-ipc';
+import { ProjectOpenRequests, projectPathFromArguments } from './project-open-requests';
 import {
   runRestGoBrowserSmoke,
   runRestGoPageEventsSmoke,
@@ -92,6 +96,8 @@ let mainWindow: BrowserWindow | null = null;
 let pendingMainWindow: Promise<BrowserWindow> | null = null;
 let mainWindowLifecycleStarted = false;
 const smokeMode = process.argv.includes('--webrad-smoke');
+const smokeStartupProject = smokeMode && process.argv.includes('--webrad-smoke-startup-project');
+const desktopProjectSmokeName = 'DesktopProject';
 if (process.platform === 'win32') {
   // Chromium's SO_RANDOMIZE_PORT can fail local IDE/Preview connections with
   // WSAENOBUFS even when ports remain available: https://crbug.com/572515601.
@@ -553,11 +559,27 @@ async function runMonacoLanguageSmoke(window: BrowserWindow): Promise<void> {
     sendRendererKey(window, 'Left', ['shift']);
   }
   sendRendererKey(window, 'Backspace');
-  await runMonacoCaretSmoke(window, {
-    log: smokeLog,
-    sendKey: (keyCode, modifiers) => sendRendererKey(window, keyCode, modifiers),
-    screenshotPath: smokeScreenshotPath,
-  });
+  const debuggerSession = window.webContents.debugger;
+  debuggerSession.attach('1.3');
+  try {
+    // Monaco only paints matching brackets while the editor widget has focus.
+    await debuggerSession.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await runMonacoCaretSmoke(window, {
+      log: smokeLog,
+      sendKey: (keyCode, modifiers) => sendRendererKey(window, keyCode, modifiers),
+      screenshotPath: smokeScreenshotPath,
+    });
+  } finally {
+    if (debuggerSession.isAttached()) {
+      try {
+        await debuggerSession.sendCommand('Emulation.setFocusEmulationEnabled', {
+          enabled: false,
+        });
+      } finally {
+        debuggerSession.detach();
+      }
+    }
+  }
   if (smokeProjectPath !== undefined) {
     await runEmptyEventCleanupSmoke(window, smokeProjectPath, smokeLog);
     await runTypedKeyboardInteractionSmoke(window, smokeLog);
@@ -772,6 +794,144 @@ async function runDesignerOverflowSmoke(window: BrowserWindow): Promise<void> {
   );
 }
 
+async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> {
+  const rootId = 'hello-webrad-component-form-main-v1';
+  const labelId = 'hello-webrad-component-label-name-v1';
+  const editId = 'hello-webrad-component-edit-name-v1';
+  const buttonId = 'hello-webrad-component-button-show-v1';
+  const treeRow = (id: string): string => `.wr-element-row[data-component-id="${id}"]`;
+  const originalOrder = [labelId, editId, buttonId];
+  const readLayout = `(() => {
+    const ids = ${JSON.stringify(originalOrder)};
+    const host = document.querySelector('.wr-page-surface [data-designer-parent-id="${rootId}"]');
+    if (!host) return null;
+    const canvas = host.getBoundingClientRect();
+    const positions = ids.map(id => {
+      const child = [...host.children].find(node => node.dataset.designerNodeId === id);
+      if (!child) return null;
+      const bounds = child.getBoundingClientRect();
+      return { x: bounds.left - canvas.left, y: bounds.top - canvas.top };
+    });
+    if (positions.some(position => position === null)) return null;
+    const order = [...document.querySelectorAll('.wr-element-row')]
+      .map(row => row.dataset.componentId).filter(id => ids.includes(id));
+    return { order, positions, direction: getComputedStyle(host).flexDirection,
+      display: getComputedStyle(host).display };
+  })()`;
+  const readOrder = (
+    order: readonly string[],
+    flow: boolean,
+    matches?: (value: object) => boolean,
+  ) =>
+    waitForRendererResult(
+      window,
+      readLayout,
+      `the ${flow ? 'column' : 'fixed'} Designer layout with tree order ${order.join(', ')}`,
+      (value) =>
+        typeof value === 'object' &&
+        value !== null &&
+        JSON.stringify(Reflect.get(value, 'order')) === JSON.stringify(order) &&
+        (Reflect.get(value, 'display') === 'flex' &&
+          Reflect.get(value, 'direction') === 'column') === flow &&
+        (matches?.(value) ?? true),
+    );
+  const undo = () =>
+    window.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(treeRow(rootId))})
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))`);
+  const drag = (sourceId: string, targetId: string, fraction: number) =>
+    window.webContents.executeJavaScript(`(() => {
+      const source = document.querySelector(${JSON.stringify(treeRow(sourceId))});
+      const target = document.querySelector(${JSON.stringify(treeRow(targetId))});
+      if (!source?.draggable || !target) throw new Error('Missing draggable example tree rows.');
+      const dataTransfer = new DataTransfer();
+      const bounds = target.getBoundingClientRect();
+      const drop = { bubbles: true, cancelable: true, dataTransfer,
+        clientY: bounds.top + bounds.height * ${fraction} };
+      source.dispatchEvent(new DragEvent('dragstart', drop));
+      if (target.dispatchEvent(new DragEvent('dragover', drop))) {
+        throw new Error('The element tree rejected the drop.');
+      }
+      target.dispatchEvent(new DragEvent('drop', drop));
+      source.dispatchEvent(new DragEvent('dragend', drop));
+    })()`);
+
+  const fixedBefore = (await readOrder(originalOrder, false)) as { positions: unknown };
+  for (const flow of [false, true]) {
+    if (flow) {
+      await clickRendererControl(window, treeRow(rootId), 'the page root for the column layout');
+      await window.webContents.executeJavaScript(`(() => {
+        const select = [...document.querySelectorAll('.wr-object-inspector label')]
+          .find(label => label.textContent.trim() === 'Container layout')?.control;
+        if (!(select instanceof HTMLSelectElement)) throw new Error('Missing Container layout field.');
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'column');
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await readOrder(originalOrder, true);
+    }
+    const movedOrder = flow ? [editId, buttonId, labelId] : [buttonId, labelId, editId];
+    if (flow) await drag(labelId, buttonId, 0.75);
+    else await drag(buttonId, labelId, 0.25);
+    const moved = await readOrder(movedOrder, flow, (value) => {
+      const positions = Reflect.get(value, 'positions') as { y: number }[];
+      if (!flow) return JSON.stringify(positions) === JSON.stringify(fixedBefore.positions);
+      const [label, edit, button] = positions;
+      return !!(label && edit && button && edit.y < button.y && button.y < label.y);
+    });
+    await undo();
+    await readOrder(originalOrder, flow, (value) => {
+      if (!flow) return true;
+      const [label, edit, button] = Reflect.get(value, 'positions') as { y: number }[];
+      return !!(label && edit && button && label.y < edit.y && edit.y < button.y);
+    });
+    smokeLog(
+      `renderer element tree ${flow ? 'column' : 'fixed'} reorder passed: ${JSON.stringify(moved)}`,
+    );
+  }
+  await undo();
+  await readOrder(originalOrder, false);
+  await window.webContents.executeJavaScript(`
+    document.querySelector('button[data-palette-component-type="WebGroup"]')
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  const groupId = await waitForRendererString(
+    window,
+    `document.querySelector('.wr-page-surface [data-component-type="WebGroup"]')?.dataset.componentId`,
+    'the empty Group inserted from the palette',
+  );
+  await drag(labelId, groupId, 0.5);
+  const nested = await waitForRendererResult(
+    window,
+    `(() => {
+      const group = document.querySelector(${JSON.stringify(treeRow(groupId))});
+      const label = document.querySelector(${JSON.stringify(treeRow(labelId))});
+      const host = document.querySelector('.wr-page-surface [data-designer-node-id="${labelId}"]')
+        ?.parentElement;
+      return {
+        nestedRow: group?.nextElementSibling === label &&
+          group?.getAttribute('aria-expanded') === 'true' &&
+          label?.getAttribute('aria-level') === '3',
+        canvasParent: host?.dataset.designerParentId,
+      };
+    })()`,
+    'the Label nested in the Group in the tree and canvas',
+    (value) =>
+      typeof value === 'object' &&
+      value !== null &&
+      Reflect.get(value, 'nestedRow') === true &&
+      Reflect.get(value, 'canvasParent') === groupId,
+  );
+  await undo();
+  await readOrder(originalOrder, false);
+  await undo();
+  await waitForRendererResult(
+    window,
+    `document.querySelector(${JSON.stringify(treeRow(groupId))}) === null`,
+    'the temporary Group removed by Undo',
+    (value) => value === true,
+  );
+  smokeLog(`renderer element tree reparent passed: ${JSON.stringify(nested)}`);
+  await clickRendererControl(window, treeRow(labelId), 'the original Label selection');
+}
+
 async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   await clickRendererControl(window, 'button[aria-label="Design"]', 'the Design activity');
   await waitForRendererResult(
@@ -781,12 +941,12 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
         const tabs = workspace?.querySelector(':scope > .wr-view-tabs');
         const content = workspace?.querySelector(':scope > .wr-editor-content');
         const buttons = tabs?.querySelectorAll('button');
-        if (!workspace || !tabs || !content || buttons?.length !== 2) return false;
+        if (!workspace || !tabs || !content || buttons?.length !== 3) return false;
         const outer = workspace.getBoundingClientRect();
         const bar = tabs.getBoundingClientRect();
         const body = content.getBoundingClientRect();
         const first = buttons[0].getBoundingClientRect();
-        const last = buttons[1].getBoundingClientRect();
+        const last = buttons[2].getBoundingClientRect();
         const selected = tabs.querySelector('[aria-selected="true"]');
         const selectedStyle = getComputedStyle(selected);
         const inactiveStyle = getComputedStyle(buttons[1]);
@@ -832,7 +992,7 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
           inactiveStyle.backgroundColor !== selectedStyle.backgroundColor;
         const dirty = workspace.getAttribute('data-document-dirty') === 'true';
         const dots = [...tabs.querySelectorAll('.wr-unsaved-dot')];
-        const dirtyDots = dots.length === (dirty ? 2 : 0) && dots.every(dot =>
+        const dirtyDots = dots.length === (dirty ? buttons.length : 0) && dots.every(dot =>
           getComputedStyle(dot).fill === getComputedStyle(dot).color &&
           getComputedStyle(dot).stroke === 'none');
         const consistentDotSize = [...document.querySelectorAll(
@@ -849,15 +1009,42 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
               (row.querySelector('.wr-unsaved-dot') !== null) === dirty;
           });
         return sidebarTabsMatch && alignedHeaders && dirtyDots && consistentDotSize && explorerMatchesTabs && roundedTop && squareBottom && joinedSurface &&
-          Math.abs(first.bottom - body.top) < 1 && Math.abs(last.bottom - body.top) < 1 &&
-          Math.abs(last.left - first.right) <= 1 &&
+          [...buttons].every((button, index) => {
+            const bounds = button.getBoundingClientRect();
+            return Math.abs(bounds.bottom - body.top) < 1 &&
+              (index === 0 || Math.abs(bounds.left - buttons[index - 1].getBoundingClientRect().right) <= 1);
+          }) &&
           parseFloat(selectedStyle.borderTopWidth) === 1 &&
           selectedStyle.boxShadow !== 'none' && Math.abs(bar.top - outer.top) < 1 && Math.abs(bar.bottom - body.top) < 1 &&
           Math.abs((first.left + last.right) / 2 - (bar.left + bar.right) / 2) < 1 &&
           tabs.querySelector('[aria-label="Design"][aria-selected="true"]') !== null &&
           document.querySelector('.wr-activity-bar [role="tab"]') === null;
       })()`,
-    'Design/Code controls centered above the canvas',
+    'Design, Code and Nonvisual Components controls centered above the canvas',
+    (value) => value === true,
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('#wr-view-tab-design').focus()`,
+    true,
+  );
+  sendRendererKey(window, 'End');
+  await waitForRendererResult(
+    window,
+    `document.activeElement?.id === 'wr-view-tab-nonvisual' &&
+      document.activeElement.getAttribute('aria-selected') === 'true' &&
+      document.querySelector('#wr-document-view-panel .wr-nonvisual-components') !== null &&
+      document.querySelector('.wr-designer-scroll') === null`,
+    'keyboard navigation to the dedicated Nonvisual Components tab',
+    (value) => value === true,
+  );
+  sendRendererKey(window, 'Home');
+  await waitForRendererResult(
+    window,
+    `document.activeElement?.id === 'wr-view-tab-design' &&
+      document.activeElement.getAttribute('aria-selected') === 'true' &&
+      document.querySelector('.wr-designer-scroll') !== null &&
+      document.querySelector('.wr-nonvisual-components') === null`,
+    'keyboard return to the full-height Design canvas',
     (value) => value === true,
   );
   smokeLog('renderer document view navigation passed');
@@ -895,6 +1082,7 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
       Reflect.get(value, 'canvasSelected') === true,
   );
   smokeLog(`renderer element tree selection passed: ${JSON.stringify(selectionEvidence)}`);
+  await runElementTreeReorderSmoke(window);
   await clickRendererControl(window, 'button[aria-label="Show pages"]', 'the Project Explorer');
   const point = (await waitForRendererResult(
     window,
@@ -1126,7 +1314,93 @@ async function runApiClientAndPopupSmoke(
   await runPopupLayoutSmoke(smokeLog, smokeScreenshotPath);
 }
 
+async function waitForDesktopSmokeProject(
+  window: BrowserWindow,
+  description: string,
+): Promise<void> {
+  await waitForRendererResult(
+    window,
+    "document.querySelector('.wr-page-surface') !== null",
+    description,
+    (value) => value === true,
+  );
+  await clickRendererControl(
+    window,
+    'button[aria-label="Project Explorer"]',
+    'the Project Explorer activity',
+  );
+  const projectLabel = await waitForRendererString(
+    window,
+    `document.querySelector('.wr-project-tree')?.getAttribute('aria-label') ?? ''`,
+    `the Project Explorer label for ${description}`,
+  );
+  if (projectLabel !== `${desktopProjectSmokeName} project`) {
+    throw new Error(`Expected ${desktopProjectSmokeName} project, received ${projectLabel}.`);
+  }
+}
+
+async function runDesktopProjectSmoke(window: BrowserWindow, originalPath: string): Promise<void> {
+  const fixtureRoot = path.dirname(path.dirname(originalPath));
+  const document = await createProjectFiles(
+    path.join(fixtureRoot, 'Desktop Project'),
+    desktopProjectSmokeName,
+  );
+  const profile = path.join(fixtureRoot, 'startup-document-profile');
+  const logPath = path.join(profile, 'startup-document.log');
+  const lastProject = new LastProjectStore(profile);
+  await lastProject.remember(originalPath);
+  if ((await lastProject.restore())?.projectFilePath !== originalPath) {
+    throw new Error('Could not seed the last project for the startup document smoke.');
+  }
+  const runElectron = promisify(execFile);
+  try {
+    await runElectron(
+      process.execPath,
+      [
+        ...process.argv.slice(1, process.defaultApp ? 2 : 1),
+        '--webrad-smoke',
+        '--webrad-smoke-auto-exit',
+        '--webrad-smoke-startup-project',
+        `--user-data-dir=${profile}`,
+        `--webrad-smoke-log=${logPath}`,
+        document.projectFilePath,
+      ],
+      { windowsHide: true, timeout: 30_000 },
+    );
+    const evidence = await fs.readFile(logPath, 'utf8');
+    if (
+      !evidence.includes('renderer startup project passed:') ||
+      !evidence.includes('renderer workflow completed')
+    ) {
+      throw new Error(`The startup document was not verified.\n${evidence}`);
+    }
+  } catch (error) {
+    smokeLog('startup document child output', await fs.readFile(logPath, 'utf8').catch(() => ''));
+    throw error;
+  }
+  smokeLog('renderer startup project passed: explicit path before last project');
+
+  await runElectron(process.execPath, [...process.argv.slice(1), document.projectFilePath], {
+    windowsHide: true,
+    timeout: 10_000,
+  });
+  await waitForDesktopSmokeProject(window, 'the project forwarded by a second WebRAD process');
+  window.webContents.send('webrad:menu-command', 'file.closeProject');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-welcome-action[aria-label="Open Project"]') !== null`,
+    'the Welcome after closing the forwarded project',
+    (value) => value === true,
+  );
+  smokeLog('renderer system project open passed: second instance, path with spaces');
+}
+
 async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
+  if (smokeStartupProject) {
+    await waitForDesktopSmokeProject(window, 'the project passed to a fresh WebRAD process');
+    smokeLog('renderer startup project passed: the requested project is open');
+    return;
+  }
   if (process.argv.includes('--webrad-smoke-packages') && smokeProjectPath !== undefined) {
     await runPackagesSmoke(window, smokeProjectPath, smokeLog);
     return;
@@ -1681,6 +1955,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   );
 
   if (smokeProjectPath === undefined) return;
+  await runDesktopProjectSmoke(window, smokeProjectPath);
   const opened = (await window.webContents.executeJavaScript(
     `(() => {
       const button = document.querySelector('.wr-welcome-action[aria-label="Open Project"]');
@@ -1752,17 +2027,18 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   const bottomDock = (await window.webContents.executeJavaScript(
     `(() => {
       const editor = document.querySelector('.wr-editor-slot');
-      const tray = document.querySelector('.wr-nonvisual-tray');
+      const canvas = document.querySelector('.wr-designer-scroll');
       const bottom = document.querySelector('.wr-bottom-slot');
-      if (!(editor instanceof HTMLElement) || !(tray instanceof HTMLElement) || !(bottom instanceof HTMLElement)) {
+      if (!(editor instanceof HTMLElement) || !(canvas instanceof HTMLElement) || !(bottom instanceof HTMLElement)) {
         return { ready: false };
       }
       const editorBounds = editor.getBoundingClientRect();
-      const trayBounds = tray.getBoundingClientRect();
+      const canvasBounds = canvas.getBoundingClientRect();
       const bottomBounds = bottom.getBoundingClientRect();
       return {
         ready: true,
-        belowNonvisualTray: bottomBounds.top >= trayBounds.bottom,
+        belowCanvas: bottomBounds.top >= canvasBounds.bottom,
+        canvasFillsEditor: Math.abs(editorBounds.bottom - canvasBounds.bottom) < 1,
         alignedWithEditor:
           Math.abs(bottomBounds.left - editorBounds.left) <= 1 &&
           Math.abs(bottomBounds.right - editorBounds.right) <= 1
@@ -1774,7 +2050,8 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     typeof bottomDock !== 'object' ||
     bottomDock === null ||
     Reflect.get(bottomDock, 'ready') !== true ||
-    Reflect.get(bottomDock, 'belowNonvisualTray') !== true ||
+    Reflect.get(bottomDock, 'belowCanvas') !== true ||
+    Reflect.get(bottomDock, 'canvasFillsEditor') !== true ||
     Reflect.get(bottomDock, 'alignedWithEditor') !== true
   ) {
     throw new Error(`Renderer bottom dock smoke failed: ${JSON.stringify(bottomDock)}`);
@@ -2130,8 +2407,48 @@ const started =
     Reflect.get(squirrelValue, 'default') === true);
 smokeLog(`startup: squirrel=${String(started)} argv=${JSON.stringify(process.argv)}`);
 
-if (started) {
+if (started && process.platform === 'win32' && app.isPackaged) {
+  try {
+    synchronizeWindowsProjectAssociation(process.execPath, process.argv[1]);
+  } catch (error) {
+    console.warn('[IDE] Failed to synchronize the Windows project association.', error);
+  }
+}
+
+const projectOpenRequests = new ProjectOpenRequests();
+const startupProjectPath = projectPathFromArguments(
+  process.argv.slice(process.defaultApp ? 2 : 1),
+  process.cwd(),
+);
+const isolatedSmokeProfile = smokeMode ? app.commandLine.getSwitchValue('user-data-dir') : '';
+if (isolatedSmokeProfile) {
+  mkdirSync(isolatedSmokeProfile, { recursive: true });
+  app.setPath('userData', isolatedSmokeProfile);
+}
+const primaryInstance =
+  !started &&
+  ((smokeMode && !isolatedSmokeProfile) || app.requestSingleInstanceLock({ startupProjectPath }));
+if (!primaryInstance) {
   app.quit();
+} else {
+  if (startupProjectPath !== undefined) projectOpenRequests.request(startupProjectPath);
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    const projectPath = projectPathFromArguments([filePath], process.cwd());
+    if (projectPath !== undefined) receiveProjectOpenRequest(projectPath);
+  });
+  app.on('second-instance', (_event, _argv, _workingDirectory, data) => {
+    const projectPath: unknown =
+      typeof data === 'object' && data !== null
+        ? Reflect.get(data, 'startupProjectPath')
+        : undefined;
+    if (typeof projectPath === 'string' && path.isAbsolute(projectPath)) {
+      const validatedPath = projectPathFromArguments([projectPath], process.cwd());
+      if (validatedPath !== undefined) receiveProjectOpenRequest(validatedPath);
+    } else if (mainWindowLifecycleStarted) {
+      void focusMainWindow().catch(reportProjectOpenFailure);
+    }
+  });
 }
 
 Object.assign(
@@ -2291,9 +2608,34 @@ function ensureMainWindow(): Promise<BrowserWindow> {
   return pendingMainWindow;
 }
 
+async function focusMainWindow(): Promise<BrowserWindow> {
+  const window = await ensureMainWindow();
+  if (smokeMode) return window;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  return window;
+}
+
+function reportProjectOpenFailure(error: unknown): void {
+  console.error('[PROJECT] Failed to open a project from the operating system.', error);
+}
+
+function receiveProjectOpenRequest(filePath: string): void {
+  projectOpenRequests.request(filePath);
+  if (!mainWindowLifecycleStarted) return;
+  void focusMainWindow()
+    .then((window) => {
+      const id = projectOpenRequests.pendingId;
+      if (id !== undefined) window.webContents.send('webrad:project:open-requested', id);
+    })
+    .catch(reportProjectOpenFailure);
+}
+
 app
   .whenReady()
   .then(async () => {
+    if (!primaryInstance) return;
     smokeLog('app ready');
     // Offscreen rendering keeps Chromium active, but does not declare the main
     // process/native bundler's hidden work to macOS power management.
@@ -2304,11 +2646,14 @@ app
     app.dock?.setIcon(applicationWindowIconPath());
     verifyApplicationIconResource();
     installPermissionPolicy();
-    const previewHtml = await runCompilerSmoke();
-    await runPreviewServerSmoke(previewHtml);
+    if (!smokeStartupProject) {
+      const previewHtml = await runCompilerSmoke();
+      await runPreviewServerSmoke(previewHtml);
+    }
     registerIpcHandlers(
       smokeMode && smokeProjectPath !== undefined
         ? {
+            projectOpenRequests,
             disableCodexConnection: true,
             automatedOpenProjectPath: smokeProjectPath,
             nativeInspectionLog: smokeLog,
@@ -2316,9 +2661,11 @@ app
             // Smoke fixtures use isolated preferences and never read or overwrite real user state.
             userDataPath: path.join(path.dirname(smokeProjectPath), '.webrad-smoke-preferences'),
           }
-        : !smokeMode
-          ? { userDataPath: app.getPath('userData') }
-          : {},
+        : {
+            projectOpenRequests,
+            ...((!smokeMode || smokeStartupProject) && { userDataPath: app.getPath('userData') }),
+            ...(smokeStartupProject && { disableCodexConnection: true }),
+          },
     );
     const updates = (
       smokeMode && process.argv.includes('--webrad-smoke-updates')

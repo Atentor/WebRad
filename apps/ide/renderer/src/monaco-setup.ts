@@ -95,6 +95,11 @@ const DARK_THEME: monacoApi.editor.IStandaloneThemeData = {
     { token: 'number', foreground: 'B5CEA8' },
     { token: 'regexp', foreground: 'D16969' },
     { token: 'delimiter', foreground: 'D4D4D4' },
+    { token: 'operator.sql', foreground: 'C586C0' },
+    { token: 'predefined.sql', foreground: 'E6CD8C', fontStyle: '' },
+    { token: 'identifier.sql', foreground: 'A6D5B5' },
+    { token: 'identifier.quote.sql', foreground: 'A6D5B5' },
+    { token: 'string.sql', foreground: 'CE9178' },
   ],
   colors: {
     'editor.background': '#1E1E1E',
@@ -159,6 +164,11 @@ const LIGHT_THEME: monacoApi.editor.IStandaloneThemeData = {
     { token: 'number', foreground: '098658' },
     { token: 'regexp', foreground: '811F3F' },
     { token: 'delimiter', foreground: '383A42' },
+    { token: 'operator.sql', foreground: 'AF00DB' },
+    { token: 'predefined.sql', foreground: '785600', fontStyle: '' },
+    { token: 'identifier.sql', foreground: '286345' },
+    { token: 'identifier.quote.sql', foreground: '286345' },
+    { token: 'string.sql', foreground: 'A31515' },
   ],
   colors: {
     'editor.background': '#FFFFFF',

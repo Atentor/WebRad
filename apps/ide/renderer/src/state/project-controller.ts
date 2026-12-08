@@ -168,11 +168,14 @@ export class ProjectController {
     }
   }
 
-  public async open(): Promise<ProjectSession | null> {
+  public async open(requestId?: number): Promise<ProjectSession | null> {
     const operationRevision = ++this.#projectOperationRevision;
     this.#publish({ saving: true, error: null });
     try {
-      const session = await this.#bridge.project.open();
+      const session =
+        requestId === undefined
+          ? await this.#bridge.project.open()
+          : await this.#bridge.project.respondToOpenRequest(requestId, true);
       if (operationRevision !== this.#projectOperationRevision) {
         this.#releaseInactiveSession(session);
         return null;

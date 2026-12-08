@@ -34,7 +34,7 @@ import {
 import type { ProjectSession, SaveProjectRequest } from '../shared/contracts';
 import { assertOwnedPackageManifest, projectPackageManifest } from './package-manifest';
 
-const PROJECT_EXTENSION = '.wrproj';
+export const PROJECT_EXTENSION = '.wrproj';
 
 function normalizeRoot(rootPath: string): string {
   if (typeof rootPath !== 'string' || rootPath.trim().length === 0) {

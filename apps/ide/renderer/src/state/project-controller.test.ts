@@ -85,6 +85,8 @@ function fakeBridge(session: ProjectSession): WebRadBridge {
       restore: vi.fn(async () => null),
       create: vi.fn(async () => session),
       open: vi.fn(async () => session),
+      onOpenRequested: () => () => undefined,
+      respondToOpenRequest: vi.fn(async () => null),
       save: vi.fn(async (request) => ({ ...session, ...request })),
       saveAs: vi.fn(async (request) => ({ ...session, ...request })),
       release: vi.fn(async () => undefined),

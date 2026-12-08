@@ -164,13 +164,132 @@
   padding: 24px 28px;
   container: restgo-body / inline-size;
 }
-.wr-restgo-workspace-body.is-endpoints {
+.wr-restgo-workspace-body.is-section-layout {
   overflow: hidden;
   padding: 0;
 }
 .wr-restgo-workspace [hidden] {
   display: none !important;
 }
+
+.wr-restgo-panel-header {
+  min-width: 0;
+  padding: 14px var(--wr-restgo-panel-inset, 22px) 0;
+  border-bottom: 1px solid var(--wr-border);
+  background: var(--wr-surface);
+}
+
+.wr-restgo-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.wr-restgo-workspace .wr-restgo-panel-title h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.wr-restgo-panel-title p {
+  margin: 3px 0 0;
+  color: var(--wr-muted-text);
+  font-size: 11px;
+}
+
+.wr-restgo-panel-icon {
+  display: grid;
+  flex: 0 0 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--wr-accent-soft);
+  color: var(--wr-accent);
+}
+
+.wr-restgo-panel-icon > .wr-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.wr-restgo-panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.wr-restgo-panel-tabs > button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--wr-muted-text);
+  font: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.wr-restgo-panel-tabs > button:hover:enabled {
+  background: var(--wr-surface-hover);
+}
+
+.wr-restgo-panel-tabs > button[aria-selected='true'] {
+  border-bottom-color: var(--wr-accent);
+  color: var(--wr-text);
+  font-weight: 600;
+}
+
+.wr-restgo-workspace :is([role='tab'], [role='tabpanel']):focus-visible {
+  outline: 1px solid var(--wr-accent);
+  outline-offset: -1px;
+}
+
+.wr-restgo-section-layout {
+  --wr-restgo-panel-inset: 22px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wr-restgo-panel-content,
+.wr-restgo-runtime-settings,
+.wr-restgo-endpoint-form {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.wr-restgo-runtime-settings,
+.wr-restgo-endpoint-form {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.wr-restgo-panel-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 17px var(--wr-restgo-panel-inset);
+}
+
+.wr-restgo-panel-footer {
+  padding: 9px var(--wr-restgo-panel-inset);
+  border-top: 1px solid var(--wr-border);
+  background: var(--wr-surface);
+}
+
+.wr-restgo-panel-footer > [role='alert'] {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
 .wr-restgo-workspace :is(h2, h3) {
   font-weight: 550;
 }
@@ -282,8 +401,7 @@
   color: var(--wr-muted-text);
 }
 .wr-restgo-progress,
-.wr-restgo-alert,
-.wr-restgo-notice {
+.wr-restgo-alert {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -303,25 +421,26 @@
   color: var(--wr-danger);
 }
 .wr-restgo-notice {
-  background: color-mix(in srgb, var(--wr-success) 7%, var(--wr-bg));
-  border: 1px solid color-mix(in srgb, var(--wr-success) 25%, transparent);
-  color: var(--wr-success);
-}
-.wr-restgo-notice.is-floating {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: calc(100% + 8px);
-  inset-inline-end: 12px;
+  position: fixed;
+  z-index: 900;
+  inset-block-start: 84px;
+  inset-inline-end: 16px;
   width: max-content;
-  max-width: min(360px, calc(100% - 24px));
+  max-width: min(360px, calc(100vw - 32px));
   box-sizing: border-box;
-  margin: 0;
-  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--wr-success) 25%, transparent);
   border-radius: 6px;
   background: color-mix(in srgb, var(--wr-success) 8%, var(--wr-panel-bg));
+  color: var(--wr-success);
+  font-size: 12px;
+  line-height: 16px;
   box-shadow: 0 4px 14px rgb(0 0 0 / 22%);
 }
-.wr-restgo-notice.is-floating > span {
+.wr-restgo-notice > span {
   overflow-wrap: anywhere;
 }
 :is(.wr-restgo-alert, .wr-restgo-notice) > .wr-icon {
@@ -356,18 +475,13 @@
   }
 }
 .wr-restgo-connection-section {
-  box-sizing: border-box;
   min-width: 0;
-  padding: 24px;
-  border: 1px solid var(--wr-border);
-  border-radius: 10px;
-  background: var(--wr-panel-bg);
 }
 .wr-restgo-connection-heading {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 .wr-restgo-connection-heading > .wr-icon {
   box-sizing: border-box;
@@ -399,31 +513,15 @@
   font-size: 11px;
   line-height: 1.4;
 }
-.wr-restgo-connection {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 20px;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-}
-.wr-restgo-ide-tools {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
-.wr-restgo-runtime-settings {
-  overflow: hidden;
-}
 .wr-restgo-connection small {
   font-size: 12px;
 }
 .wr-restgo-connection :is(input:not([type='checkbox']), select) {
   box-sizing: border-box;
-  min-height: 36px;
-  font-size: 13px;
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: 12px;
+  line-height: 16px;
 }
 .wr-restgo-development-login > p {
   font-size: 12px;
@@ -465,15 +563,12 @@
 }
 .wr-restgo-settings-group {
   display: grid;
-  gap: 20px;
+  gap: 14px;
 }
 .wr-restgo-integration-toggle {
   align-items: flex-start;
   gap: 10px;
-  padding: 15px 16px;
-  border: 1px solid var(--wr-border);
-  border-radius: 6px;
-  background: var(--wr-bg);
+  padding-block: 5px;
 }
 .wr-restgo-workspace .wr-restgo-integration-toggle > input {
   margin-top: 3px;
@@ -490,19 +585,15 @@
   margin-left: 0;
 }
 .wr-restgo-settings-section {
-  margin-top: 20px;
-  border: 1px solid var(--wr-border);
-  border-radius: 6px;
-  background: var(--wr-bg);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--wr-border);
 }
 .wr-restgo-settings-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
-  border-radius: 5px 5px 0 0;
-  background: var(--wr-panel-alt);
 }
 .wr-restgo-settings-heading h3 {
   margin: 0;
@@ -542,9 +633,8 @@
 }
 .wr-restgo-details-content {
   display: grid;
-  gap: 20px;
-  padding: 18px 16px;
-  border-top: 1px solid var(--wr-border);
+  gap: 12px;
+  padding-block-start: 8px;
 }
 .wr-restgo-settings-fields,
 .wr-restgo-login-fields {
@@ -572,14 +662,8 @@
   color: var(--wr-muted-text);
   line-height: 1.65;
 }
-.wr-restgo-application-footer {
-  margin: 24px -24px -24px;
-  padding: 18px 24px;
-  border-top: 1px solid var(--wr-border);
-  background: var(--wr-panel-alt);
-}
 .wr-restgo-application-footer > .wr-restgo-form-actions {
-  margin: 0 0 10px;
+  margin: 0 0 4px;
   padding: 0;
   border-top: 0;
 }
@@ -762,7 +846,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  padding-bottom: 12px;
 }
 .wr-restgo-catalog-tools > .wr-restgo-search {
   flex: 1;
@@ -780,14 +864,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
 }
 .wr-restgo-api-card {
   min-width: 0;
-  border: 1px solid var(--wr-border);
-  border-radius: 4px;
-  background: var(--wr-panel-bg);
-  overflow: hidden;
+  border-bottom: 1px solid var(--wr-border);
+  padding-block: 4px;
 }
 .wr-restgo-api-card > header {
   display: flex;
@@ -818,6 +899,7 @@
   gap: 6px;
 }
 .wr-restgo-api-card .wr-restgo-button {
+  min-height: 30px;
   padding: 3px 7px;
   font-size: 11px;
   line-height: 16px;
@@ -904,7 +986,6 @@
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: 0 18px;
-  border-top: 1px solid var(--wr-border);
   padding: 2px 12px;
 }
 .wr-restgo-api-method {
@@ -1030,10 +1111,10 @@
 .wr-restgo-endpoint-list-item {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
   text-align: left;
-  padding: 11px 9px;
+  padding: 8px;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
@@ -1042,34 +1123,27 @@
 }
 .wr-restgo-endpoint-list-item > span:first-child {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
 }
 .wr-restgo-endpoint-list-item strong {
   font-weight: 550;
   font-size: 12px;
-  overflow-wrap: anywhere;
 }
 .wr-restgo-endpoint-list-item small {
   font-size: 10px;
 }
-.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item > span:first-child {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 3px;
-  min-width: 0;
-}
-.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item strong,
-.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item small {
+.wr-restgo-endpoint-list-item strong,
+.wr-restgo-endpoint-list-item small {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wr-restgo-graphql-workspace .wr-restgo-endpoint-list-item strong {
+.wr-restgo-endpoint-list-item strong {
   overflow-wrap: normal;
   word-break: normal;
 }
@@ -1116,22 +1190,8 @@
   overscroll-behavior: contain;
   container: restgo-endpoint / inline-size;
 }
-.wr-restgo-endpoint-editor {
-  display: grid;
-  gap: 20px;
-  padding: 22px;
-}
-.wr-restgo-endpoint-form {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
 .wr-restgo-editor-section {
   min-width: 0;
-  padding: 18px;
-  border: 1px solid var(--wr-border);
-  border-radius: 8px;
-  background: var(--wr-panel-bg);
 }
 .wr-restgo-section-heading {
   display: flex;
@@ -1150,33 +1210,6 @@
   color: var(--wr-muted-text);
   font-size: 12px;
 }
-.wr-restgo-route-preview {
-  max-width: 100%;
-  padding: 7px 9px;
-  border-radius: 4px;
-  color: var(--wr-muted-text);
-  overflow-wrap: anywhere;
-  background: var(--wr-bg);
-}
-.wr-restgo-subheading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 0;
-}
-.wr-restgo-subheading p {
-  margin: 0;
-  color: var(--wr-muted-text);
-  font-size: 11px;
-}
-.wr-restgo-subheading > button {
-  padding: 5px 8px;
-  font-size: 11px;
-}
-:is(.wr-restgo-endpoint-editor, .wr-restgo-admin-settings) > .wr-restgo-alert {
-  margin: 0;
-}
 .wr-restgo-fields {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
@@ -1194,44 +1227,21 @@
   font-size: 12px;
   min-width: 0;
 }
-.wr-restgo-method-tabs {
-  display: flex;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--wr-border-strong);
-  gap: 4px;
-}
 .wr-restgo-method-tabs > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font-family: var(--wr-font-mono);
-  font-size: 12px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  padding: 11px 12px 10px;
-  color: var(--wr-muted-text);
-  cursor: pointer;
-}
-.wr-restgo-method-tabs > button:hover {
-  background: var(--wr-surface-hover);
-}
-.wr-restgo-method-tabs > button[aria-selected='true'] {
-  color: var(--wr-text);
-  border-bottom-color: var(--wr-accent);
 }
 .wr-restgo-method-configured {
-  width: 4px;
+  flex: 0 0 4px;
   height: 4px;
   border-radius: 50%;
   background: var(--wr-accent);
 }
-.wr-restgo-method-panel {
-  padding: 18px 0 0;
-}
 .wr-restgo-method-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1251,13 +1261,33 @@
   margin: 0;
   padding: 0;
 }
+.wr-restgo-endpoint-form
+  > .wr-restgo-panel-scroll:has(.wr-restgo-method-panel:not([hidden]) .wr-restgo-sql-editor),
+.wr-restgo-method-panel:not([hidden]):has(.wr-restgo-sql-editor) {
+  display: flex;
+  flex-direction: column;
+}
+.wr-restgo-method-panel:not([hidden]):has(.wr-restgo-sql-editor) {
+  flex: 1;
+  min-height: 320px;
+}
+.wr-restgo-method-fields:has(> .wr-restgo-sql-editor) {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+}
+.wr-restgo-method-fields:has(> .wr-restgo-sql-editor) > label {
+  max-width: 340px;
+}
 .wr-restgo-operation-config {
   display: grid;
   gap: 14px;
   min-width: 0;
 }
-.wr-restgo-sql-summary {
+.wr-restgo-sql-editor {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
   min-width: 0;
   padding: 14px;
@@ -1265,30 +1295,24 @@
   border-radius: 6px;
   background: var(--wr-bg);
 }
-.wr-restgo-sql-summary > div {
+.wr-restgo-sql-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
   font-size: 12px;
 }
-.wr-restgo-sql-summary > div > button {
-  margin-left: auto;
+.wr-restgo-sql-input {
+  min-width: 0;
+  min-height: 0;
 }
-.wr-restgo-sql-summary > p {
-  margin: 0;
-  color: var(--wr-muted-text);
-  font-size: 12px;
+.wr-restgo-sql-editor:focus-within {
+  outline: 1px solid var(--wr-accent);
+  outline-offset: -1px;
 }
-.wr-restgo-sql-preview {
-  max-height: 8.25em;
-  margin: 0;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-family: var(--wr-font-mono);
-  font-size: 12px;
-  line-height: 1.65;
+.wr-restgo-workspace .wr-restgo-sql-input textarea:is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 .wr-restgo-method-empty {
   display: flex;
@@ -1313,16 +1337,14 @@
 }
 .wr-restgo-save-bar {
   margin: 0;
-  padding: 14px 18px;
-  border: 1px solid var(--wr-border);
-  border-radius: 8px;
-  background: var(--wr-panel-alt);
+  padding: 0;
+  border: 0;
 }
 .wr-restgo-save-state {
   display: grid;
   gap: 4px;
   flex: 1;
-  min-width: 180px;
+  min-width: min(100%, 180px);
   font-size: 12px;
 }
 .wr-restgo-save-bar > button {
@@ -1411,91 +1433,6 @@
 .wr-restgo-publication-row > button {
   font-size: 10px;
   padding: 5px 7px;
-}
-
-.wr-restgo-sql-backdrop {
-  z-index: 1300;
-}
-.wr-modal.wr-restgo-sql-dialog {
-  display: flex;
-  flex-direction: column;
-  width: min(1440px, calc(100vw - 48px));
-  max-width: 100%;
-  height: min(760px, calc(100dvh - 48px));
-  min-height: 0;
-}
-.wr-restgo-sql-dialog > .wr-modal-header {
-  flex-shrink: 0;
-}
-.wr-restgo-sql-dialog .wr-restgo-sql-form {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 0;
-  padding: 0;
-  min-height: 0;
-  overflow: auto;
-}
-.wr-restgo-sql-help {
-  flex-shrink: 0;
-  padding: 12px 20px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--wr-muted-text);
-}
-.wr-restgo-sql-dialog .wr-restgo-sql {
-  box-sizing: border-box;
-  flex: 1;
-  width: calc(100% - 40px);
-  min-height: 100px;
-  margin: 0 20px;
-  padding: 14px;
-  resize: none;
-  border: 1px solid var(--wr-border-strong);
-  border-radius: 5px;
-  background: var(--wr-bg);
-  color: var(--wr-text);
-  font-family: var(--wr-font-mono);
-  font-size: 12px;
-  font-weight: 400;
-  font-stretch: normal;
-  line-height: 1.65;
-  tab-size: 2;
-}
-.wr-restgo-sql-status {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 20px;
-  font-size: 11px;
-  color: var(--wr-muted-text);
-  flex-shrink: 0;
-}
-.wr-restgo-sql-footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--wr-border);
-  flex-shrink: 0;
-}
-.wr-restgo-sql-footer > small {
-  flex: 1;
-  min-width: 200px;
-  color: var(--wr-muted-text);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.wr-restgo-sql-footer .wr-modal-actions {
-  margin: 0;
-}
-
-@container restgo-endpoint (min-width: 720px) {
-  .wr-restgo-method-fields {
-    grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
-  }
 }
 
 .wr-modal-backdrop:has(.wr-restgo-api-picker) {
@@ -1598,7 +1535,7 @@
   accent-color: var(--wr-accent);
 }
 
-@media (max-width: 1150px) {
+@container restgo-body (max-width: 720px) {
   .wr-restgo-catalog-tools {
     flex-wrap: wrap;
   }
@@ -1608,14 +1545,23 @@
   .wr-restgo-result-count {
     width: 100%;
   }
+}
+
+@media (max-width: 1150px) {
   .wr-restgo-endpoints-layout {
     grid-template-columns: 175px minmax(0, 1fr);
   }
-  .wr-restgo-endpoint-editor {
-    padding: 16px;
+}
+
+@container restgo-endpoint (min-width: 690px) {
+  .wr-restgo-method-fields:has(> .wr-restgo-operation-config) {
+    grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);
   }
-  .wr-restgo-subheading {
-    flex-wrap: wrap;
+}
+
+@container restgo-body (max-width: 480px) {
+  .wr-restgo-section-layout {
+    --wr-restgo-panel-inset: 12px;
   }
 }
 
@@ -1673,7 +1619,6 @@
     padding: 18px;
   }
   .wr-restgo-alert,
-  .wr-restgo-notice,
   .wr-restgo-progress {
     margin-left: 18px;
     margin-right: 18px;

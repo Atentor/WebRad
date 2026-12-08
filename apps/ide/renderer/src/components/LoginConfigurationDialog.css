@@ -116,6 +116,16 @@
   font-weight: 600;
 }
 
+.wr-login-editor-fields > .wr-login-registration-metadata {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wr-login-registration-metadata .wr-login-editor-hint {
+  margin: 0;
+}
+
 .wr-login-editor-check {
   display: flex;
   align-items: center;

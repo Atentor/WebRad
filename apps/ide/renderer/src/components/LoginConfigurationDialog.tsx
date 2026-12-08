@@ -345,6 +345,27 @@ export function LoginConfigurationDialog({
                       <span>{behaviorLabels[key]}</span>
                     </label>
                   ))}
+                  <fieldset
+                    className="wr-login-registration-metadata"
+                    disabled={!draft.allowRegistration}
+                  >
+                    <legend>Registration metadata</legend>
+                    <Field label="Tag">
+                      <input
+                        value={draft.registrationTag ?? ''}
+                        onChange={(event) => set('registrationTag', event.target.value)}
+                      />
+                    </Field>
+                    <Field label="Filter">
+                      <input
+                        value={draft.registrationFilter ?? ''}
+                        onChange={(event) => set('registrationFilter', event.target.value)}
+                      />
+                    </Field>
+                    <p className="wr-login-editor-hint">
+                      Optional defaults for new RestGo accounts. Up to 30 characters each.
+                    </p>
+                  </fieldset>
                   {!restGoEnabled && (
                     <p className="wr-login-editor-hint">
                       Enable RestGo integration and configure Connection to authenticate in Preview

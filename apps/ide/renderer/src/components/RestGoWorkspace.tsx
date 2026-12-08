@@ -12,6 +12,7 @@ import {
   type FormEvent,
   type ReactElement,
 } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   RestGoAdminCatalog,
   RestGoAdminEndpoint,
@@ -36,6 +37,7 @@ import { RestGoGraphQLWorkspace } from './RestGoGraphQLWorkspace';
 import { RestGoPublishedApis } from './RestGoPublishedApis';
 
 interface RestGoWorkspaceProps {
+  readonly theme: 'light' | 'dark';
   readonly projectId: string;
   readonly settings: RestGoProjectSettings;
   readonly section: RestGoSection;
@@ -61,7 +63,7 @@ const EMPTY_CATALOG: RestGoAdminCatalog = {
 };
 
 const ADMIN_VERIFIED_NOTICE = 'Administrative access verified. Your RestGO catalog is ready.';
-const ADMIN_NOTICE_DURATION_MS = 4_000;
+const NOTICE_DURATION_MS = 4_000;
 
 const SECTION_TITLES: Readonly<
   Record<RestGoSection, { readonly title: string; readonly description: string }>
@@ -126,15 +128,26 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
   const [checking, setChecking] = useState(Boolean(settings.baseUrl));
   const [adminStartupError, setAdminStartupError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const showAdminNotice = notice === ADMIN_VERIFIED_NOTICE;
+  const [notice, setNotice] = useState<{ readonly message: string } | null>(null);
+  const dismissNotice = useCallback(() => {
+    setNotice(null);
+    clearSettingsNotice();
+  }, [clearSettingsNotice]);
+  const showNotice = useCallback(
+    (message: string) => {
+      clearSettingsNotice();
+      setNotice({ message });
+    },
+    [clearSettingsNotice],
+  );
   useEffect(() => {
-    if (!showAdminNotice) return;
+    if (!settingsApplied && !notice) return;
     const timer = window.setTimeout(() => {
-      setNotice((current) => (current === ADMIN_VERIFIED_NOTICE ? null : current));
-    }, ADMIN_NOTICE_DURATION_MS);
+      if (settingsApplied) clearSettingsNotice();
+      setNotice((current) => (current === notice ? null : current));
+    }, NOTICE_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [showAdminNotice]);
+  }, [clearSettingsNotice, notice, settingsApplied]);
   const [adminToken, setAdminToken] = useState('');
   const [remember, setRemember] = useState(false);
   const [query, setQuery] = useState('');
@@ -265,12 +278,11 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
       progressTimerRef.current = progressTimer;
       setPending(label);
       setError(null);
-      setNotice(null);
+      dismissNotice();
       setAdminStartupError(null);
-      clearSettingsNotice();
       try {
         const result = await action();
-        if (currentScope.current === actionScope && success) setNotice(success);
+        if (currentScope.current === actionScope && success) showNotice(success);
         return result;
       } catch (reason) {
         if (currentScope.current === actionScope) {
@@ -288,7 +300,7 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
         }
       }
     },
-    [baseUrl, clearSettingsNotice],
+    [baseUrl, dismissNotice, showNotice],
   );
 
   const reloadCatalog = useCallback(async (): Promise<RestGoAdminCatalog> => {
@@ -391,8 +403,7 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
   };
   const openRestGo = (): void => {
     setError(null);
-    setNotice(null);
-    clearSettingsNotice();
+    dismissNotice();
     void window.webrad.links.open('restgo').catch((reason: unknown) => {
       setError(`Could not open RestGO in your default browser: ${restGoErrorMessage(reason)}`);
     });
@@ -561,10 +572,8 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
   const requiresConnection = !status?.connected;
   const visibleNotice = settingsApplied
     ? 'Configuration applied to the project. Save the project to keep these changes.'
-    : showAdminNotice
-      ? null
-      : notice;
-  const visibleError = error ?? (section === 'connection' ? null : adminStartupError);
+    : notice?.message;
+  const visibleError = error ?? adminStartupError;
   return (
     <section className="wr-restgo-workspace" aria-label="RestGO integration" aria-busy={busy}>
       <header className="wr-restgo-workspace-header">
@@ -601,16 +610,18 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
             </button>
           )}
         </div>
-        {showAdminNotice && (
-          <div className="wr-restgo-notice is-floating" role="status">
+      </header>
+      {visibleNotice &&
+        createPortal(
+          <div className="wr-restgo-notice" role="status">
             <Icon name="check-circle" />
-            <span>{ADMIN_VERIFIED_NOTICE}</span>
-            <button type="button" aria-label="Dismiss message" onClick={() => setNotice(null)}>
+            <span>{visibleNotice}</span>
+            <button type="button" aria-label="Dismiss message" onClick={dismissNotice}>
               <Icon name="close" />
             </button>
-          </div>
+          </div>,
+          document.body,
         )}
-      </header>
       {pending && progressVisible && (
         <div className="wr-restgo-progress" role="status">
           <span className="wr-restgo-spinner" />
@@ -633,26 +644,10 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
           </button>
         </div>
       )}
-      {visibleNotice && (
-        <div className="wr-restgo-notice" role="status">
-          <Icon name="check-circle" />
-          <span>{visibleNotice}</span>
-          <button
-            type="button"
-            aria-label="Dismiss message"
-            onClick={() => {
-              clearSettingsNotice();
-              setNotice(null);
-            }}
-          >
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
       <div
         className={
-          (section === 'endpoints' || section === 'graphql') && !requiresConnection
-            ? 'wr-restgo-workspace-body is-endpoints'
+          section === 'connection' || !requiresConnection
+            ? 'wr-restgo-workspace-body is-section-layout'
             : 'wr-restgo-workspace-body'
         }
       >
@@ -660,8 +655,6 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
           section={section}
           busy={busy}
           settingsBusy={pending !== null}
-          adminStartupError={adminStartupError}
-          dismissAdminStartupError={() => setAdminStartupError(null)}
           draftSettings={draftSettings}
           settingsError={settingsError}
           settingsDirty={settingsDirty}
@@ -728,6 +721,7 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
           refreshVersion={graphQLRefreshVersion}
           operations={props.graphQLOperations ?? []}
           onSave={props.onSaveGraphQLOperations}
+          onNotice={showNotice}
           onDirtyChange={setGraphQLDirty}
           onMetadataFailure={refreshAdminStatus}
         />
@@ -825,6 +819,7 @@ function RestGoWorkspaceSession(props: RestGoWorkspaceSessionProps): ReactElemen
             {selectedGroup || creatingEndpoint ? (
               <RestGoEndpointEditor
                 key={`${selectedGroup?.key ?? 'new'}:${String(editorRevision)}`}
+                theme={props.theme}
                 group={selectedGroup}
                 catalog={catalog}
                 baseUrl={baseUrl}

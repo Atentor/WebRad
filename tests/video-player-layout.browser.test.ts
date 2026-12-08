@@ -145,9 +145,10 @@ export class index extends indexGenerated {
       '/index.html': ['text/html', compiled.previewHtml!],
     };
     const server = createServer((request, response) => {
+      // Keep the Designer host's gutter constant as its content starts or stops overflowing.
       const [type, body] = routes[request.url ?? ''] ?? [
         'text/html',
-        '<!doctype html><html><head><link rel="stylesheet" href="/app.css"><style>body{margin:0}#root{width:1000px;height:7000px}iframe{border:0;width:960px;height:7000px}</style></head><body><div id="root"></div><iframe title="Preview" src="/index.html"></iframe><script type="module" src="/app.js"></script></body></html>',
+        '<!doctype html><html><head><link rel="stylesheet" href="/app.css"><style>body{margin:0}#root{width:1000px;height:7000px}#root .wr-designer-scroll{scrollbar-gutter:stable}iframe{border:0;width:960px;height:7000px}</style></head><body><div id="root"></div><iframe title="Preview" src="/index.html"></iframe><script type="module" src="/app.js"></script></body></html>',
       ];
       response.writeHead(200, { 'Content-Type': type });
       response.end(body);

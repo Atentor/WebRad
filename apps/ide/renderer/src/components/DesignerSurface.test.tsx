@@ -13,6 +13,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DesignerSurface } from './DesignerSurface';
+import { NonvisualComponents } from './NonvisualComponents';
 import { WEBRAD_REUSABLE_ELEMENT_DRAG_TYPE } from './ToolPalette';
 
 afterEach(cleanup);
@@ -1390,10 +1391,11 @@ describe('DesignerSurface responsive projection', () => {
     expect(onReorderComponents).toHaveBeenCalledWith('designer-2', ['first'], null);
   });
 
-  it('activates visual and nonvisual components through the generic callback', () => {
+  it('activates visual and nonvisual components through their view callbacks', () => {
+    const page = pageWithApiClient();
     const onSelect = vi.fn();
     const onComponentActivate = vi.fn();
-    const { container } = renderSurface(pageWithApiClient(), {
+    const { container, unmount } = renderSurface(page, {
       onSelect,
       onComponentActivate,
     });
@@ -1405,7 +1407,21 @@ describe('DesignerSurface responsive projection', () => {
     fireEvent.doubleClick(visual);
     expect(onComponentActivate).toHaveBeenCalledWith('first');
 
-    const apiClient = screen.getByRole('option', { name: 'ApiClient1, API Client' });
+    expect(screen.queryByRole('button', { name: 'ApiClient1, API Client' })).toBeNull();
+    unmount();
+    render(
+      <NonvisualComponents
+        page={page}
+        selectedIds={[]}
+        onSelect={onSelect}
+        onActivate={onComponentActivate}
+        onDelete={vi.fn()}
+        onInsert={vi.fn()}
+        onCancelInsertion={vi.fn()}
+        onEditCommand={vi.fn()}
+      />,
+    );
+    const apiClient = screen.getByRole('button', { name: 'ApiClient1, API Client' });
     expect(apiClient.getAttribute('title')).toBe(
       'ApiClient1: WebApiClient. Double-click to activate.',
     );
@@ -1416,11 +1432,10 @@ describe('DesignerSurface responsive projection', () => {
     expect(onComponentActivate).toHaveBeenCalledTimes(2);
   });
 
-  it('shows a runtime visual Popup in the nonvisual tray instead of canvas geometry', () => {
+  it('keeps an unselected runtime visual Popup out of the Design canvas', () => {
     const { container } = renderSurface(pageWithPopup());
 
-    const popup = screen.getByRole('option', { name: 'Popup1, Popup' });
-    expect(popup.getAttribute('title')).toBe('Popup1: WebPopup. Double-click to activate.');
+    expect(screen.queryByRole('button', { name: 'Popup1, Popup' })).toBeNull();
     expect(container.querySelector('[data-component-id="popup"]')).toBeNull();
     expect(container.querySelector('[data-component-type="WebPopup"]')).toBeNull();
   });

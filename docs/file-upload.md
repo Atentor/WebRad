@@ -34,7 +34,11 @@ After selecting, upload in the same handler or through another button:
 
 ```ts
 try {
-  const result = await FileUpload1.SendToRestGO({ isPublic: false });
+  const result = await FileUpload1.SendToRestGO({
+    isPublic: false,
+    tag: 'contract',
+    filter: '2026',
+  });
   Message(`File ${result.id}: ${result.url}`);
 } catch (error) {
   Message(error instanceof Error ? error.message : String(error));
@@ -45,9 +49,14 @@ try {
 `false`. Options also accept Storage `name` and an abort `signal`. Concurrent calls
 share the active upload.
 
+**Tag** and **Filter** are optional Inspector defaults (`tag` and `filter` in code).
+Each accepts up to 30 characters. Upload options override either default. An
+empty option omits that field for the upload. Leave `name` empty to use the original
+filename.
+
 `WebFileUploadResult` preserves all RestGo file metadata: `id`, `ownerId?`,
 `ownerEmail?`, `originalName`, `contentType`, `sizeBytes`, `isPublic`, `createdAt`,
-`updatedAt`, and `downloadUrl`. It adds `url`, an absolute download URL preserving
+`updatedAt`, `tag?`, `filter?`, and `downloadUrl`. It adds `url`, an absolute download URL preserving
 any reverse-proxy prefix, without changing `downloadUrl`.
 
 A private URL does not grant access. Use `RestGO.storage.download(result.id)`

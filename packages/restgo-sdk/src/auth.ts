@@ -43,6 +43,8 @@ function isUser(value: unknown): value is RestGoUser {
     (value.avatarUrl === null || typeof value.avatarUrl === 'string') &&
     typeof value.active === 'boolean' &&
     typeof value.emailConfirmed === 'boolean' &&
+    (value.tag === undefined || typeof value.tag === 'string') &&
+    (value.filter === undefined || typeof value.filter === 'string') &&
     (value.privilegeTag === undefined || isRestGoPrivilegeTag(value.privilegeTag))
   );
 }
@@ -155,6 +157,8 @@ export class RestGoAuthClient {
           id: user.id,
           emailconfirmed: user.emailConfirmed,
           ativo: user.active,
+          ...(user.tag === undefined ? {} : { tag: user.tag }),
+          ...(user.filter === undefined ? {} : { filter: user.filter }),
           ...(user.privilegeTag === undefined ? {} : { privilegeTag: user.privilegeTag }),
         })
       : null;

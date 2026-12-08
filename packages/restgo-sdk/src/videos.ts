@@ -159,7 +159,14 @@ export class RestGoVideosClient {
     const result = await this.transport.request<unknown>('/videos', {
       auth: 'session',
       signal: options.signal,
-      query: { limit: options.limit, offset: options.offset, q: options.q, status: options.status },
+      query: {
+        limit: options.limit,
+        offset: options.offset,
+        q: options.q,
+        status: options.status,
+        tag: options.tag,
+        filter: options.filter,
+      },
     });
     if (result.error) return result;
     const data = result.data;

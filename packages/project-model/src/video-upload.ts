@@ -7,6 +7,8 @@ export const VideoUploadPropertiesSchema = z
     enabled: z.boolean().optional(),
     title: z.string().optional(),
     descri: z.string().optional(),
+    tag: z.string().optional(),
+    filter: z.string().optional(),
     isPublic: z.boolean().optional(),
     chunkSizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
     maxFileSizeMB: z

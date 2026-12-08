@@ -15,6 +15,17 @@ const iconBasePath = path.resolve('Icon');
 const iconIcoPath = path.resolve('Icon.ico');
 const iconPngPath = path.resolve('Icon.png');
 const jetBrainsMonoLicensePath = path.resolve('licenses', 'JetBrainsMono-OFL.txt');
+const projectTypeId = 'com.atentor.webrad.project';
+const projectMimeType = 'application/x-webrad-project';
+const linuxAssociationScript = path.resolve('scripts', 'linux-project-association.sh');
+const linuxProjectOptions = {
+  mimeType: [projectMimeType],
+  desktopTemplate: path.resolve('scripts', 'linux-webrad.desktop.ejs'),
+};
+const rpmProjectOptions = {
+  ...linuxProjectOptions,
+  scripts: { post: linuxAssociationScript, postun: linuxAssociationScript },
+};
 
 const productionNodeModulesPath = path.resolve('node_modules');
 // Electron ships checksums for its own version; retain SHA-256 verification
@@ -94,6 +105,30 @@ async function copyNativeRuntimeDependencies(buildPath: string): Promise<void> {
 const config: ForgeConfig = {
   packagerConfig: {
     appBundleId: 'com.atentor.webrad',
+    extendInfo: {
+      CFBundleIconFile: 'Icon.icns',
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: 'WebRAD Project',
+          CFBundleTypeRole: 'Editor',
+          CFBundleTypeIconFile: 'Icon.icns',
+          LSHandlerRank: 'Owner',
+          LSItemContentTypes: [projectTypeId],
+        },
+      ],
+      UTExportedTypeDeclarations: [
+        {
+          UTTypeIdentifier: projectTypeId,
+          UTTypeDescription: 'WebRAD Project',
+          UTTypeConformsTo: ['public.json', 'public.content'],
+          UTTypeIconFile: 'Icon.icns',
+          UTTypeTagSpecification: {
+            'public.filename-extension': ['wrproj'],
+            'public.mime-type': [projectMimeType],
+          },
+        },
+      ],
+    },
     download: { checksums: electronChecksums },
     ...(process.platform === 'darwin' && process.env.WEBRAD_MAC_SIGNED === 'true'
       ? {
@@ -119,6 +154,7 @@ const config: ForgeConfig = {
       path.resolve('THIRD_PARTY_NOTICES.md'),
       iconIcoPath,
       iconPngPath,
+      ...(process.platform === 'linux' ? [path.resolve('scripts', 'webrad-project.xml')] : []),
       jetBrainsMonoLicensePath,
       path.resolve('node_modules', 'esbuild'),
       path.resolve('node_modules', '@esbuild', `${process.platform}-${process.arch}`),
@@ -145,6 +181,9 @@ const config: ForgeConfig = {
     new MakerZIP({}, ['darwin']),
     new MakerDeb({
       options: {
+        ...linuxProjectOptions,
+        depends: ['shared-mime-info', 'desktop-file-utils'],
+        scripts: { postinst: linuxAssociationScript, postrm: linuxAssociationScript },
         name: 'webrad',
         productName: 'WebRad',
         bin: 'WebRad',
@@ -156,6 +195,8 @@ const config: ForgeConfig = {
     }),
     new MakerRpm({
       options: {
+        ...rpmProjectOptions,
+        requires: ['shared-mime-info', 'desktop-file-utils'],
         name: 'webrad',
         productName: 'WebRad',
         bin: 'WebRad',

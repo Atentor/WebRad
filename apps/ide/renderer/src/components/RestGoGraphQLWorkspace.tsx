@@ -11,9 +11,10 @@ import {
   normalizeWebDataGridEditorFieldLabels,
   WEB_DATA_GRID_LABEL_MAX_LENGTH,
 } from '@webrad/runtime/data-grid-labels';
-import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import type { RestGoAdminGraphQLDatabase } from '../../../shared/restgo-admin';
 import { Icon } from './Icon';
+import { RestGoPanelHeader, RestGoPanelTabs } from './RestGoPanelNavigation';
 import {
   RemoveField,
   RestGoGraphQLConditionGroup,
@@ -43,6 +44,22 @@ const KINDS = {
   delete: 'Delete',
 } as const satisfies Record<GraphQLAction, string>;
 
+const ACTION_DESCRIPTIONS: Record<GraphQLAction, string> = {
+  query: 'Read records',
+  insert: 'Add records',
+  update: 'Edit records',
+  delete: 'Remove records',
+};
+
+const sortDirectionLabels = new Map([
+  ['Asc', 'Ascending'],
+  ['Desc', 'Descending'],
+  ['AscNullsFirst', 'Ascending · nulls first'],
+  ['AscNullsLast', 'Ascending · nulls last'],
+  ['DescNullsFirst', 'Descending · nulls first'],
+  ['DescNullsLast', 'Descending · nulls last'],
+]);
+
 interface RestGoGraphQLWorkspaceProps {
   readonly active: boolean;
   readonly baseUrl: string;
@@ -50,6 +67,7 @@ interface RestGoGraphQLWorkspaceProps {
   readonly refreshVersion: number;
   readonly operations: readonly ProjectGraphQLOperation[];
   readonly onSave?: (operations: readonly ProjectGraphQLOperation[]) => void | Promise<void>;
+  readonly onNotice: (message: string) => void;
   readonly onDirtyChange: (dirty: boolean) => void;
   readonly onMetadataFailure: () => void;
 }
@@ -61,6 +79,7 @@ export function RestGoGraphQLWorkspace({
   refreshVersion,
   operations,
   onSave,
+  onNotice,
   onDirtyChange,
   onMetadataFailure,
 }: RestGoGraphQLWorkspaceProps): ReactElement {
@@ -87,11 +106,11 @@ export function RestGoGraphQLWorkspace({
   const [draft, setDraft] = useState<GraphQLTableDraft | null>(null);
   const [baseline, setBaseline] = useState<GraphQLTableDraft | null>(null);
   const [disabledActions, setDisabledActions] = useState<GraphQLTableDraft['actions']>({});
-  const [selectedOperationId, setSelectedOperationId] = useState<string>();
+  const [selectedTab, setSelectedTab] = useState('overview');
+  const editorId = useId();
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const enabled = GRAPHQL_ACTIONS.flatMap((kind) => draft?.actions[kind] ?? []);
   const database = databases.find((item) => item.slug === draft?.database);
   const databaseId = database?.id;
@@ -112,24 +131,27 @@ export function RestGoGraphQLWorkspace({
   }, [schema]);
   const tableChoices = draft ? tables?.get(draft.table) : undefined;
   const lookupQueries = useMemo(() => operations.filter(canUseGraphQLEditorLookup), [operations]);
-  const labelFields = [
-    ...new Set([
-      ...enabled.flatMap(({ spec }) => [
-        ...spec.selectionPaths.filter((path) => !path.includes('.')),
-        ...spec.inputs.map(({ field }) => field),
-      ]),
-      ...GRAPHQL_ACTIONS.flatMap((kind) =>
-        (tableChoices?.[kind] ?? []).flatMap(({ rootField, inputs }) => [
-          ...(schema
-            ? describeGraphQLSelectionFields(schema, rootField, kind)
-                .filter(({ selectionKind }) => selectionKind === 'field')
-                .map(({ path }) => path)
-            : []),
-          ...inputs.map(({ field }) => field),
-        ]),
-      ),
-    ]),
-  ];
+  const labelFields =
+    selectedTab === 'labels'
+      ? [
+          ...new Set([
+            ...enabled.flatMap(({ spec }) => [
+              ...spec.selectionPaths.filter((path) => !path.includes('.')),
+              ...spec.inputs.map(({ field }) => field),
+            ]),
+            ...GRAPHQL_ACTIONS.flatMap((kind) =>
+              (tableChoices?.[kind] ?? []).flatMap(({ rootField, inputs }) => [
+                ...(schema
+                  ? describeGraphQLSelectionFields(schema, rootField, kind)
+                      .filter(({ selectionKind }) => selectionKind === 'field')
+                      .map(({ path }) => path)
+                  : []),
+                ...inputs.map(({ field }) => field),
+              ]),
+            ),
+          ]),
+        ]
+      : [];
   const dirty =
     draft !== null &&
     (baseline === null ||
@@ -153,7 +175,19 @@ export function RestGoGraphQLWorkspace({
   const availableTables = [...(tables?.keys() ?? [])]
     .filter((table) => !configuredTables.has(table))
     .sort((left, right) => left.localeCompare(right));
-  const selectedOperation = enabled.find(({ id }) => id === selectedOperationId) ?? enabled[0];
+  const tabs = [
+    { id: 'overview', label: 'Overview' },
+    ...enabled.map(({ id, name, spec }) => ({
+      id: `action-${id}`,
+      label:
+        (draft?.actions[spec.kind]?.length ?? 0) > 1
+          ? `${KINDS[spec.kind]} · ${name}`
+          : KINDS[spec.kind],
+    })),
+    ...(draft?.table ? [{ id: 'labels', label: 'Field labels' }] : []),
+  ];
+  const activeTab = tabs.find(({ id }) => id === selectedTab)?.id ?? 'overview';
+  const selectedOperation = enabled.find(({ id }) => `action-${id}` === activeTab);
   const selectedChoices = selectedOperation
     ? tableChoices?.[selectedOperation.spec.kind]
     : undefined;
@@ -212,17 +246,12 @@ export function RestGoGraphQLWorkspace({
     };
   }, [active, databaseId, baseUrl, refreshVersion, onMetadataFailure]);
 
-  const selectDraft = (
-    next: GraphQLTableDraft | null,
-    saved: boolean,
-    operationId?: string,
-  ): void => {
+  const selectDraft = (next: GraphQLTableDraft | null, saved: boolean, tab = 'overview'): void => {
     setDraft(next);
     setBaseline(saved ? next : null);
     setDisabledActions({});
-    setSelectedOperationId(operationId);
+    setSelectedTab(tab);
     setError('');
-    setNotice('');
   };
 
   const create = (): void => {
@@ -250,7 +279,6 @@ export function RestGoGraphQLWorkspace({
       }
       if (!next) return;
       actions[kind] = next;
-      setSelectedOperationId(next[0]?.id);
     } else {
       const disabled = actions[kind];
       if (disabled) setDisabledActions({ ...disabledActions, [kind]: disabled });
@@ -286,7 +314,6 @@ export function RestGoGraphQLWorkspace({
     event.preventDefault();
     if (!canSave || !draft || !onSave) return;
     setError('');
-    setNotice('');
     setSaving(true);
     try {
       const previous = operations.filter(
@@ -326,7 +353,7 @@ export function RestGoGraphQLWorkspace({
           }
           allNames.add(name.toLowerCase());
         } catch (reason) {
-          setSelectedOperationId(id);
+          setSelectedTab(`action-${id}`);
           throw new Error(`${KINDS[spec.kind]} · ${endpointName}: ${restGoErrorMessage(reason)}`, {
             cause: reason,
           });
@@ -348,9 +375,9 @@ export function RestGoGraphQLWorkspace({
       selectDraft(
         saved.length ? editGraphQLTable({ ...draft, name: endpointName, operations: saved }) : null,
         true,
-        selectedOperation?.id,
+        activeTab,
       );
-      setNotice('GraphQL endpoint applied. Save the project to keep the changes.');
+      onNotice('GraphQL endpoint applied. Save the project to keep the changes.');
     } catch (reason) {
       setError(restGoErrorMessage(reason));
     } finally {
@@ -427,11 +454,6 @@ export function RestGoGraphQLWorkspace({
             {catalogError}
           </p>
         )}
-        {notice && (
-          <p className="wr-restgo-graphql-message" role="status">
-            {notice}
-          </p>
-        )}
         {!draft ? (
           <div className="wr-restgo-empty-state">
             <Icon name="waypoints" />
@@ -439,8 +461,8 @@ export function RestGoGraphQLWorkspace({
             {!catalogLoading && !catalogError && !databases.length && (
               <p>No GraphQL databases are published in this RestGO instance.</p>
             )}
-            {databases.length > 0 && (
-              <p>Choose a published table and enable the actions your application needs.</p>
+            {!operations.length && databases.length > 0 && (
+              <p>Click New to choose a published table and enable its actions.</p>
             )}
             {error && (
               <p className="wr-restgo-graphql-error" role="alert">
@@ -456,276 +478,337 @@ export function RestGoGraphQLWorkspace({
               void save(event);
             }}
           >
-            <fieldset disabled={saving} className="wr-restgo-graphql-body">
-              <section className="wr-restgo-graphql-table">
-                <div className="wr-restgo-graphql-section-heading">
-                  <h2>{baseline ? 'GraphQL endpoint' : 'New GraphQL endpoint'}</h2>
-                  {database && (
-                    <code className="wr-restgo-graphql-endpoint">{database.endpoint}</code>
-                  )}
-                </div>
-                <div className="wr-restgo-graphql-operation-fields">
-                  <label>
-                    Published database
-                    <select
-                      aria-label="GraphQL database"
-                      disabled={baseline !== null}
-                      value={draft.database}
-                      onChange={(event) => {
-                        const next = databases.find(
-                          (entry) => entry.slug === event.currentTarget.value,
-                        );
-                        if (next)
-                          selectDraft(
-                            {
-                              ...draft,
-                              database: next.slug,
-                              table: '',
-                              actions: {},
-                              fieldLabels: {},
-                            },
-                            false,
-                          );
-                      }}
-                    >
-                      {!database && (
-                        <option value={draft.database}>{draft.database} (unavailable)</option>
-                      )}
-                      {databases.map((entry) => (
-                        <option key={entry.id} value={entry.slug}>
-                          {entry.name} ({entry.slug})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Table
-                    <select
-                      aria-label="GraphQL table"
-                      required
-                      disabled={baseline !== null || !tables}
-                      value={draft.table}
-                      onChange={(event) => {
-                        const table = event.currentTarget.value;
-                        selectDraft(
-                          {
-                            ...draft,
-                            name: !draft.name || draft.name === draft.table ? table : draft.name,
-                            table,
-                            actions: {},
-                            fieldLabels: {},
-                          },
-                          false,
-                        );
-                      }}
-                    >
-                      <option value="">Choose a published table</option>
-                      {draft.table && !availableTables.includes(draft.table) && (
-                        <option value={draft.table}>{draft.table}</option>
-                      )}
-                      {availableTables.map((table) => (
-                        <option key={table} value={table}>
-                          {table}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Endpoint name
-                    <input
-                      aria-label="GraphQL endpoint name"
-                      required
-                      maxLength={256}
-                      value={draft.name}
-                      onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })}
-                    />
-                  </label>
-                </div>
-                {!database && !catalogLoading && <p role="status">This database is unavailable.</p>}
-                {database && !currentSchemaState && <p role="status">Loading published schema…</p>}
-                {currentSchemaState?.error && (
-                  <p role="alert" className="wr-restgo-graphql-error">
-                    {currentSchemaState.error}
+            <RestGoPanelHeader
+              className="wr-restgo-graphql-editor-header"
+              icon="waypoints"
+              title={baseline ? baseline.name : 'New GraphQL endpoint'}
+              detail={
+                draft.table ? `${draft.database} / ${draft.table}` : 'Choose a published table'
+              }
+            >
+              <RestGoPanelTabs
+                id={editorId}
+                label="Endpoint settings"
+                className="wr-restgo-graphql-tabs"
+                tabs={tabs}
+                active={activeTab}
+                disabled={saving}
+                onSelect={setSelectedTab}
+              />
+            </RestGoPanelHeader>
+            <div
+              key={activeTab}
+              id={`${editorId}-panel`}
+              className="wr-restgo-graphql-panel"
+              role="tabpanel"
+              aria-labelledby={`${editorId}-tab-${activeTab}`}
+              tabIndex={0}
+            >
+              <fieldset disabled={saving} className="wr-restgo-graphql-body">
+                {!database && !catalogLoading && (
+                  <p className="wr-restgo-graphql-schema-status" role="status">
+                    This database is unavailable.
                   </p>
                 )}
-                {schemaError && (
-                  <p role="alert" className="wr-restgo-graphql-error">
-                    {schemaError}
+                {database && !currentSchemaState && (
+                  <p className="wr-restgo-graphql-schema-status" role="status">
+                    Loading published schema…
                   </p>
                 )}
-                {tables?.size === 0 && <p role="status">The published schema has no tables.</p>}
-                {!baseline && !!tables?.size && availableTables.length === 0 && (
-                  <p role="status">All published tables in this database are already configured.</p>
+                {(currentSchemaState?.error || schemaError) && (
+                  <p
+                    role="alert"
+                    className="wr-restgo-graphql-error wr-restgo-graphql-schema-status"
+                  >
+                    {currentSchemaState?.error || schemaError}
+                  </p>
                 )}
-                {draft.table && (
-                  <fieldset className="wr-restgo-graphql-action-picker">
-                    <legend>Enabled actions</legend>
-                    {GRAPHQL_ACTIONS.map((kind) => {
-                      const checked = !!draft.actions[kind]?.length;
-                      const unavailable = !tableChoices?.[kind]?.length;
-                      return (
-                        <label className="wr-restgo-graphql-check" key={kind}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Enable ${KINDS[kind]}`}
-                            checked={checked}
-                            disabled={!checked && !disabledActions[kind] && unavailable}
-                            onChange={(event) => changeAction(kind, event.currentTarget.checked)}
-                          />
-                          <span>
-                            {KINDS[kind]}
-                            {unavailable && tables && <small>Unavailable</small>}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </fieldset>
-                )}
-                {labelFields.length > 0 && (
-                  <section className="wr-restgo-graphql-setting">
-                    <h3>Field display names</h3>
-                    <p>Used in the Data Grid add and edit dialogs.</p>
-                    <div className="wr-restgo-graphql-operation-fields">
-                      {labelFields.map((field) => (
-                        <label key={field}>
-                          {field}
-                          <input
-                            aria-label={`Display name for ${field}`}
-                            value={draft.fieldLabels[`/${field}`] ?? ''}
-                            placeholder={field}
-                            maxLength={WEB_DATA_GRID_LABEL_MAX_LENGTH}
-                            onChange={(event) =>
-                              setDraft({
-                                ...draft,
-                                fieldLabels: {
-                                  ...draft.fieldLabels,
-                                  [`/${field}`]: event.currentTarget.value,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </section>
-              {selectedOperation && (
-                <section className="wr-restgo-graphql-settings">
-                  <div className="wr-restgo-graphql-section-heading">
-                    <h2>{KINDS[selectedOperation.spec.kind]} settings</h2>
-                    {enabled.length > 1 && (
-                      <div
-                        className="wr-restgo-graphql-action-settings"
-                        role="group"
-                        aria-label="Configure enabled actions"
-                      >
-                        {enabled.map(({ id, name, spec }) => (
-                          <button
-                            key={id}
-                            type="button"
-                            className="wr-restgo-button"
-                            aria-pressed={id === selectedOperation.id}
-                            onClick={() => setSelectedOperationId(id)}
-                          >
-                            {KINDS[spec.kind]}
-                            {(draft.actions[spec.kind]?.length ?? 0) > 1 && ` · ${name}`}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  {!!selectedChoices?.length && (!choice || selectedChoices.length > 1) && (
+                {activeTab === 'overview' && (
+                  <section className="wr-restgo-graphql-table">
+                    <h3>Endpoint details</h3>
                     <div className="wr-restgo-graphql-operation-fields">
                       <label>
-                        Published operation
+                        Published database
                         <select
-                          value={selectedOperation.spec.rootField}
+                          aria-label="GraphQL database"
+                          disabled={baseline !== null}
+                          value={draft.database}
                           onChange={(event) => {
-                            const next = selectedChoices.find(
-                              ({ rootField }) => rootField === event.currentTarget.value,
+                            const next = databases.find(
+                              (entry) => entry.slug === event.currentTarget.value,
                             );
-                            if (next && schema)
-                              updateOperation({
-                                ...selectedOperation,
-                                spec: newGraphQLSpec(
-                                  selectedOperation.spec.kind,
-                                  selectedOperation.spec.pageSize,
-                                  next,
-                                  describeGraphQLSelectionFields(
-                                    schema,
-                                    next.rootField,
-                                    selectedOperation.spec.kind,
-                                  ).filter(({ selectionKind }) => selectionKind === 'field'),
-                                ),
-                              });
+                            if (next)
+                              selectDraft(
+                                {
+                                  ...draft,
+                                  database: next.slug,
+                                  table: '',
+                                  actions: {},
+                                  fieldLabels: {},
+                                },
+                                false,
+                              );
                           }}
                         >
-                          {!choice && (
-                            <option value={selectedOperation.spec.rootField}>
-                              {selectedOperation.spec.rootField} (unavailable)
-                            </option>
+                          {!database && (
+                            <option value={draft.database}>{draft.database} (unavailable)</option>
                           )}
-                          {selectedChoices.map(({ rootField }) => (
-                            <option key={rootField}>{rootField}</option>
+                          {databases.map((entry) => (
+                            <option key={entry.id} value={entry.slug}>
+                              {entry.name} ({entry.slug})
+                            </option>
                           ))}
                         </select>
                       </label>
+                      <label>
+                        Table
+                        <select
+                          aria-label="GraphQL table"
+                          required
+                          disabled={baseline !== null || !tables}
+                          value={draft.table}
+                          onChange={(event) => {
+                            const table = event.currentTarget.value;
+                            selectDraft(
+                              {
+                                ...draft,
+                                name:
+                                  !draft.name || draft.name === draft.table ? table : draft.name,
+                                table,
+                                actions: {},
+                                fieldLabels: {},
+                              },
+                              false,
+                            );
+                          }}
+                        >
+                          <option value="">Choose a published table</option>
+                          {draft.table && !availableTables.includes(draft.table) && (
+                            <option value={draft.table}>{draft.table}</option>
+                          )}
+                          {availableTables.map((table) => (
+                            <option key={table} value={table}>
+                              {table}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Endpoint name
+                        <input
+                          aria-label="GraphQL endpoint name"
+                          required
+                          maxLength={256}
+                          value={draft.name}
+                          onChange={(event) =>
+                            setDraft({ ...draft, name: event.currentTarget.value })
+                          }
+                        />
+                      </label>
                     </div>
-                  )}
-                  {!choice && tables && (
-                    <p role="status">The saved operation is unavailable in the published schema.</p>
-                  )}
-                  {(draft.actions[selectedOperation.spec.kind]?.length ?? 0) > 1 && (
-                    <button
-                      type="button"
-                      className="wr-restgo-button is-danger wr-restgo-graphql-remove-variant"
-                      onClick={() => {
-                        const { kind } = selectedOperation.spec;
-                        const remaining =
-                          draft.actions[kind]?.filter(({ id }) => id !== selectedOperation.id) ??
-                          [];
-                        setDraft({ ...draft, actions: { ...draft.actions, [kind]: remaining } });
-                      }}
-                    >
-                      <Icon name="delete" /> Remove this operation
-                    </button>
-                  )}
-                  {choice && database && schema && (
-                    <GraphQLOperationFields
-                      key={`${selectedOperation.id}:${selectedOperation.spec.rootField}`}
-                      draft={selectedOperation}
-                      database={database}
-                      choice={choice}
-                      schema={schema}
-                      lookupQueries={lookupQueries}
-                      onChange={(spec) => updateOperation({ ...selectedOperation, spec })}
-                    />
-                  )}
-                </section>
-              )}
-            </fieldset>
-            {error && (
-              <p className="wr-restgo-graphql-message wr-restgo-graphql-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="wr-restgo-graphql-editor-actions">
-              <button
-                type="button"
-                className="wr-restgo-button"
-                disabled={saving}
-                onClick={() => (dirty ? selectDraft(baseline, true) : selectDraft(null, false))}
-              >
-                {dirty ? 'Discard changes' : 'Close'}
-              </button>
-              <button type="submit" className="wr-restgo-button is-primary" disabled={!canSave}>
-                <Icon name="save" /> Save endpoint
-              </button>
+                    {database && (
+                      <code className="wr-restgo-graphql-endpoint">{database.endpoint}</code>
+                    )}
+                    {tables?.size === 0 && <p role="status">The published schema has no tables.</p>}
+                    {!baseline && !!tables?.size && availableTables.length === 0 && (
+                      <p role="status">
+                        All published tables in this database are already configured.
+                      </p>
+                    )}
+                    {draft.table && (
+                      <fieldset className="wr-restgo-graphql-action-picker">
+                        <legend>Actions</legend>
+                        {enabled.length > 0 && <p>Open an action’s tab to configure it.</p>}
+                        {GRAPHQL_ACTIONS.map((kind) => {
+                          const checked = !!draft.actions[kind]?.length;
+                          const unavailable = !tableChoices?.[kind]?.length;
+                          return (
+                            <label className="wr-restgo-graphql-check" key={kind}>
+                              <input
+                                type="checkbox"
+                                aria-label={`Enable ${KINDS[kind]}`}
+                                checked={checked}
+                                disabled={!checked && !disabledActions[kind] && unavailable}
+                                onChange={(event) =>
+                                  changeAction(kind, event.currentTarget.checked)
+                                }
+                              />
+                              <span className="wr-restgo-graphql-action-text">
+                                <strong>{KINDS[kind]}</strong>
+                                <small>
+                                  {unavailable && tables && !checked
+                                    ? 'Unavailable'
+                                    : ACTION_DESCRIPTIONS[kind]}
+                                </small>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </fieldset>
+                    )}
+                  </section>
+                )}
+                {activeTab === 'labels' && (
+                  <GraphQLFieldLabels
+                    fields={labelFields}
+                    labels={draft.fieldLabels}
+                    onChange={(field, value) =>
+                      setDraft({
+                        ...draft,
+                        fieldLabels: { ...draft.fieldLabels, [`/${field}`]: value },
+                      })
+                    }
+                  />
+                )}
+                {selectedOperation && (
+                  <section className="wr-restgo-graphql-settings">
+                    {!!selectedChoices?.length && (!choice || selectedChoices.length > 1) && (
+                      <div className="wr-restgo-graphql-operation-fields">
+                        <label>
+                          Published operation
+                          <select
+                            value={selectedOperation.spec.rootField}
+                            onChange={(event) => {
+                              const next = selectedChoices.find(
+                                ({ rootField }) => rootField === event.currentTarget.value,
+                              );
+                              if (next && schema)
+                                updateOperation({
+                                  ...selectedOperation,
+                                  spec: newGraphQLSpec(
+                                    selectedOperation.spec.kind,
+                                    selectedOperation.spec.pageSize,
+                                    next,
+                                    describeGraphQLSelectionFields(
+                                      schema,
+                                      next.rootField,
+                                      selectedOperation.spec.kind,
+                                    ).filter(({ selectionKind }) => selectionKind === 'field'),
+                                  ),
+                                });
+                            }}
+                          >
+                            {!choice && (
+                              <option value={selectedOperation.spec.rootField}>
+                                {selectedOperation.spec.rootField} (unavailable)
+                              </option>
+                            )}
+                            {selectedChoices.map(({ rootField }) => (
+                              <option key={rootField}>{rootField}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                    {!choice && tables && (
+                      <p role="status">
+                        The saved operation is unavailable in the published schema.
+                      </p>
+                    )}
+                    {(draft.actions[selectedOperation.spec.kind]?.length ?? 0) > 1 && (
+                      <button
+                        type="button"
+                        className="wr-restgo-button is-danger wr-restgo-graphql-remove-variant"
+                        onClick={() => {
+                          const { kind } = selectedOperation.spec;
+                          const remaining =
+                            draft.actions[kind]?.filter(({ id }) => id !== selectedOperation.id) ??
+                            [];
+                          setDraft({ ...draft, actions: { ...draft.actions, [kind]: remaining } });
+                        }}
+                      >
+                        <Icon name="delete" /> Remove this operation
+                      </button>
+                    )}
+                    {choice && database && schema && (
+                      <GraphQLOperationFields
+                        key={`${selectedOperation.id}:${selectedOperation.spec.rootField}`}
+                        draft={selectedOperation}
+                        database={database}
+                        choice={choice}
+                        schema={schema}
+                        lookupQueries={lookupQueries}
+                        onChange={(spec) => updateOperation({ ...selectedOperation, spec })}
+                      />
+                    )}
+                  </section>
+                )}
+              </fieldset>
             </div>
+            <footer className="wr-restgo-graphql-editor-footer wr-restgo-panel-footer">
+              {error && (
+                <p className="wr-restgo-graphql-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="wr-restgo-graphql-editor-actions">
+                <span className="wr-restgo-graphql-save-state" aria-live="polite">
+                  {saving ? 'Saving…' : dirty ? 'Unsaved changes' : ''}
+                </span>
+                <button
+                  type="button"
+                  className="wr-restgo-button"
+                  disabled={saving}
+                  onClick={() => (dirty ? selectDraft(baseline, true) : selectDraft(null, false))}
+                >
+                  {dirty ? 'Discard changes' : 'Close'}
+                </button>
+                <button type="submit" className="wr-restgo-button is-primary" disabled={!canSave}>
+                  <Icon name="save" /> Save endpoint
+                </button>
+              </div>
+            </footer>
           </form>
         )}
       </div>
+    </section>
+  );
+}
+
+interface GraphQLFieldLabelsProps {
+  readonly fields: readonly string[];
+  readonly labels: Readonly<Record<string, string>>;
+  readonly onChange: (field: string, value: string) => void;
+}
+
+function GraphQLFieldLabels({ fields, labels, onChange }: GraphQLFieldLabelsProps): ReactElement {
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visibleFields = fields.filter((field) => field.toLowerCase().includes(query));
+  return (
+    <section className="wr-restgo-graphql-labels">
+      <h3>Field display names</h3>
+      <p>Used in Data Grid add and edit dialogs. Blank labels use the field name.</p>
+      {fields.length > 0 && (
+        <label className="wr-restgo-graphql-tree-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="Search field labels"
+            placeholder="Search field names"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
+        </label>
+      )}
+      {visibleFields.length > 0 ? (
+        <div className="wr-restgo-graphql-label-list">
+          {visibleFields.map((field) => (
+            <label key={field} className="wr-restgo-graphql-label-row">
+              <code>{field}</code>
+              <input
+                aria-label={`Display name for ${field}`}
+                value={labels[`/${field}`] ?? ''}
+                placeholder={field}
+                maxLength={WEB_DATA_GRID_LABEL_MAX_LENGTH}
+                onChange={(event) => onChange(field, event.currentTarget.value)}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <p role="status">{fields.length === 0 ? 'No fields available.' : 'No matching fields.'}</p>
+      )}
     </section>
   );
 }
@@ -747,30 +830,11 @@ function GraphQLOperationFields({
   lookupQueries,
   onChange,
 }: OperationFieldsProps): ReactElement {
-  const availableOrder = choice.orderBy.filter(
-    (available) => !spec.orderBy.some((order) => order.field === available.field),
-  );
-  const firstOrder = availableOrder[0];
-  const firstDirection = firstOrder?.directions[0];
   return (
     <>
-      {choice.inputs.length > 0 && (
-        <section className="wr-restgo-graphql-setting">
-          <h3>Values to write</h3>
-          <RestGoGraphQLMutationInputs
-            operation={choice}
-            inputs={spec.inputs}
-            lookupQueries={lookupQueries}
-            onChange={(inputs) => onChange({ ...spec, inputs })}
-          />
-        </section>
-      )}
       {(choice.filters.length > 0 || spec.conditions.items.length > 0) && (
         <section className="wr-restgo-graphql-setting">
           <h3>Conditions</h3>
-          {(spec.kind === 'update' || spec.kind === 'delete') && (
-            <p>Set a condition that selects the record to change.</p>
-          )}
           <RestGoGraphQLConditionGroup
             group={spec.conditions}
             operation={choice}
@@ -779,24 +843,88 @@ function GraphQLOperationFields({
           />
         </section>
       )}
-      <section className="wr-restgo-graphql-setting">
-        <h3>Return fields</h3>
-        <RestGoGraphQLSelectionTree
-          schema={schema}
-          rootField={choice.rootField}
-          table={choice.table}
-          kind={spec.kind}
-          selectionPaths={spec.selectionPaths}
-          onChange={(selectionPaths) => onChange({ ...spec, selectionPaths })}
-        />
-      </section>
-      {(choice.orderBy.length > 0 || choice.pagination) && (
+      {(choice.inputs.length > 0 || spec.inputs.length > 0) && (
         <section className="wr-restgo-graphql-setting">
-          <h3>{choice.orderBy.length > 0 ? 'Sort and paginate' : 'Pagination'}</h3>
+          <h3>Fields to write</h3>
+          <RestGoGraphQLMutationInputs
+            operation={choice}
+            inputs={spec.inputs}
+            lookupQueries={lookupQueries}
+            onChange={(inputs) => onChange({ ...spec, inputs })}
+          />
+        </section>
+      )}
+      <div className="wr-restgo-graphql-setting wr-restgo-graphql-result-layout">
+        <section className="wr-restgo-graphql-return-fields">
+          <h3>Return fields</h3>
+          <RestGoGraphQLSelectionTree
+            schema={schema}
+            rootField={choice.rootField}
+            table={choice.table}
+            kind={spec.kind}
+            selectionPaths={spec.selectionPaths}
+            onChange={(selectionPaths) => onChange({ ...spec, selectionPaths })}
+          />
+        </section>
+        {(choice.orderBy.length > 0 || spec.orderBy.length > 0 || choice.pagination) && (
+          <GraphQLResultOptions
+            spec={spec}
+            choice={choice}
+            maxPageSize={database.maxPageSize}
+            onChange={onChange}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+function GraphQLResultOptions({
+  spec,
+  choice,
+  maxPageSize,
+  onChange,
+}: {
+  readonly spec: OperationDraft['spec'];
+  readonly choice: GraphQLOperationChoice;
+  readonly maxPageSize: number;
+  readonly onChange: OperationFieldsProps['onChange'];
+}): ReactElement {
+  const availableOrder = choice.orderBy.filter(
+    (available) => !spec.orderBy.some((order) => order.field === available.field),
+  );
+  const firstOrder = availableOrder[0];
+  const firstDirection = firstOrder?.directions[0];
+  return (
+    <div className="wr-restgo-graphql-result-options">
+      {(choice.orderBy.length > 0 || spec.orderBy.length > 0) && (
+        <section className="wr-restgo-graphql-sort">
+          <div className="wr-restgo-graphql-sort-heading">
+            <h3>Sort order</h3>
+            <button
+              type="button"
+              className="wr-restgo-button is-quiet"
+              disabled={!firstOrder || !firstDirection}
+              onClick={() =>
+                firstOrder &&
+                firstDirection &&
+                onChange({
+                  ...spec,
+                  orderBy: [
+                    ...spec.orderBy,
+                    { field: firstOrder.field, direction: firstDirection },
+                  ],
+                })
+              }
+            >
+              <Icon name="add" /> Add sort field
+            </button>
+          </div>
+          {spec.orderBy.length === 0 && <p>No sort fields configured.</p>}
           {spec.orderBy.map((order, index) => {
             const field = choice.orderBy.find((item) => item.field === order.field);
             return (
-              <div key={order.field} className="wr-restgo-graphql-row-fields">
+              <div key={order.field} className="wr-restgo-graphql-sort-row">
                 <label>
                   Sort field
                   <select
@@ -839,10 +967,14 @@ function GraphQLOperationFields({
                     }}
                   >
                     {!field?.directions.includes(order.direction) && (
-                      <option value={order.direction}>{order.direction} (unavailable)</option>
+                      <option value={order.direction}>
+                        {sortDirectionLabels.get(order.direction) ?? order.direction} (unavailable)
+                      </option>
                     )}
                     {field?.directions.map((direction) => (
-                      <option key={direction}>{direction}</option>
+                      <option key={direction} value={direction}>
+                        {sortDirectionLabels.get(direction) ?? direction}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -855,46 +987,27 @@ function GraphQLOperationFields({
               </div>
             );
           })}
-          <div className="wr-restgo-graphql-pagination">
-            {choice.orderBy.length > 0 && (
-              <button
-                type="button"
-                className="wr-restgo-button"
-                disabled={!firstOrder || !firstDirection}
-                onClick={() =>
-                  firstOrder &&
-                  firstDirection &&
-                  onChange({
-                    ...spec,
-                    orderBy: [
-                      ...spec.orderBy,
-                      { field: firstOrder.field, direction: firstDirection },
-                    ],
-                  })
-                }
-              >
-                <Icon name="add" /> Add sort field
-              </button>
-            )}
-            {choice.pagination && (
-              <label className="wr-restgo-graphql-page-size">
-                <span>Records per page</span>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={database.maxPageSize}
-                  value={spec.pageSize || ''}
-                  onChange={(event) =>
-                    onChange({ ...spec, pageSize: Number(event.currentTarget.value) })
-                  }
-                />
-                <small>Maximum {database.maxPageSize}</small>
-              </label>
-            )}
-          </div>
         </section>
       )}
-    </>
+      {choice.pagination && (
+        <section>
+          <h3>Pagination</h3>
+          <label className="wr-restgo-graphql-page-size">
+            <span>Records per page</span>
+            <input
+              type="number"
+              required
+              min={1}
+              max={maxPageSize}
+              value={spec.pageSize || ''}
+              onChange={(event) =>
+                onChange({ ...spec, pageSize: Number(event.currentTarget.value) })
+              }
+            />
+            <small>Maximum {maxPageSize}</small>
+          </label>
+        </section>
+      )}
+    </div>
   );
 }

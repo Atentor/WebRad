@@ -1,4 +1,13 @@
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from 'react';
 import type {
   RestGoAdminCatalog,
   RestGoAdminEndpoint,
@@ -9,8 +18,8 @@ import type {
 } from '../../../shared/restgo-admin';
 import { Icon } from './Icon';
 import { restGoErrorMessage, type RestGoEndpointGroup } from './restgo-workspace-model';
-import { RestGoSqlDialog } from './RestGoSqlDialog';
 import { RestGoEndpointPublication } from './RestGoEndpointPublication';
+import { RestGoPanelHeader, RestGoPanelTabs } from './RestGoPanelNavigation';
 
 const METHODS: readonly RestGoAdminHttpMethod[] = [
   'GET',
@@ -21,6 +30,12 @@ const METHODS: readonly RestGoAdminHttpMethod[] = [
   'HEAD',
   'OPTIONS',
 ];
+
+const RestGoSqlEditor = lazy(() =>
+  import('./RestGoSqlEditor').then(({ RestGoSqlEditor }) => ({ default: RestGoSqlEditor })),
+);
+
+type EndpointTab = 'overview' | 'publication' | RestGoAdminHttpMethod;
 
 interface MethodDraft {
   readonly method: RestGoAdminHttpMethod;
@@ -41,6 +56,7 @@ export interface RestGoEndpointDraft {
 }
 
 interface RestGoEndpointEditorProps {
+  readonly theme: 'light' | 'dark';
   readonly group: RestGoEndpointGroup | null;
   readonly catalog: RestGoAdminCatalog;
   readonly busy: boolean;
@@ -81,12 +97,9 @@ export function RestGoEndpointEditor(props: RestGoEndpointEditorProps): ReactEle
   const [activeMethod, setActiveMethod] = useState<RestGoAdminHttpMethod>(
     group?.endpoints[0]?.metodo ?? 'GET',
   );
+  const [tab, setTab] = useState<EndpointTab>('overview');
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sqlDialog, setSqlDialog] = useState<{
-    readonly method: RestGoAdminHttpMethod;
-    readonly script: string;
-  } | null>(null);
   const [publicationPending, setPublicationPending] = useState(false);
   useEffect(() => {
     onDirtyChange(dirty || publicationPending);
@@ -104,6 +117,21 @@ export function RestGoEndpointEditor(props: RestGoEndpointEditorProps): ReactEle
     [catalog.endpoints, group],
   );
   const currentEndpoint = liveEndpoints.find((entry) => entry.metodo === activeMethod);
+  const tabs = [
+    { id: 'overview' as const, label: 'Overview' },
+    ...methods.map(({ method, configured }) => ({
+      id: method,
+      label: method,
+      suffix: configured ? (
+        <span className="wr-restgo-method-configured" aria-label="Configured" />
+      ) : undefined,
+    })),
+    { id: 'publication' as const, label: 'Publication' },
+  ];
+  const selectTab = (next: EndpointTab): void => {
+    setTab(next);
+    if (next !== 'overview' && next !== 'publication') setActiveMethod(next);
+  };
 
   const markDirty = (): void => {
     setDirty(true);
@@ -128,29 +156,37 @@ export function RestGoEndpointEditor(props: RestGoEndpointEditorProps): ReactEle
     const normalizedSlug = slug.trim();
     const parsedVersion = Number(version);
     if (!/^[A-Za-z0-9_-]{1,30}$/.test(normalizedSlug)) {
+      selectTab('overview');
       setError('Use an endpoint slug with 1–30 letters, numbers, underscores, or hyphens.');
       return;
     }
     if (!Number.isSafeInteger(parsedVersion) || parsedVersion < 1) {
+      selectTab('overview');
       setError('Choose a positive integer API version.');
       return;
     }
     const configured = methods.filter((method) => method.configured);
     if (configured.length === 0) {
+      selectTab(activeMethod);
       setError('Configure at least one HTTP method.');
       return;
     }
     for (const method of configured) {
       if (method.type === 'normal' && method.script.trim().length === 0) {
-        setActiveMethod(method.method);
+        selectTab(method.method);
         setError(`Enter the SQL script for ${method.method}.`);
+        return;
+      }
+      if (method.type === 'normal' && method.script.length > 1_000_000) {
+        selectTab(method.method);
+        setError(`Keep the SQL script for ${method.method} at 1,000,000 characters or fewer.`);
         return;
       }
       if (
         method.type === 'operation' &&
         !catalog.operations.some((entry) => String(entry.id) === method.operationId)
       ) {
-        setActiveMethod(method.method);
+        selectTab(method.method);
         setError(`Select an API Operation for ${method.method}.`);
         return;
       }
@@ -189,347 +225,307 @@ export function RestGoEndpointEditor(props: RestGoEndpointEditorProps): ReactEle
   };
 
   return (
-    <div className="wr-restgo-endpoint-editor">
-      <div className="wr-restgo-subheading">
-        <div>
-          <h2>{group ? group.slug : 'New endpoint'}</h2>
-          <p>Configure the endpoint, add its methods, then publish it to a database.</p>
-        </div>
-        <span className="wr-restgo-scope">{group ? `Version ${group.version}` : 'Draft'}</span>
-      </div>
-      {error && (
-        <div className="wr-restgo-alert" role="alert">
-          {error}
-        </div>
-      )}
-      {publicationPending && (
-        <p className="wr-restgo-inline-note">
-          Save or cancel the publication edit before changing endpoint methods.
-        </p>
-      )}
-      <form
-        className="wr-restgo-endpoint-form"
-        onSubmit={(event) => {
-          void save(event);
-        }}
+    <div className="wr-restgo-endpoint-editor wr-restgo-section-layout">
+      <RestGoPanelHeader
+        icon="code"
+        title={group?.slug ?? 'New endpoint'}
+        detail={
+          <code>
+            /v{version || '1'}/:database/{slug || 'endpoint'}
+          </code>
+        }
       >
-        <section className="wr-restgo-editor-section" aria-labelledby={`${id}-details`}>
-          <div className="wr-restgo-section-heading">
-            <div>
-              <h3 id={`${id}-details`}>Endpoint details</h3>
-              <p>The name and version identify this API across its HTTP methods.</p>
-            </div>
-            <code className="wr-restgo-route-preview">
-              /v{version || '1'}/:database/{slug || 'endpoint'}
-            </code>
-          </div>
-          <fieldset disabled={publicationPending || busy} className="wr-restgo-fields">
-            <label>
-              <span>Endpoint slug</span>
-              <input
-                required
-                value={slug}
-                maxLength={30}
-                spellCheck={false}
-                placeholder="customers"
-                onChange={(event) => {
-                  setSlug(event.currentTarget.value);
-                  markDirty();
-                }}
-              />
-            </label>
-            <label>
-              <span>API version</span>
-              <input
-                required
-                type="number"
-                min={1}
-                step={1}
-                value={version}
-                readOnly={group !== null}
-                onChange={(event) => {
-                  setVersion(event.currentTarget.value);
-                  markDirty();
-                }}
-              />
-              <small>
-                {group
-                  ? 'Create a new endpoint for another version.'
-                  : 'Each version is published independently.'}
-              </small>
-            </label>
-          </fieldset>
-        </section>
-        <section className="wr-restgo-editor-section" aria-labelledby={`${id}-methods`}>
-          <div className="wr-restgo-section-heading">
-            <div>
-              <h3 id={`${id}-methods`}>HTTP methods</h3>
-              <p>Select a method, then choose the SQL script or API Operation it runs.</p>
-            </div>
-            <span className="wr-restgo-muted">
-              {methods.filter((method) => method.configured).length} configured
-            </span>
-          </div>
-          <div
-            className="wr-restgo-method-tabs"
-            role="tablist"
-            aria-label="HTTP methods"
-            onKeyDown={(event) => {
-              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-              event.preventDefault();
-              const index = METHODS.indexOf(activeMethod);
-              const nextIndex =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? METHODS.length - 1
-                    : (index + (event.key === 'ArrowRight' ? 1 : -1) + METHODS.length) %
-                      METHODS.length;
-              const next = METHODS[nextIndex];
-              if (next) {
-                setActiveMethod(next);
-                document.getElementById(`${id}-${next}`)?.focus();
-              }
-            }}
-          >
-            {methods.map((method) => (
-              <button
-                type="button"
-                role="tab"
-                key={method.method}
-                id={`${id}-${method.method}`}
-                aria-controls={`${id}-method-panel`}
-                aria-selected={activeMethod === method.method}
-                tabIndex={activeMethod === method.method ? 0 : -1}
-                title={method.configured ? 'Configured method' : 'Not configured'}
-                onClick={() => setActiveMethod(method.method)}
-              >
-                {method.method}
-                {method.configured && (
-                  <span className="wr-restgo-method-configured" aria-label="Configured" />
-                )}
-              </button>
-            ))}
-          </div>
-          <section
-            className="wr-restgo-method-panel"
-            id={`${id}-method-panel`}
-            role="tabpanel"
-            aria-labelledby={`${id}-${activeMethod}`}
-          >
-            {current.configured ? (
-              <>
-                <div className="wr-restgo-method-heading">
-                  <div>
-                    <strong>{activeMethod} handler</strong>
-                    <small>
-                      {current.existingId !== undefined
-                        ? currentEndpoint
-                          ? currentEndpoint.ativo
-                            ? 'Active method'
-                            : 'Inactive method'
-                          : 'Saved method'
-                        : 'New method - save the endpoint to add it.'}
-                    </small>
-                  </div>
-                  {currentEndpoint ? (
-                    <button
-                      type="button"
-                      className="wr-restgo-button"
-                      disabled={publicationPending || busy || dirty}
-                      onClick={() => {
-                        void toggleMethod();
-                      }}
-                    >
-                      <span
-                        className={`wr-restgo-dot${currentEndpoint.ativo ? ' is-active' : ''}`}
-                      />
-                      {currentEndpoint.ativo ? 'Deactivate' : 'Activate'} {activeMethod}
-                    </button>
-                  ) : current.existingId === undefined ? (
-                    <button
-                      type="button"
-                      className="wr-restgo-button is-quiet"
-                      disabled={publicationPending || busy}
-                      onClick={() => patchMethod({ configured: false })}
-                    >
-                      Remove method
-                    </button>
-                  ) : null}
+        <RestGoPanelTabs<EndpointTab>
+          id={id}
+          label="Endpoint configuration"
+          className="wr-restgo-method-tabs"
+          tabs={tabs}
+          active={tab}
+          onSelect={selectTab}
+        />
+      </RestGoPanelHeader>
+      <div
+        className="wr-restgo-panel-content"
+        id={`${id}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${id}-tab-${tab}`}
+        tabIndex={0}
+      >
+        <form
+          className="wr-restgo-endpoint-form"
+          hidden={tab === 'publication'}
+          noValidate
+          onSubmit={(event) => {
+            void save(event);
+          }}
+        >
+          <div className="wr-restgo-panel-scroll">
+            {publicationPending && (
+              <p className="wr-restgo-inline-note">
+                Save or cancel the publication edit before changing endpoint methods.
+              </p>
+            )}
+            <section
+              className="wr-restgo-editor-section"
+              aria-labelledby={`${id}-details`}
+              hidden={tab !== 'overview'}
+            >
+              <div className="wr-restgo-section-heading">
+                <div>
+                  <h3 id={`${id}-details`}>Endpoint details</h3>
+                  <p>The name and version identify this API across its HTTP methods.</p>
                 </div>
-                <fieldset disabled={publicationPending || busy} className="wr-restgo-method-fields">
-                  <label>
-                    <span>Execution</span>
-                    <select
-                      value={current.type}
-                      onChange={(event) =>
-                        patchMethod({
-                          type: event.currentTarget.value === 'operation' ? 'operation' : 'normal',
-                        })
-                      }
-                    >
-                      <option value="normal">SQL script</option>
-                      <option value="operation">API Operation</option>
-                    </select>
-                    <small>Run a database query or an existing workflow.</small>
-                  </label>
-                  {current.type === 'normal' ? (
-                    <div className="wr-restgo-sql-summary">
-                      <div>
-                        <strong>SQL for {activeMethod}</strong>
-                        <small>
-                          {current.script ? current.script.split('\n').length : 0} lines
-                        </small>
-                        <button
-                          type="button"
-                          className="wr-restgo-button is-primary"
-                          aria-label={`Edit SQL for ${activeMethod}`}
-                          onClick={() =>
-                            setSqlDialog({ method: activeMethod, script: current.script })
-                          }
-                        >
-                          <Icon name="code" />
-                          {current.script.trim() ? 'Edit SQL' : 'Write SQL'}
-                        </button>
-                      </div>
-                      {current.script.trim() ? (
-                        <pre className="wr-restgo-sql-preview">
-                          {current.script.split('\n').slice(0, 5).join('\n').slice(0, 1600)}
-                        </pre>
-                      ) : (
-                        <p>No SQL script yet. Open the editor to write this method's query.</p>
-                      )}
+              </div>
+              <fieldset disabled={publicationPending || busy} className="wr-restgo-fields">
+                <label>
+                  <span>Endpoint slug</span>
+                  <input
+                    required
+                    value={slug}
+                    maxLength={30}
+                    spellCheck={false}
+                    placeholder="customers"
+                    onChange={(event) => {
+                      setSlug(event.currentTarget.value);
+                      markDirty();
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>API version</span>
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={version}
+                    readOnly={group !== null}
+                    onChange={(event) => {
+                      setVersion(event.currentTarget.value);
+                      markDirty();
+                    }}
+                  />
+                  <small>
+                    {group
+                      ? 'Create a new endpoint for another version.'
+                      : 'Each version is published independently.'}
+                  </small>
+                </label>
+              </fieldset>
+            </section>
+            <section
+              className="wr-restgo-editor-section wr-restgo-method-panel"
+              hidden={tab === 'overview' || tab === 'publication'}
+            >
+              {current.configured ? (
+                <>
+                  <div className="wr-restgo-method-heading">
+                    <div>
+                      <strong>{activeMethod} handler</strong>
                       <small>
-                        Use :namedParameters for values from query parameters or the JSON body.
+                        {current.existingId !== undefined
+                          ? currentEndpoint
+                            ? currentEndpoint.ativo
+                              ? 'Active method'
+                              : 'Inactive method'
+                            : 'Saved method'
+                          : 'New method - save the endpoint to add it.'}
                       </small>
                     </div>
-                  ) : (
-                    <div className="wr-restgo-operation-config">
-                      <label>
-                        <span>API Operation</span>
-                        <select
-                          value={current.operationId}
-                          onChange={(event) =>
-                            patchMethod({ operationId: event.currentTarget.value })
-                          }
-                        >
-                          <option value="">Select an API Operation</option>
-                          {catalog.operations.map((entry) => (
-                            <option key={entry.id} value={entry.id}>
-                              {entry.nome}
-                              {entry.ativo ? '' : ' (inactive)'}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {catalog.operations.length === 0 && (
-                        <p className="wr-restgo-inline-note">
-                          Create an API Operation in RestGO, then refresh the catalog.
-                        </p>
-                      )}
-                      {operation && (
-                        <div className="wr-restgo-operation-parameters">
-                          <strong>Required inputs</strong>
-                          {operation.parametrosEntrada.length > 0 ? (
-                            <div className="wr-restgo-parameter-list">
-                              {operation.parametrosEntrada.map((parameter) => (
-                                <span key={parameter.nome}>
-                                  <code>{parameter.nome}</code>
-                                  <small>{parameter.tipo || 'string'}</small>
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <p>This operation has no required inputs.</p>
-                          )}
+                    {currentEndpoint ? (
+                      <button
+                        type="button"
+                        className="wr-restgo-button"
+                        disabled={publicationPending || busy || dirty}
+                        onClick={() => {
+                          void toggleMethod();
+                        }}
+                      >
+                        <span
+                          className={`wr-restgo-dot${currentEndpoint.ativo ? ' is-active' : ''}`}
+                        />
+                        {currentEndpoint.ativo ? 'Deactivate' : 'Activate'} {activeMethod}
+                      </button>
+                    ) : current.existingId === undefined ? (
+                      <button
+                        type="button"
+                        className="wr-restgo-button is-quiet"
+                        disabled={publicationPending || busy}
+                        onClick={() => patchMethod({ configured: false })}
+                      >
+                        Remove method
+                      </button>
+                    ) : null}
+                  </div>
+                  <fieldset
+                    disabled={publicationPending || busy}
+                    className="wr-restgo-method-fields"
+                  >
+                    <label>
+                      <span>Execution</span>
+                      <select
+                        value={current.type}
+                        onChange={(event) =>
+                          patchMethod({
+                            type:
+                              event.currentTarget.value === 'operation' ? 'operation' : 'normal',
+                          })
+                        }
+                      >
+                        <option value="normal">SQL script</option>
+                        <option value="operation">API Operation</option>
+                      </select>
+                      <small>Run a database query or an existing workflow.</small>
+                    </label>
+                    {current.type === 'normal' ? (
+                      <div
+                        className="wr-restgo-sql-editor"
+                        role="group"
+                        aria-labelledby={`${id}-sql-title`}
+                        aria-describedby={`${id}-sql-help`}
+                      >
+                        <div className="wr-restgo-sql-heading">
+                          <strong id={`${id}-sql-title`}>SQL for {activeMethod}</strong>
                           <small>
-                            Send inputs through query parameters or a JSON body. Body values take
-                            precedence.
+                            {current.script ? current.script.split('\n').length : 0} lines
                           </small>
-                          {!operation.ativo && (
-                            <p className="wr-restgo-warning">
-                              Activate this API Operation in RestGO before using the endpoint.
-                            </p>
-                          )}
                         </div>
-                      )}
-                    </div>
-                  )}
-                </fieldset>
-              </>
-            ) : (
-              <div className="wr-restgo-method-empty">
-                <Icon name="add" />
-                <div>
-                  <strong>{activeMethod} is not configured</strong>
-                  <p>Add a handler to make this method available for the endpoint.</p>
+                        {tab === activeMethod && (
+                          <Suspense fallback={<small role="status">Loading SQL editor…</small>}>
+                            <RestGoSqlEditor
+                              key={activeMethod}
+                              label={`SQL for ${activeMethod}`}
+                              value={current.script}
+                              theme={props.theme}
+                              readOnly={publicationPending || busy}
+                              onChange={(script) => patchMethod({ script })}
+                            />
+                          </Suspense>
+                        )}
+                        <small id={`${id}-sql-help`}>
+                          Use :namedParameters for values from query parameters or the JSON body.
+                        </small>
+                      </div>
+                    ) : (
+                      <div className="wr-restgo-operation-config">
+                        <label>
+                          <span>API Operation</span>
+                          <select
+                            value={current.operationId}
+                            onChange={(event) =>
+                              patchMethod({ operationId: event.currentTarget.value })
+                            }
+                          >
+                            <option value="">Select an API Operation</option>
+                            {catalog.operations.map((entry) => (
+                              <option key={entry.id} value={entry.id}>
+                                {entry.nome}
+                                {entry.ativo ? '' : ' (inactive)'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {catalog.operations.length === 0 && (
+                          <p className="wr-restgo-inline-note">
+                            Create an API Operation in RestGO, then refresh the catalog.
+                          </p>
+                        )}
+                        {operation && (
+                          <div className="wr-restgo-operation-parameters">
+                            <strong>Required inputs</strong>
+                            {operation.parametrosEntrada.length > 0 ? (
+                              <div className="wr-restgo-parameter-list">
+                                {operation.parametrosEntrada.map((parameter) => (
+                                  <span key={parameter.nome}>
+                                    <code>{parameter.nome}</code>
+                                    <small>{parameter.tipo || 'string'}</small>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p>This operation has no required inputs.</p>
+                            )}
+                            <small>
+                              Send inputs through query parameters or a JSON body. Body values take
+                              precedence.
+                            </small>
+                            {!operation.ativo && (
+                              <p className="wr-restgo-warning">
+                                Activate this API Operation in RestGO before using the endpoint.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </fieldset>
+                </>
+              ) : (
+                <div className="wr-restgo-method-empty">
+                  <Icon name="add" />
+                  <div>
+                    <strong>{activeMethod} is not configured</strong>
+                    <p>Add a handler to make this method available for the endpoint.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="wr-restgo-button is-primary"
+                    disabled={publicationPending || busy}
+                    onClick={() => patchMethod({ configured: true })}
+                  >
+                    Add {activeMethod} method
+                  </button>
                 </div>
+              )}
+            </section>
+          </div>
+          <footer className="wr-restgo-panel-footer">
+            {error && (
+              <p className="wr-restgo-inline-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="wr-restgo-form-actions wr-restgo-save-bar">
+              <div className="wr-restgo-save-state">
+                <strong>
+                  {dirty ? 'Changes to save' : group ? 'Endpoint up to date' : 'New endpoint'}
+                </strong>
+                <small>Save endpoint sends every configured method to RestGO.</small>
+              </div>
+              {dirty && (
                 <button
                   type="button"
-                  className="wr-restgo-button is-primary"
+                  className="wr-restgo-button"
                   disabled={publicationPending || busy}
-                  onClick={() => patchMethod({ configured: true })}
+                  onClick={discard}
                 >
-                  Add {activeMethod} method
+                  Discard changes
                 </button>
-              </div>
-            )}
-          </section>
-        </section>
-        <div className="wr-restgo-form-actions wr-restgo-save-bar">
-          <div className="wr-restgo-save-state">
-            <strong>
-              {dirty ? 'Changes to save' : group ? 'Endpoint up to date' : 'New endpoint'}
-            </strong>
-            <small>Save endpoint sends every configured method to RestGO.</small>
-          </div>
-          {dirty && (
-            <button
-              type="button"
-              className="wr-restgo-button"
-              disabled={publicationPending || busy}
-              onClick={discard}
-            >
-              Discard changes
-            </button>
-          )}
-          <button
-            type="submit"
-            className="wr-restgo-button is-primary"
-            disabled={publicationPending || busy || (!dirty && group !== null)}
-          >
-            <Icon name="save" />
-            Save endpoint
-          </button>
+              )}
+              <button
+                type="submit"
+                className="wr-restgo-button is-primary"
+                disabled={publicationPending || busy || (!dirty && group !== null)}
+              >
+                <Icon name="save" />
+                Save endpoint
+              </button>
+            </div>
+          </footer>
+        </form>
+        <div className="wr-restgo-panel-scroll" hidden={tab !== 'publication'}>
+          <RestGoEndpointPublication
+            group={group}
+            catalog={catalog}
+            defaultDatabase={props.defaultDatabase}
+            busy={busy}
+            dirty={dirty}
+            onSave={props.onSavePublication}
+            onSetActive={props.onSetPublicationActive}
+            onPendingChange={setPublicationPending}
+          />
         </div>
-      </form>
-      <RestGoEndpointPublication
-        group={group}
-        catalog={catalog}
-        defaultDatabase={props.defaultDatabase}
-        busy={busy}
-        dirty={dirty}
-        onSave={props.onSavePublication}
-        onSetActive={props.onSetPublicationActive}
-        onPendingChange={setPublicationPending}
-      />
-      {sqlDialog && (
-        <RestGoSqlDialog
-          method={sqlDialog.method}
-          endpoint={slug}
-          value={sqlDialog.script}
-          onClose={() => setSqlDialog(null)}
-          onApply={(script) => {
-            setMethods((entries) =>
-              entries.map((entry) =>
-                entry.method === sqlDialog.method ? { ...entry, script } : entry,
-              ),
-            );
-            markDirty();
-            setSqlDialog(null);
-          }}
-        />
-      )}
+      </div>
     </div>
   );
 }

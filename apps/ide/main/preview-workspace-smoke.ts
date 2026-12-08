@@ -49,7 +49,7 @@ export async function assertPreviewBuildErrorSmoke(
           (row.getAttribute('data-project-resource-id') === expectedId)) &&
         tabs.every(tab => (tab.getAttribute('data-document-dirty') === 'true') ===
           (tab.getAttribute('data-document-id') === expectedId)) &&
-        document.querySelectorAll('.wr-view-tabs .wr-unsaved-dot').length === (expectedId === null ? 0 : 2);
+        document.querySelectorAll('.wr-view-tabs .wr-unsaved-dot').length === (expectedId === null ? 0 : 3);
     })()`,
     );
   };

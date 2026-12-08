@@ -134,7 +134,7 @@ describe('RestGO GraphQL selection tree', () => {
     ).toBe('false');
     expect(screen.getByText('1 field selected').isConnected).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Collapse category' }));
-    expect(screen.getByText('Selected').isConnected).toBe(true);
+    expect(screen.getByText('Selected fields').isConnected).toBe(true);
     expect(screen.queryByRole('checkbox', { name: 'Select category.description' })).toBeNull();
   });
 

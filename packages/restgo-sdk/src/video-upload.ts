@@ -123,6 +123,8 @@ export async function transferVideo(
             sizeBytes: file.size,
             title: options.title,
             descri: options.descri,
+            tag: options.tag,
+            filter: options.filter,
             isPublic: options.isPublic,
           },
           options,

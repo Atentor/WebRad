@@ -74,7 +74,7 @@ for typed results, CurrentUser, Interaction events, restore, and refresh.
 - `auth.setSession({ token, expiresAt, refreshToken?, refreshExpiresAt? })`
   validates before replacement; supply both refresh fields together.
 - `auth.signOut()` revokes the session. Transient failure retains credentials.
-- `auth.signUp({ email, password, fullName?, active? })` uses public `/auth/users`,
+- `auth.signUp({ email, password, fullName?, active?, tag?, filter? })` uses public `/auth/users`,
   without an API token or automatic login. The server must permit registration;
   otherwise its HTTP rejection, such as 401, is returned.
 - Recovery, confirmation, and avatar methods follow the
@@ -125,6 +125,11 @@ Range, and public URLs. See the [method reference](../../docs/restgo-sdk.md#stor
 `{ data, page, page_size, has_more }` envelope. Private operations need the
 Authentication JWT. Public URLs do not change file permissions.
 
+`tag` and `filter` are optional metadata fields of up to 30 characters. Pass them
+to `storage.upload()` or `storage.update()`, or combine exact filters in
+`storage.list({ tag: 'contract', filter: '2026' })`. Omission preserves the field
+on update. An empty string clears it.
+
 Upload/update accept `onUploadProgress({ loaded, total, percentage,
 lengthComputable })`. Measurements include the entire multipart body. Unknown
 totals yield `null`; measured 100% means the body was sent, not that server storage
@@ -166,6 +171,10 @@ The `videos` service adds SHA-256 binary chunking, confirmed progress, verified
 checkpoints, session refresh, explicit processing waits, library, metadata, jobs,
 HLS descriptors, and thumbnails. It uses Authentication JWT; public HLS/thumbnail
 access must explicitly select `{ public: true }`. See [Video Upload](../../docs/video-upload.md).
+
+Video creation, upload options, and metadata updates accept `tag` and `filter`.
+`videos.list()` supports exact matching on both fields. Resume keeps the values
+set when the existing upload session was created.
 
 Direct table queries, remote SQL, and bucket operations are outside these APIs.
 For IDE setup and complete integration details, use the

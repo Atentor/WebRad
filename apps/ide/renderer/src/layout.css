@@ -750,6 +750,7 @@ button.wr-problem:focus-visible {
 
 .wr-view-tabs {
   display: flex;
+  container-type: inline-size;
   align-items: flex-end;
   justify-content: center;
   gap: 0;
@@ -795,6 +796,20 @@ button.wr-problem:focus-visible {
 .wr-view-tabs button .wr-icon:not(.wr-unsaved-dot) {
   width: 22px;
   height: 22px;
+  flex-shrink: 0;
+}
+
+.wr-view-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (width < 380px) {
+  .wr-view-tabs button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
 }
 
 .wr-view-tabs button:focus-visible {
@@ -2020,6 +2035,24 @@ kbd {
   color: var(--wr-disabled-text, var(--wr-muted-text));
 }
 
+.wr-code-block-highlight {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wr-code-block-highlight input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--wr-accent);
+  cursor: inherit;
+}
+
 .wr-code-shortcuts {
   display: flex;
   flex: none;
@@ -2049,6 +2082,25 @@ kbd {
   font-kerning: none;
   text-rendering: auto;
   user-select: text;
+}
+
+.wr-monaco-host .wr-monaco-active-function {
+  margin-left: var(--wr-monaco-active-function-left, 0px);
+  max-width: var(--wr-monaco-active-function-width, 0px);
+  border: solid var(--wr-border);
+  border-width: min(1px, var(--wr-monaco-active-function-width, 0px));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wr-shadow) 60%, transparent);
+  mix-blend-mode: soft-light;
+}
+
+.wr-monaco-host .monaco-editor .bracket-match {
+  top: 2px;
+  height: calc(100% - 4px);
+  border: 0;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--wr-muted-text) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wr-muted-text) 35%, transparent);
 }
 
 /* Keep caret, scrollbars, and editor widgets immediate while typing. */
@@ -2288,7 +2340,7 @@ kbd {
 
 .wr-designer-workspace {
   display: grid;
-  grid-template-rows: 34px minmax(0, 1fr) 92px;
+  grid-template-rows: 34px minmax(0, 1fr);
   background:
     linear-gradient(45deg, rgba(255, 255, 255, 0.018) 25%, transparent 25%) 0 0 / 20px 20px,
     linear-gradient(-45deg, rgba(255, 255, 255, 0.018) 25%, transparent 25%) 0 10px / 20px 20px,
@@ -2346,6 +2398,12 @@ kbd {
   padding: 0;
 }
 
+.wr-designer-scroll[data-popup-open] {
+  overflow: hidden;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+
 .wr-page-zoom-frame {
   position: relative;
   margin: 0 auto;
@@ -2369,9 +2427,13 @@ kbd {
   pointer-events: none;
 }
 
+.wr-designer-page-content {
+  display: contents;
+}
+
 /* The page owns the responsive viewport. Runtime nodes below are either flow
    items or absolute items depending on their parent's persisted layout. */
-.wr-page-surface > .wr-webpage {
+.wr-designer-page-content > .wr-webpage {
   position: relative;
   width: 100%;
   height: 100%;
@@ -2436,6 +2498,10 @@ kbd {
   z-index: 2;
   overflow: visible;
   pointer-events: none;
+}
+
+.wr-designer-page-content[inert] > .wr-designer-floating-layer {
+  z-index: 0;
 }
 
 .wr-popup-designer-editor {
@@ -2726,112 +2792,108 @@ kbd {
   cursor: grabbing;
 }
 
-.wr-nonvisual-tray.wr-nonvisual-tray-drop-active {
-  box-shadow: inset 0 0 0 2px var(--wr-drop-accent);
-  background: color-mix(in srgb, var(--wr-drop-accent) 10%, var(--wr-panel-bg));
+.wr-nonvisual-components {
+  height: 100%;
+  overflow: auto;
+  padding: 16px;
 }
 
-.wr-nonvisual-tray {
+.wr-nonvisual-drop-active {
+  box-shadow: inset 0 0 0 2px var(--wr-selection);
+  background: var(--wr-accent-soft);
+}
+
+.wr-nonvisual-items {
   display: grid;
-  min-width: 0;
-  min-height: 0;
-  grid-template-columns: 140px minmax(0, 1fr);
-  overflow: hidden;
-  border-top: 1px solid var(--wr-border);
-  background: var(--wr-panel-bg);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.wr-nonvisual-tray-header {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-  padding: 10px 12px;
-  border-right: 1px solid var(--wr-border);
-  background: var(--wr-panel-alt);
-  color: var(--wr-muted-text);
-}
-
-.wr-nonvisual-tray-header strong {
-  font-size: 10.5px;
-  font-weight: 750;
-  letter-spacing: 0.065em;
-  line-height: 1.35;
-  text-transform: uppercase;
-}
-
-.wr-nonvisual-tray-header span {
-  align-self: flex-start;
-  min-width: 20px;
-  padding: 1px 5px;
-  border-radius: 8px;
-  background: var(--wr-control-surface);
-  color: var(--wr-muted-text);
-  font-size: 10px;
-  text-align: center;
-}
-
-.wr-nonvisual-tray-items {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 7px 9px;
-}
-
-.wr-nonvisual-tray-empty {
-  padding: 0 6px;
+.wr-nonvisual-empty {
+  margin: 0;
   color: var(--wr-muted-text);
   font-size: 12px;
-  font-style: italic;
 }
 
-.wr-nonvisual-item {
+.wr-nonvisual-card {
   display: grid;
-  width: 158px;
-  height: 62px;
-  flex: 0 0 auto;
-  grid-template-columns: 36px minmax(0, 1fr);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
+  padding-inline-end: 4px;
   border: 1px solid var(--wr-border);
   border-radius: 5px;
   background: var(--wr-control-surface);
-  color: var(--wr-text);
-  cursor: default;
-  text-align: left;
 }
 
-.wr-nonvisual-item:hover {
+.wr-nonvisual-card:hover {
   border-color: var(--wr-border-strong);
   background: var(--wr-surface-hover);
 }
 
-.wr-nonvisual-item.selected {
+.wr-nonvisual-card.selected {
   border-color: var(--wr-selection);
   background: var(--wr-accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wr-selection) 24%, transparent);
 }
 
-.wr-nonvisual-item-icon {
+.wr-nonvisual-item {
   display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid var(--wr-border-strong);
-  border-radius: 6px;
-  background: var(--wr-panel-bg);
-  color: var(--wr-accent);
-  font-size: 13px;
-  font-weight: 750;
+  min-width: 0;
+  min-height: 42px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wr-text);
+  text-align: left;
 }
 
-.wr-nonvisual-item.selected .wr-nonvisual-item-icon {
-  border-color: var(--wr-accent);
+.wr-nonvisual-delete {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wr-muted-text);
+  cursor: pointer;
+}
+
+.wr-nonvisual-delete:hover {
+  border-color: color-mix(in srgb, var(--wr-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--wr-danger) 10%, transparent);
+  color: var(--wr-danger);
+}
+
+.wr-nonvisual-delete .wr-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.wr-nonvisual-item:focus-visible,
+.wr-nonvisual-delete:focus-visible {
+  outline: 2px solid var(--wr-selection);
+  outline-offset: -2px;
+}
+
+.wr-nonvisual-item-icon {
+  display: grid;
+  place-items: center;
+  color: var(--wr-accent);
+}
+
+.wr-nonvisual-item-icon .wr-icon {
+  width: 21px;
+  height: 21px;
 }
 
 .wr-nonvisual-item-text {
@@ -2890,6 +2952,76 @@ kbd {
   box-shadow: 0 24px 80px var(--wr-shadow);
   color: var(--wr-text);
   user-select: text;
+}
+
+.wr-delete-components-dialog {
+  width: min(380px, calc(100% - 32px));
+  padding: 0;
+  box-shadow: none;
+}
+
+.wr-delete-components-dialog::backdrop {
+  background: color-mix(in srgb, #000000 68%, transparent);
+}
+
+.wr-delete-components-dialog .wr-modal-header {
+  padding: 18px 20px 0;
+  border: 0;
+  background: transparent;
+}
+
+.wr-delete-components-dialog .wr-modal-header h2 {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.wr-delete-components-dialog > .wr-delete-components-form {
+  gap: 12px;
+  padding: 8px 20px 16px;
+}
+
+.wr-delete-components-dialog .wr-modal-description {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.wr-delete-components-dialog .wr-modal-description strong {
+  color: var(--wr-text);
+  font-weight: 600;
+}
+
+.wr-delete-components-dialog .wr-modal-actions {
+  margin: 2px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--wr-border);
+}
+
+.wr-delete-components-dialog .wr-modal-actions button {
+  min-width: min(80px, 45%);
+  height: 34px;
+}
+
+.wr-delete-component-names {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+
+.wr-modal-actions .wr-confirm-component-delete {
+  border-color: color-mix(in srgb, var(--wr-danger) 55%, var(--wr-border));
+  background: color-mix(in srgb, var(--wr-danger) 10%, var(--wr-control-surface));
+  color: var(--wr-danger);
+}
+
+.wr-modal-actions .wr-confirm-component-delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wr-danger) 20%, var(--wr-control-surface));
+}
+
+.wr-delete-components-dialog button:focus-visible {
+  outline: 2px solid var(--wr-selection);
+  outline-offset: 2px;
 }
 
 .wr-modal-header {

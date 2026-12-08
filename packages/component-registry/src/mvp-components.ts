@@ -1611,6 +1611,8 @@ const webFileUpload: ComponentDefinition = {
   defaults: {
     accept: '',
     isPublic: false,
+    tag: '',
+    filter: '',
     enabled: true,
   },
   properties: [
@@ -1643,12 +1645,30 @@ const webFileUpload: ComponentDefinition = {
       description:
         'Default visibility when uploading. Private files require authorized access; upload options can override this value.',
     },
+    {
+      name: 'tag',
+      label: 'Tag',
+      type: 'string',
+      category: 'Storage',
+      source: 'props',
+      defaultValue: '',
+      description: 'Optional RestGo metadata, up to 30 characters.',
+    },
+    {
+      name: 'filter',
+      label: 'Filter',
+      type: 'string',
+      category: 'Storage',
+      source: 'props',
+      defaultValue: '',
+      description: 'Optional RestGo metadata, up to 30 characters.',
+    },
   ],
   events: [
     event('OnChange', 'Selection', { eventDetailType: 'WebFileUploadChangeEventDetail' }),
     event('OnSuccess', 'Upload', {
       eventDetailType: 'WebFileUploadResult',
-      eventDetailProperties: ['id', 'downloadUrl', 'url', 'isPublic'],
+      eventDetailProperties: ['id', 'downloadUrl', 'url', 'isPublic', 'tag', 'filter'],
     }),
     event('OnProgress', 'Upload', {
       eventDetailType: 'WebFileUploadProgressEventDetail',

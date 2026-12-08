@@ -289,7 +289,7 @@ function apiClientTypeDeclarations(
 
 function apiInputRecord(name: string, fields: readonly (readonly [string, string])[]): string[] {
   return fields.length === 0
-    ? [`    readonly ${name}: Readonly<Record<string, never>>;`]
+    ? [`    readonly ${name}: Record<never, never>;`]
     : [
         `    readonly ${name}: {`,
         ...fields.map(([field, type]) => `      readonly ${JSON.stringify(field)}: ${type};`),

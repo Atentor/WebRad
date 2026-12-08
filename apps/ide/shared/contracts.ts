@@ -156,7 +156,9 @@ export interface WebRadBridge {
   project: {
     create(request: CreateProjectRequest): Promise<ProjectSession | null>;
     open(): Promise<ProjectSession | null>;
-    /** Reopens the last project recorded by the main process, without a file picker. */
+    onOpenRequested(listener: (id: number) => void): () => void;
+    respondToOpenRequest(id: number, accepted: boolean): Promise<ProjectSession | null>;
+    /** Opens the startup document or reopens the last recorded project without a file picker. */
     restore(): Promise<ProjectSession | null>;
     save(request: SaveProjectRequest): Promise<ProjectSession>;
     saveAs(request: Omit<SaveProjectRequest, 'rootPath'>): Promise<ProjectSession | null>;

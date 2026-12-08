@@ -177,6 +177,8 @@ export interface WebLoginConfiguration {
   readonly rememberDefault: boolean;
   readonly showPasswordToggle: boolean;
   readonly autoLoginAfterRegistration: boolean;
+  readonly registrationTag?: string;
+  readonly registrationFilter?: string;
   readonly closeOnLogin: boolean;
   readonly openOnShow: boolean;
   readonly dismissible: boolean;
@@ -208,6 +210,8 @@ export function createDefaultWebLoginConfiguration(
     rememberDefault: false,
     showPasswordToggle: true,
     autoLoginAfterRegistration: false,
+    registrationTag: '',
+    registrationFilter: '',
     closeOnLogin: true,
     openOnShow: true,
     dismissible: true,
@@ -382,6 +386,13 @@ export function parseWebLoginConfiguration(value: unknown): WebLoginConfiguratio
     throw new TypeError('Invalid Login version, presentation, view or language.');
   if (!config.allowRegistration && config.initialView === 'register')
     throw new TypeError('Enable registration before selecting the registration view.');
+  for (const [label, value] of [
+    ['Tag', config.registrationTag ?? ''],
+    ['Filter', config.registrationFilter ?? ''],
+  ] as const) {
+    if (value.includes('\0') || [...value].length > 30)
+      throw new RangeError(`Registration ${label} must contain valid text up to 30 characters.`);
+  }
   if (config.initialView === 'recovery' && config.recovery?.enabled === false)
     throw new TypeError('Enable recovery before selecting the recovery view.');
   if (config.recovery?.returnUrl) {
