@@ -4,8 +4,11 @@
 
 Register the official PostgreSQL tokenizer before the first SQL model is
 created. Retain native endpoint navigation, editor geometry, visible token
-colors, and draft persistence in the Electron smoke. The correction still
-requires a fresh macOS Intel packaged run.
+colors, and draft persistence in the Electron smoke. The macOS Intel packaged
+run passed on `3f7cda4`. On macOS ARM64, the registered grammar still left a
+single-line query uncolored. Tokenize short single-line SQL directly on mount
+and model changes, and verify the visible color after discarding a draft.
+The follow-up requires a fresh native verification run.
 
 ## Windows validation for the current checkout
 

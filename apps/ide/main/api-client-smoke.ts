@@ -1621,8 +1621,17 @@ async function exerciseRestGoEndpointEditor(
       await clickText(window, 'Discard changes', '.wr-restgo-endpoint-form');
       await ready(
         window,
-        `${sqlSource} === 'SELECT :rgouserid, :active'
-          && document.querySelector('.wr-restgo-endpoint-form button[type="submit"]')?.matches(':disabled') === true`,
+        `(() => {
+          const restored = ${sqlSource};
+          const tokens = [...document.querySelectorAll('.wr-restgo-sql-input .view-line span[class^="mtk"]')];
+          const keyword = tokens.find(token => token.textContent.trim() === 'SELECT');
+          const color = keyword && getComputedStyle(keyword).color;
+          const keywordColor = document.documentElement.dataset.theme === 'light'
+            ? 'rgb(175, 0, 219)' : 'rgb(197, 134, 192)';
+          const saveDisabled = document.querySelector('.wr-restgo-endpoint-form button[type="submit"]')?.matches(':disabled');
+          return (restored === 'SELECT :rgouserid, :active' && color === keywordColor && saveDisabled === true) ||
+            { restored, color, keywordColor, saveDisabled, tokens: tokens.map(token => token.textContent) };
+        })()`,
       );
     }
   } finally {

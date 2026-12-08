@@ -80,6 +80,16 @@ export function RestGoSqlEditor({
         language={sqlLanguageId}
         onMount={(editor) => {
           editorRef.current = editor;
+          const colorizeShortScript = (): void => {
+            const model = editor.getModel();
+            if (model?.getLineCount() !== 1 || model.getValueLength() >= 2048) return;
+
+            // Monaco's visible-range pass can leave a one-line model to the idle tokenizer.
+            // This API tokenizes the live model synchronously and notifies its editor.
+            monacoApi.editor.colorizeModelLine(model, 1);
+          };
+          colorizeShortScript();
+          editor.onDidChangeModelContent(colorizeShortScript);
         }}
         options={{ ...editorOptions, ariaLabel: label, readOnly, domReadOnly: readOnly }}
         theme={webradMonacoTheme(theme)}

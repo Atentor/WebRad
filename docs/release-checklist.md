@@ -1007,6 +1007,16 @@ Keep the existing deadline and subsequent editing and persistence assertions.
 [Job log](https://github.com/Atentor/WebRad/actions/runs/48184940381/job/147897561117)
 [Failure artifact](https://github.com/Atentor/WebRad/actions/runs/48184940381/artifacts/16228358257)
 
+On `3f7cda4`, macOS Intel passed and the macOS ARM64 packaged smoke showed
+the whole single-line query as one neutral token, despite the correct `pgsql`
+model and layout. Monaco 0.58's visible-range pass can skip the first invalid
+line when it is also the last visible line, leaving it to idle tokenization.
+Use Monaco's model-line colorizer for short one-line SQL on mount and model
+changes. The smoke also checks the restored query's visible keyword color
+after Discard changes, within the existing deadline.
+[Job log](https://github.com/Atentor/WebRad/actions/runs/48188381576/job/147909497089)
+[Failure artifact](https://github.com/Atentor/WebRad/actions/runs/48188381576/artifacts/16231636457)
+
 Both runners require `renderer RestGO GraphQL operation editor passed:`. The IDE
 opens GraphQL from RestGO, reads an authenticated fixture schema and enables
 Query and Insert for one published table. The flow assigns one endpoint name,
