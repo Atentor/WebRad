@@ -826,7 +826,7 @@ describe('CodeEditor professional Monaco workspace', () => {
       letterSpacing: 0,
       smoothScrolling: false,
       padding: { top: 8, bottom: 20 },
-      scrollbar: { ignoreHorizontalScrollbarInContentHeight: true },
+      scrollbar: { ignoreHorizontalScrollbarInContentHeight: true, useShadows: false },
       fontWeight: '300',
       formatOnPaste: true,
       formatOnType: true,
@@ -835,7 +835,7 @@ describe('CodeEditor professional Monaco workspace', () => {
       quickSuggestions: { comments: 'off', other: 'on', strings: 'on' },
       renderValidationDecorations: 'on',
       'semanticHighlighting.enabled': true,
-      stickyScroll: { enabled: true, maxLineCount: 5 },
+      stickyScroll: { enabled: false },
       suggestOnTriggerCharacters: true,
       tabCompletion: 'on',
     });

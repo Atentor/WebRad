@@ -6,6 +6,7 @@ import type { BrowserWindow } from 'electron';
 import { loadProjectFiles } from './project-files';
 import { capturePresentedSmokePage } from './smoke-capture';
 import { colorInputValueMatches } from './smoke-color-input';
+import { setInspectorLayoutOption } from './smoke-inspector-drafts';
 
 interface DataGridSmokeOptions {
   readonly projectPath: string;
@@ -285,6 +286,7 @@ export async function runDataGridConfigurationSmoke(
   window.webContents.on('console-message', captureError);
   let gridId: string | undefined;
   let configurationSaves = 0;
+  let layoutChanges = 0;
   let autoLoadChanged = false;
   let eventBound = false;
   let sourceRestored = true;
@@ -324,6 +326,58 @@ export async function runDataGridConfigurationSmoke(
     );
     if (typeof gridName !== 'string' || gridName.length === 0)
       throw new Error('Data Grid name was unavailable in the Inspector.');
+    await click(
+      window,
+      `[role="treeitem"][data-component-id=${JSON.stringify(page.rootComponentId)}]`,
+    );
+    layoutChanges += await setInspectorLayoutOption(window, 'Container layout', 'column');
+    await click(window, `[role="treeitem"][data-component-id=${JSON.stringify(gridId)}]`);
+    layoutChanges += await setInspectorLayoutOption(window, 'Responsive width', 'stretch');
+    layoutChanges += await setInspectorLayoutOption(window, 'Item alignment', 'start');
+    await click(window, 'button[role="tab"][aria-label="Responsive"]');
+    const gridSelector = `.wr-page-surface [data-designer-node-id=${JSON.stringify(gridId)}]`;
+    const widths: unknown[] = [];
+    try {
+      for (const preset of ['Tablet', 'Mobile']) {
+        await click(window, `.wr-viewport-presets button[aria-label="${preset}"]`);
+        await ready(
+          window,
+          `(() => {
+            const node = document.querySelector(${JSON.stringify(gridSelector)});
+            const host = node?.parentElement;
+            const scroll = node?.querySelector('.wr-data-grid-scroll');
+            const header = scroll?.querySelector('.wr-data-grid-header-row');
+            if (!host?.classList.contains('wr-runtime-children-column') ||
+                !scroll || !header || scroll.clientWidth <= 0) return false;
+            const tracks = getComputedStyle(header).gridTemplateColumns.split(' ').map(parseFloat);
+            const width = tracks.reduce((sum, track) => sum + track, 0);
+            return tracks.length === 3 && Math.abs(width - scroll.clientWidth) <= 1 &&
+              Math.abs(host.clientWidth - node.offsetWidth) <= 1;
+          })()`,
+        );
+        widths.push(
+          await window.webContents.executeJavaScript(
+            `document.querySelector(${JSON.stringify(gridSelector)} + ' .wr-data-grid-scroll').clientWidth`,
+            true,
+          ),
+        );
+      }
+      const [tabletWidth, mobileWidth] = widths;
+      if (
+        typeof tabletWidth !== 'number' ||
+        typeof mobileWidth !== 'number' ||
+        tabletWidth <= mobileWidth
+      )
+        throw new Error(
+          `Data Grid did not shrink with the Designer viewport. Widths ${widths.join(', ')}`,
+        );
+      log(
+        `renderer Data Grid responsive columns passed: Tablet ${tabletWidth}px, Mobile ${mobileWidth}px`,
+      );
+    } finally {
+      await click(window, '.wr-viewport-presets button[aria-label="Default"]');
+      await click(window, 'button[aria-label="Design"]');
+    }
     await click(window, 'button[role="tab"][aria-label="Events"]');
     const calcRow = `Array.from(document.querySelectorAll('.wr-inspector-event-row')).find((row) => row.querySelector('label')?.textContent?.trim() === 'OnCalcCell')`;
     await ready(window, `${calcRow} instanceof HTMLElement`);
@@ -580,7 +634,8 @@ export async function runDataGridConfigurationSmoke(
       await click(window, 'button[aria-label="Design"]');
       const treeSelector = `[role="treeitem"][data-component-id=${JSON.stringify(gridId)}]`;
       await click(window, treeSelector);
-      const undoCount = configurationSaves + 1 + Number(eventBound) + Number(autoLoadChanged);
+      const undoCount =
+        configurationSaves + layoutChanges + 1 + Number(eventBound) + Number(autoLoadChanged);
       for (let undo = 0; undo < undoCount; undo++) {
         await window.webContents.executeJavaScript(
           `document.querySelector(${JSON.stringify(treeSelector)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))`,

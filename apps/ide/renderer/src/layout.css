@@ -2085,10 +2085,7 @@ kbd {
 }
 
 .wr-monaco-host .wr-monaco-active-function {
-  margin-left: var(--wr-monaco-active-function-left, 0px);
-  max-width: var(--wr-monaco-active-function-width, 0px);
-  border: solid var(--wr-border);
-  border-width: min(1px, var(--wr-monaco-active-function-width, 0px));
+  border: 1px solid var(--wr-border);
   border-radius: 4px;
   background: color-mix(in srgb, var(--wr-shadow) 60%, transparent);
   mix-blend-mode: soft-light;

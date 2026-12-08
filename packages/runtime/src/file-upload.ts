@@ -9,6 +9,7 @@ import { getRestGoClient } from './restgo.js';
 export interface WebFileUploadConfiguration extends WebNonvisualComponentOptions {
   readonly accept?: string;
   readonly isPublic?: boolean;
+  readonly description?: string;
   readonly tag?: string;
   readonly filter?: string;
   readonly enabled?: boolean;
@@ -28,6 +29,7 @@ export interface WebFileUploadOptions {
   /** Defaults to the component's isPublic property (false for a new component). */
   readonly isPublic?: boolean;
   readonly name?: string;
+  readonly description?: string;
   readonly tag?: string;
   readonly filter?: string;
   readonly signal?: AbortSignal;
@@ -76,6 +78,7 @@ export class WebFileUpload extends WebNonvisualComponent {
   #result: WebFileUploadResult | null = null;
   #lastError: Error | null = null;
   #isPublic = false;
+  public description = '';
   public tag = '';
   public filter = '';
   #uploading = false;
@@ -98,6 +101,7 @@ export class WebFileUpload extends WebNonvisualComponent {
     this.#input.addEventListener('cancel', this.#handleInputCancel);
     this.accept = configuration.accept ?? '';
     this.isPublic = configuration.isPublic ?? false;
+    this.description = configuration.description ?? '';
     this.tag = configuration.tag ?? '';
     this.filter = configuration.filter ?? '';
     this.enabled = configuration.enabled ?? true;
@@ -207,6 +211,7 @@ export class WebFileUpload extends WebNonvisualComponent {
     const isPublic = options.isPublic ?? this.isPublic;
     const uploadOptions = {
       ...options,
+      description: (options.description ?? this.description) || undefined,
       tag: (options.tag ?? this.tag) || undefined,
       filter: (options.filter ?? this.filter) || undefined,
     };
@@ -312,6 +317,7 @@ export class WebFileUpload extends WebNonvisualComponent {
       const response = await client.storage.upload(file, {
         name: options.name,
         isPublic,
+        ...(options.description === undefined ? {} : { description: options.description }),
         ...(options.tag === undefined ? {} : { tag: options.tag }),
         ...(options.filter === undefined ? {} : { filter: options.filter }),
         signal: controller.signal,

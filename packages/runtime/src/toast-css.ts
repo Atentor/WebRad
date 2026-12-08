@@ -7,7 +7,10 @@ export const WEB_TOAST_CSS = `
 .wr-toast-region[data-toast-position$="-left"] { left: -32px; }
 .wr-toast-region[data-toast-position$="-center"] { left: 50%; translate: -50% 0; }
 .wr-toast-region[data-toast-position$="-right"] { right: -32px; }
-.wr-toast-host { position: static !important; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; width: 100% !important; height: auto !important; overflow: visible !important; pointer-events: none; }
+/* The mounted host stays available to page code before its first notification,
+   but only participates in layout after moving into the viewport region. */
+.wr-toast-host { display: none !important; }
+.wr-toast-region > .wr-toast-host { position: static !important; box-sizing: border-box; display: flex !important; flex-direction: column; gap: 10px; width: 100% !important; height: auto !important; overflow: visible !important; pointer-events: none; }
 .wr-toast-host[data-toast-position^="bottom-"] { flex-direction: column-reverse; }
 .wr-toast-preview { box-sizing: border-box; display: grid; gap: 10px; min-width: 0; max-width: 100%; padding: 32px; container-type: inline-size; }
 .wr-toast-item { box-sizing: border-box; pointer-events: auto; display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; min-height: 60px; padding: 12px 14px; border: 1px solid transparent; border-radius: 10px; box-shadow: 0 8px 24px rgb(15 23 42 / .12), 0 2px 6px rgb(15 23 42 / .06); font: 400 14px/1.4 sans-serif; animation: wr-toast-in .26s cubic-bezier(.2,.8,.2,1) both; }

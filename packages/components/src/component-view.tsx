@@ -45,6 +45,7 @@ import {
   useEffect,
   useContext,
   useRef,
+  useState,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
@@ -420,6 +421,48 @@ function dataGridLayoutStyle(
     '--wr-data-grid-config-vertical-line-width': configuration.showVerticalLines ? '1px' : '0px',
   } as CSSProperties;
 }
+
+function DataGridScroll({
+  configuration,
+  fallbackWidth,
+  contentClassName,
+  children,
+}: {
+  readonly configuration: DataGridConfiguration;
+  readonly fallbackWidth: number;
+  readonly contentClassName: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [availableWidth, setAvailableWidth] = useState<number>();
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (scroll === null) return;
+    const updateWidth = (): void => {
+      const width = scroll.clientWidth;
+      if (width > 0) setAvailableWidth(width);
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(scroll);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="wr-data-grid-scroll" ref={scrollRef}>
+      <div
+        className={contentClassName}
+        data-webrad-row-height-mode={configuration.rowHeightMode}
+        data-webrad-wrap-text={String(configuration.wrapText)}
+        style={dataGridLayoutStyle(configuration, availableWidth ?? fallbackWidth)}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function RepeatingGroupView({
   node,
   designTime,
@@ -858,106 +901,103 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
         role="grid"
         aria-label={node.name}
       >
-        <div className="wr-data-grid-scroll">
-          <div
-            className={contentClassName}
-            data-webrad-row-height-mode={configuration.rowHeightMode}
-            data-webrad-wrap-text={String(configuration.wrapText)}
-            style={dataGridLayoutStyle(configuration, node.bounds.width)}
-          >
-            {configuration.showHeader && (
-              <div
-                className={`wr-data-grid-row wr-data-grid-header-row${configuration.stickyHeader ? ' wr-data-grid-sticky-header' : ''}`}
-                role="row"
-              >
-                {configuration.columns.map((column) => (
-                  <div
-                    className="wr-data-grid-cell wr-data-grid-header-cell"
-                    data-webrad-data-grid-column={column.id}
-                    key={column.id}
-                    role="columnheader"
-                    style={{ textAlign: column.headerAlign }}
-                  >
-                    {column.header}
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="wr-data-grid-body" role="rowgroup">
-              {[0, 1, 2].map((rowIndex) => (
-                <div className="wr-data-grid-row wr-data-grid-body-row" key={rowIndex} role="row">
-                  {configuration.columns.map((column) => (
-                    <div
-                      className="wr-data-grid-cell"
-                      data-webrad-data-grid-column={column.id}
-                      key={column.id}
-                      role="gridcell"
-                      style={{ textAlign: column.cellAlign }}
-                    >
-                      {column.cellKind === 'image' ? (
-                        <span aria-label={column.header} role="img">
-                          Image
-                        </span>
-                      ) : column.cellKind === 'button' ? (
-                        <DataGridButtonPreview column={column} />
-                      ) : column.cellKind === 'toggle' ? (
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-label={column.header || 'Toggle'}
-                          aria-checked={column.fieldPath.length > 0 && rowIndex % 2 === 0}
-                          aria-readonly="true"
-                          aria-disabled="true"
-                          className="wr-component wr-webtoggle wr-data-grid-toggle"
-                          tabIndex={-1}
-                          disabled
-                        >
-                          <span className="wr-toggle-track" aria-hidden="true" />
-                          <span className="wr-toggle-thumb" aria-hidden="true" />
-                        </button>
-                      ) : column.cellKind === 'checkbox' ? (
-                        <label className="wr-data-grid-checkbox-control">
-                          <input
-                            aria-label={column.fixedCaption || column.header}
-                            checked={rowIndex % 2 === 0}
-                            className="wr-data-grid-checkbox"
-                            readOnly
-                            type="checkbox"
-                          />
-                          {column.fixedCaption.length > 0 && (
-                            <span className="wr-data-grid-checkbox-caption">
-                              {column.fixedCaption}
-                            </span>
-                          )}
-                        </label>
-                      ) : (
-                        column.fieldPath || 'Value'
-                      )}
-                    </div>
-                  ))}
+        <DataGridScroll
+          configuration={configuration}
+          fallbackWidth={node.bounds.width}
+          contentClassName={contentClassName}
+        >
+          {configuration.showHeader && (
+            <div
+              className={`wr-data-grid-row wr-data-grid-header-row${configuration.stickyHeader ? ' wr-data-grid-sticky-header' : ''}`}
+              role="row"
+            >
+              {configuration.columns.map((column) => (
+                <div
+                  className="wr-data-grid-cell wr-data-grid-header-cell"
+                  data-webrad-data-grid-column={column.id}
+                  key={column.id}
+                  role="columnheader"
+                  style={{ textAlign: column.headerAlign }}
+                >
+                  {column.header}
                 </div>
               ))}
             </div>
-            {configuration.showFooter && (
-              <div
-                className={`wr-data-grid-row wr-data-grid-footer-row${configuration.stickyFooter ? ' wr-data-grid-sticky-footer' : ''}`}
-                role="row"
-              >
+          )}
+          <div className="wr-data-grid-body" role="rowgroup">
+            {[0, 1, 2].map((rowIndex) => (
+              <div className="wr-data-grid-row wr-data-grid-body-row" key={rowIndex} role="row">
                 {configuration.columns.map((column) => (
                   <div
-                    className="wr-data-grid-cell wr-data-grid-footer-cell"
+                    className="wr-data-grid-cell"
                     data-webrad-data-grid-column={column.id}
                     key={column.id}
                     role="gridcell"
                     style={{ textAlign: column.cellAlign }}
                   >
-                    {column.footer}
+                    {column.cellKind === 'image' ? (
+                      <span aria-label={column.header} role="img">
+                        Image
+                      </span>
+                    ) : column.cellKind === 'button' ? (
+                      <DataGridButtonPreview column={column} />
+                    ) : column.cellKind === 'toggle' ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label={column.header || 'Toggle'}
+                        aria-checked={column.fieldPath.length > 0 && rowIndex % 2 === 0}
+                        aria-readonly="true"
+                        aria-disabled="true"
+                        className="wr-component wr-webtoggle wr-data-grid-toggle"
+                        tabIndex={-1}
+                        disabled
+                      >
+                        <span className="wr-toggle-track" aria-hidden="true" />
+                        <span className="wr-toggle-thumb" aria-hidden="true" />
+                      </button>
+                    ) : column.cellKind === 'checkbox' ? (
+                      <label className="wr-data-grid-checkbox-control">
+                        <input
+                          aria-label={column.fixedCaption || column.header}
+                          checked={rowIndex % 2 === 0}
+                          className="wr-data-grid-checkbox"
+                          readOnly
+                          type="checkbox"
+                        />
+                        {column.fixedCaption.length > 0 && (
+                          <span className="wr-data-grid-checkbox-caption">
+                            {column.fixedCaption}
+                          </span>
+                        )}
+                      </label>
+                    ) : (
+                      column.fieldPath || 'Value'
+                    )}
                   </div>
                 ))}
               </div>
-            )}
+            ))}
           </div>
-        </div>
+          {configuration.showFooter && (
+            <div
+              className={`wr-data-grid-row wr-data-grid-footer-row${configuration.stickyFooter ? ' wr-data-grid-sticky-footer' : ''}`}
+              role="row"
+            >
+              {configuration.columns.map((column) => (
+                <div
+                  className="wr-data-grid-cell wr-data-grid-footer-cell"
+                  data-webrad-data-grid-column={column.id}
+                  key={column.id}
+                  role="gridcell"
+                  style={{ textAlign: column.cellAlign }}
+                >
+                  {column.footer}
+                </div>
+              ))}
+            </div>
+          )}
+        </DataGridScroll>
       </div>
     );
   },

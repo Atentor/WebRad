@@ -849,10 +849,17 @@ export class WebMenu extends WebComponent<HTMLElement> {
       return;
     if (this.#closeUserSettings) return;
     this.close();
-    this.#closeUserSettings = openWebMenuUserSettings(this.element, this.#configuration, () => {
-      this.#closeUserSettings = undefined;
-      this.element.querySelector<HTMLButtonElement>('[data-menu-action="user-settings"]')?.focus();
-    });
+    this.#closeUserSettings = openWebMenuUserSettings(
+      this.element,
+      this.#configuration,
+      this.#idPrefix,
+      () => {
+        this.#closeUserSettings = undefined;
+        this.element
+          .querySelector<HTMLButtonElement>('[data-menu-action="user-settings"]')
+          ?.focus();
+      },
+    );
   }
   public closeUserSettings(): void {
     this.#closeUserSettings?.();
@@ -1053,6 +1060,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
       this.element.querySelector<HTMLElement>('.wr-menu-navigation')?.scrollTop ?? 0;
     this.#disposePopovers?.();
     this.#disposePopovers = undefined;
+    const panelHost = mobile ? this.#dialog : this.element;
     const panel = createWebMenuPanel(
       document,
       { ...this.#configuration, items, user: this.#projectedUser() },
@@ -1065,6 +1073,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
         expanded: this.#expanded,
         selectedItemId: this.#selectedItemId,
       },
+      panelHost?.querySelector<HTMLDivElement>(':scope > .wr-menu-panel') ?? undefined,
     );
     if (mobile) {
       const trigger = menuButton(
@@ -1108,7 +1117,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
         });
       }
       this.#dialog.dataset.side = this.floatingHorizontalAnchor;
-      this.#dialog.replaceChildren(panel);
+      if (panel.parentElement !== this.#dialog) this.#dialog.replaceChildren(panel);
       // Keep an open dialog connected; removing it would discard its top-layer state.
       if (this.#dialog.parentElement === this.element) {
         for (const child of [...this.element.children]) if (child !== this.#dialog) child.remove();
@@ -1116,7 +1125,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
       } else this.element.replaceChildren(trigger, this.#dialog);
     } else {
       this.#dialog = null;
-      this.element.replaceChildren(panel);
+      if (panel.parentElement !== this.element) this.element.replaceChildren(panel);
     }
     const navigation = this.element.querySelector<HTMLElement>('.wr-menu-navigation');
     if (navigation) navigation.scrollTop = scrollTop;

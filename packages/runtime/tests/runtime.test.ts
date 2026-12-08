@@ -409,9 +409,9 @@ describe('browser runtime', () => {
             { alignSelf, [mode === 'row' ? 'height' : 'width']: 'stretch' },
           ),
         };
-        expect(projectRuntimeLayout(stretched, parent.container).item['align-self']).toBe(
-          alignSelf === 'auto' ? 'stretch' : expected,
-        );
+        const styles = projectRuntimeLayout(stretched, parent.container).item;
+        expect(styles['align-self']).toBe(alignSelf === 'auto' ? 'stretch' : expected);
+        expect(styles[mode === 'row' ? 'height' : 'width']).toBe('stretch');
       }
       const mounted = mountPage({
         ...pageModel,
@@ -2396,7 +2396,9 @@ describe('browser runtime', () => {
     expect(childrenHost?.style.paddingTop).toBe('12px');
     expect(childrenHost?.style.gap).toBe('8px');
     expect(confirm.element.style.alignSelf).toBe('stretch');
-    expect(confirm.element.style.width).toBe('auto');
+    const sizingProbe = document.createElement('div');
+    sizingProbe.style.width = 'stretch';
+    expect(confirm.element.style.width).toBe(sizingProbe.style.width || 'auto');
     expect(WEBRAD_COMPONENT_CSS).toContain('.wr-webpopup::backdrop');
     expect(WEBRAD_COMPONENT_CSS).toContain('.wr-popup-children');
     expect(WEBRAD_COMPONENT_CSS).not.toContain('.wr-popup-content');

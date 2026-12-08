@@ -1744,6 +1744,7 @@ export async function runRestGoBrowserSmoke(
     });
     const privilegeMenuDefinition = createReusableElement('PrivilegeMenuContainer');
     const privilegeMenuRoot = privilegeMenuDefinition.components[0]!;
+    const privilegeMenuConfiguration = createDefaultWebMenuConfiguration();
     const privilegeMenuHost = defaultComponentRegistry.createComponent('WebReusableElement', {
       name: 'PrivilegeMenuHost',
       parentId: boundPage.rootComponentId,
@@ -1756,8 +1757,14 @@ export async function runRestGoBrowserSmoke(
       existingNames: privilegeMenuDefinition.components,
       props: {
         configuration: {
-          ...createDefaultWebMenuConfiguration(),
+          ...privilegeMenuConfiguration,
           mobileBreakpoint: 0,
+          user: {
+            ...privilegeMenuConfiguration.user,
+            visible: true,
+            bindToCurrentUser: true,
+            settings: true,
+          },
           items: [
             { id: 'reports', label: 'Reports', allowedPrivilegeTags: ['financeiro'] },
             {
@@ -2206,6 +2213,10 @@ export class index extends indexGenerated {
         if (!(await privilegeFixture('/hold')).ok) throw new Error('Could not hold the first Menu session read');
         showPrivilegeMenu(true);
         await waitForPrivilege('financeiro');
+        const settingsSelector = '[data-menu-action="user-settings"]';
+        const settingsButton = privilegeMenu.querySelector(settingsSelector);
+        if (!(settingsButton instanceof HTMLButtonElement))
+          throw new Error('The signed-in Menu did not render its account settings button');
         for (const tag of ['usuario', 'financeiro']) {
           showPrivilegeMenu(false);
           assertPrivilegeMenuHidden();
@@ -2218,6 +2229,29 @@ export class index extends indexGenerated {
             throw new Error('Could not release the session read begun before revocation');
           await waitForPrivilege(tag);
         }
+        window.dispatchEvent(new Event('resize'));
+        if (privilegeMenu.querySelector(settingsSelector) !== settingsButton)
+          throw new Error('A session or layout refresh replaced the Menu account settings button');
+        const uuidDescriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+        Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+        try {
+          settingsButton.click();
+        } finally {
+          if (uuidDescriptor) Object.defineProperty(crypto, 'randomUUID', uuidDescriptor);
+          else Reflect.deleteProperty(crypto, 'randomUUID');
+        }
+        const accountDialog = document.querySelector('.wr-account-dialog[open]');
+        if (!(accountDialog instanceof HTMLDialogElement) || !accountDialog.matches(':modal'))
+          throw new Error('The Menu account settings did not open as a modal without randomUUID');
+        const dismissAccount = accountDialog.querySelector('[data-account-dismiss]');
+        const accountDeadline = Date.now() + 4000;
+        while (accountDialog.getAttribute('aria-busy') === 'true' && Date.now() < accountDeadline)
+          await new Promise(resolve => setTimeout(resolve, 20));
+        if (accountDialog.querySelector('input[autocomplete="email"]')?.value !== session.user.email ||
+            !(dismissAccount instanceof HTMLButtonElement) || dismissAccount.disabled)
+          throw new Error('The Menu account settings did not load the current user');
+        dismissAccount.click();
+        if (accountDialog.isConnected) throw new Error('The Menu account settings did not close');
         showPrivilegeMenu(false);
         const grid = document.querySelector('[data-webrad-name="CustomerGrid"]');
         const combo = document.querySelector('select[data-webrad-name="CustomerChoices"]');
@@ -2330,7 +2364,44 @@ export class index extends indexGenerated {
         await waitForGrid(() => gridAction('page-size').value === '5' && grid.querySelectorAll('.wr-data-grid-body-row').length === 2, 'GraphQL Data Grid did not apply its page size');
         setGridPageSize('1');
         await waitForGrid(() => gridAction('page-size').value === '1' && gridCell() === 'Grid Alpha' && !gridAction('next').disabled, 'GraphQL Data Grid did not restore its configured page size');
+        const gridLoadingBounds = () => [grid, gridScroll()].flatMap(element => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height];
+        });
+        const readyBounds = gridLoadingBounds();
+        const assertLoadingBounds = () => {
+          const current = gridLoadingBounds();
+          if (current.some((value, index) => Math.abs(value - readyBounds[index]) > 0.5)) {
+            throw new Error('Loading resized the GraphQL Data Grid or moved its scrollport: ' +
+              JSON.stringify({ readyBounds, current }));
+          }
+        };
+        const loadingIndicator = () => grid.querySelector('.wr-data-grid-graphql-loading');
+        const assertLoadingIndicator = () => {
+          const indicator = loadingIndicator();
+          if (indicator?.dataset.state !== 'loading' || indicator.getBoundingClientRect().height <= 0) {
+            throw new Error('The GraphQL Data Grid did not display its loading indicator');
+          }
+          if (gridCell() !== 'Grid Alpha') throw new Error('The previous page changed before loading finished');
+          assertLoadingBounds();
+        };
+        const loadingStartedAt = performance.now();
         gridAction('next').click();
+        if (gridScroll()?.getAttribute('aria-busy') !== 'true') {
+          throw new Error('The GraphQL Data Grid did not enter its loading state');
+        }
+        assertLoadingIndicator();
+        const loadingDeadline = loadingStartedAt + 5000;
+        while (gridScroll()?.getAttribute('aria-busy') === 'true' && performance.now() < loadingDeadline) {
+          assertStableRowsDuringRefresh();
+          assertLoadingIndicator();
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        const gridLoadingMs = performance.now() - loadingStartedAt;
+        if (gridLoadingMs < 500 || loadingIndicator() !== null) {
+          throw new Error('The GraphQL Data Grid loading indicator did not complete after at least 500 ms: ' + gridLoadingMs);
+        }
+        assertLoadingBounds();
         await waitForGrid(() => gridCell() === 'Grid Beta' && gridAction('next').disabled, 'GraphQL Data Grid did not reach the last page');
         if (combo.options[0].value !== '1') throw new Error('GraphQL Data Grid navigation changed the independent ComboBox query');
         gridAction('previous').click();
@@ -2667,7 +2738,7 @@ export class index extends indexGenerated {
         if (page.dataset.loginCount !== '1') throw new Error('Validation or refresh repeated OnLogin');
         if (page.dataset.logoutUser !== session.user.id || page.dataset.currentUser !== '') throw new Error('OnLogout did not clear page variables');
         if (page.dataset.unauthenticatedCount !== '2') throw new Error('OnUnauthenticated missed anonymous entry or sign out');
-        return { nativeIdentity: true, auth: true, privileges: true, menuPrivilegeRevalidation: true, pageEvents: true, refresh: true, multipart: true, download: true, dynamicApi: true, signedOut: true, nativeSelectTheme, dataGridTheme, compactActions };
+        return { nativeIdentity: true, auth: true, privileges: true, menuPrivilegeRevalidation: true, menuAccountSettings: true, pageEvents: true, refresh: true, multipart: true, download: true, dynamicApi: true, signedOut: true, nativeSelectTheme, dataGridTheme, compactActions, gridLoadingMs };
       })()`,
       true,
     );
@@ -2679,6 +2750,7 @@ export class index extends indexGenerated {
       typeof evidence !== 'object' ||
       evidence === null ||
       Reflect.get(evidence, 'menuPrivilegeRevalidation') !== true ||
+      Reflect.get(evidence, 'menuAccountSettings') !== true ||
       Reflect.get(evidence, 'signedOut') !== true
     ) {
       throw new Error(`RestGO browser smoke failed: ${JSON.stringify(evidence)}`);
@@ -2740,6 +2812,7 @@ export class index extends indexGenerated {
       'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from two attached endpoints, manual grid waits for explicit execution, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, typed text/date/Boolean editor and mutation fields, fixed and cross-endpoint ComboBox labels and typed keys in Update and Insert, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
         JSON.stringify({
           compactActions: Reflect.get(evidence, 'compactActions'),
+          gridLoadingMs: Reflect.get(evidence, 'gridLoadingMs'),
           dataGridTheme: Reflect.get(evidence, 'dataGridTheme'),
           nativeSelectTheme: Reflect.get(evidence, 'nativeSelectTheme'),
         }),

@@ -25,6 +25,9 @@ position stack across Toast instances. They can be closed individually and are
 removed with their owning page or reusable placement. Text is rendered as text,
 not HTML.
 
+A Toast occupies no space in the page or reusable layout. Its notification
+stack appears in the fixed viewport region when a message is shown.
+
 `OnShow` and `OnClose` receive `CustomEvent<WebToastEventDetail>` with `message`
 and `state` in `event.detail`. The Inspector permits clearing an icon. Toasts
 use status or alert semantics, a keyboard-accessible close button and reduced

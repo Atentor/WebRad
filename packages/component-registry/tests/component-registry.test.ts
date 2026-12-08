@@ -300,6 +300,7 @@ describe('MVP component metadata', () => {
     expect(upload.defaults).toEqual({
       accept: '',
       isPublic: false,
+      description: '',
       tag: '',
       filter: '',
       enabled: true,
@@ -309,6 +310,7 @@ describe('MVP component metadata', () => {
       'accept',
       'enabled',
       'isPublic',
+      'description',
       'tag',
       'filter',
     ]);
@@ -332,7 +334,15 @@ describe('MVP component metadata', () => {
       expect.objectContaining({
         name: 'OnSuccess',
         eventDetailType: 'WebFileUploadResult',
-        eventDetailProperties: ['id', 'downloadUrl', 'url', 'isPublic', 'tag', 'filter'],
+        eventDetailProperties: [
+          'id',
+          'downloadUrl',
+          'url',
+          'isPublic',
+          'description',
+          'tag',
+          'filter',
+        ],
       }),
       expect.objectContaining({
         name: 'OnProgress',

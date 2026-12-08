@@ -1608,7 +1608,7 @@ ${WEB_LOGIN_CSS}
 .wr-video-designer-preview > span:first-child { font-size: 36px; }
 .wr-webdatagrid { --webrad-border-gradient-surface: var(--wr-control-surface, #262b35); display: block; overflow: hidden; border: 1px solid var(--wr-control-border, #677184); background: var(--wr-control-surface, #262b35); color: inherit; }
 .wr-data-grid-scroll { width: 100%; height: 100%; overflow: auto; }
-.wr-webdatagrid[data-webrad-grid-graphql] { display: flex; flex-direction: column; }
+.wr-webdatagrid[data-webrad-grid-graphql] { position: relative; display: flex; flex-direction: column; }
 .wr-webdatagrid[data-webrad-grid-graphql] > .wr-data-grid-scroll { flex: 1 1 auto; height: auto; min-height: 0; }
 .wr-data-grid-graphql-tools, .wr-data-grid-graphql-pager { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 0; overflow: auto; padding: 6px 8px; background: var(--wr-theme-surface-end, Canvas); }
 .wr-data-grid-graphql-tools { border-block-end: 1px solid var(--wr-theme-border, #cbd5e1); }
@@ -1616,6 +1616,8 @@ ${WEB_LOGIN_CSS}
 .wr-data-grid-graphql-pager { justify-content: flex-end; border-block-start: 1px solid var(--wr-theme-border, #cbd5e1); }
 .wr-data-grid-graphql-page { color: var(--wr-theme-text-muted, inherit); font-size: .9em; }
 .wr-data-grid-graphql-status, .wr-data-grid-graphql-draft { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; padding: 4px 8px; border-radius: 6px; font-size: .85em; font-weight: 600; overflow-wrap: anywhere; }
+.wr-data-grid-graphql-status.wr-data-grid-graphql-loading { position: absolute; z-index: 2; inset: 0; margin: auto; inline-size: max-content; block-size: fit-content; max-inline-size: calc(100% - 16px); pointer-events: none; border: 1px solid var(--wr-theme-border, #cbd5e1); background: var(--wr-theme-surface, Canvas); color: var(--wr-theme-text, CanvasText); }
+.wr-data-grid-scroll[aria-busy='true'] .wr-data-grid-empty { visibility: hidden; }
 .wr-data-grid-graphql-status[data-state='draft'], .wr-data-grid-graphql-draft { background: color-mix(in srgb, var(--wr-theme-primary, #2563eb) 12%, var(--wr-theme-surface, Canvas)); color: var(--wr-theme-text, CanvasText); }
 .wr-data-grid-graphql-status[data-state='draft']::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--wr-theme-primary, #2563eb); }
 .wr-data-grid-graphql-status:is([data-state='saving'], [data-state='loading'])::before { content: ''; flex: none; width: .8em; height: .8em; border: 2px solid var(--wr-theme-border, #cbd5e1); border-inline-start-color: currentColor; border-radius: 50%; }
@@ -1672,7 +1674,9 @@ ${WEB_LOGIN_CSS}
 .wr-data-grid-graphql-editor [role='alert'] { margin: 0 0 10px; padding: 8px 10px; border-radius: 7px; overflow-wrap: anywhere; }
 .wr-data-grid-graphql-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .wr-data-grid-graphql-editor-actions .wr-data-grid-graphql-action { min-height: 36px; padding-inline: 12px; }
-.wr-data-grid-content { width: 100%; min-width: var(--wr-data-grid-min-width, 0); }
+/* Use the configured column minimums for intrinsic width. The measured tracks
+   inside the scrollport must not feed back into an auto-sized grid. */
+.wr-data-grid-content { width: 100%; min-width: var(--wr-data-grid-min-width, 0); contain: inline-size; }
 .wr-data-grid-row { display: grid; grid-template-columns: var(--wr-data-grid-columns); min-width: var(--wr-data-grid-min-width, 0); }
 .wr-data-grid-cell { box-sizing: border-box; min-width: 0; min-height: 0; padding: var(--wr-data-grid-cell-padding-y, 8px) var(--wr-data-grid-cell-padding-x, 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-data-grid-body-row > .wr-data-grid-cell { border-bottom-width: var(--wr-data-grid-horizontal-line-override-width, var(--wr-data-grid-horizontal-line-width, var(--wr-data-grid-config-horizontal-line-width, 1px))); border-bottom-style: var(--wr-data-grid-horizontal-line-style, solid); border-bottom-color: var(--wr-data-grid-horizontal-line-color, color-mix(in srgb, currentColor 15%, transparent)); }

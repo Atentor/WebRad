@@ -198,6 +198,8 @@ export interface RestGoStoredFile extends RestGoMetadata {
   ownerId?: string;
   ownerEmail?: string;
   originalName: string;
+  /** Optional description from RestGo, when set. */
+  description?: string;
   contentType: string;
   sizeBytes: number;
   isPublic: boolean;
@@ -209,6 +211,8 @@ export interface RestGoStoredFile extends RestGoMetadata {
 /** For metadata edits, an omitted field is preserved and an empty string clears it. */
 export interface RestGoFileOptions extends RestGoMetadata {
   name?: string;
+  /** Optional file description, up to 120 characters. */
+  description?: string;
   isPublic?: boolean;
   ownerId?: string;
   signal?: AbortSignal;

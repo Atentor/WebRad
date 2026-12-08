@@ -86,9 +86,8 @@ export async function runMonacoCaretSmoke(
           const block = line.closest('.monaco-editor').querySelector('.wr-monaco-active-function');
           const contentRight = block && block.closest('.monaco-editor').getBoundingClientRect().left +
             Number.parseFloat(block.style.left) + Number.parseFloat(block.style.width);
-          const expectedBlockRight = block && Math.min(contentRight, glyphEnd.right + 4);
           resolve({
-            blockRightGap: block && expectedBlockRight - block.getBoundingClientRect().right,
+            blockRightGap: block && Math.abs(contentRight - block.getBoundingClientRect().right),
             delta: Math.abs(caret.left - glyphEnd.left),
             caretX: caret.left,
             glyphEndX: glyphEnd.left,

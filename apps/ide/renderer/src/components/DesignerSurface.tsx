@@ -748,16 +748,25 @@ function designHitZIndex(node: ComponentNode, order: number): number {
   return isFloatingComponent(node) ? 10_000 + floatingLayer(node) : order + 1;
 }
 
-function projectChildrenStyle(node: ComponentNode): CSSProperties {
+function usesNativeDesignerFlowSizing(node: ComponentNode): boolean {
+  const { mode } = node.layout.container;
+  return (
+    (mode === 'row' || mode === 'column') &&
+    componentRegistry.get(node.type)?.designerChildHost === undefined &&
+    !isDesignerFloatingContainer(node.type) &&
+    !isFloatingComponent(node)
+  );
+}
+
+function projectChildrenStyle(node: ComponentNode, nativeFlowSizing = false): CSSProperties {
   const item = node.layout.item;
   return reactStyle(projectRuntimeLayout(node).container, {
     boxSizing: 'border-box',
-    // A fit-content container must let this host establish its own intrinsic
-    // extent. Forcing 100% here gives a small parent an artificial available
-    // size, which in turn flex-shrinks its children before the outer surface
-    // can grow around them.
-    width: item.width === 'fit-content' ? 'max-content' : '100%',
-    height: item.height === 'fit-content' ? 'max-content' : '100%',
+    // Hosts measured for the canvas or a special placement expose their
+    // intrinsic size. Nested flow hosts fill the native wrapper, including
+    // when an explicit minimum or maximum constrains its intrinsic size.
+    width: !nativeFlowSizing && item.width === 'fit-content' ? 'max-content' : '100%',
+    height: !nativeFlowSizing && item.height === 'fit-content' ? 'max-content' : '100%',
     minWidth: 0,
     minHeight: 0,
   });
@@ -812,6 +821,7 @@ function fitContentHost(component: HTMLElement, node: ComponentNode): HTMLElemen
 function shouldMeasureDesignerFitContent(node: ComponentNode, isRoot = false): boolean {
   return (
     (!isFloatingComponent(node) || usesResponsiveFloatingSize(node)) &&
+    (isRoot || node.type === 'WebReusableElement' || !usesNativeDesignerFlowSizing(node)) &&
     (isRoot ||
       node.type === 'WebReusableElement' ||
       componentRegistry.get(node.type)?.canHaveChildren === true) &&
@@ -1166,7 +1176,7 @@ function ReusableDefinitionNode({
           supportsChildren && (
             <div
               className={`wr-runtime-children wr-runtime-children-${node.layout.container.mode}`}
-              style={projectChildrenStyle(node)}
+              style={projectChildrenStyle(node, usesNativeDesignerFlowSizing(node))}
             >
               {children.map((child) => (
                 <ReusableDefinitionNode
@@ -1261,7 +1271,7 @@ const RuntimeNode = memo(function RuntimeNode({
             <div
               className={`wr-runtime-children wr-runtime-children-${node.layout.container.mode}`}
               data-designer-parent-id={node.id}
-              style={projectChildrenStyle(node)}
+              style={projectChildrenStyle(node, usesNativeDesignerFlowSizing(node))}
             >
               {children.map((child) => (
                 <RuntimeNode

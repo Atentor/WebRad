@@ -74,7 +74,7 @@ import { runMenuSmoke } from './menu-smoke';
 import { profileMenuSmoke } from './smoke-cpu-profile';
 import { runIdeIconsSmoke } from './ide-icons-smoke';
 import { runWorkbenchResizeSmoke } from './workbench-resize-smoke';
-import { confirmInspectorDrafts } from './smoke-inspector-drafts';
+import { confirmInspectorDrafts, setInspectorLayoutOption } from './smoke-inspector-drafts';
 import { runStylesWorkspaceSmoke } from './styles-smoke';
 import { runPopupLayoutSmoke } from './popup-smoke';
 import { runBugReportSmoke } from './bug-report-smoke';
@@ -919,6 +919,46 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
       Reflect.get(value, 'nestedRow') === true &&
       Reflect.get(value, 'canvasParent') === groupId,
   );
+  await clickRendererControl(window, treeRow(groupId), 'the nested Group layout');
+  let changedLayout = await setInspectorLayoutOption(window, 'Container layout', 'column');
+  changedLayout += await setInspectorLayoutOption(window, 'Responsive width', 'fit-content');
+  await window.webContents.executeJavaScript(`(() => {
+    const minimum = [...document.querySelectorAll('.wr-object-inspector label')]
+      .find(label => label.textContent.trim() === 'Minimum width')?.control;
+    if (!(minimum instanceof HTMLInputElement) || minimum.value !== '0')
+      throw new Error('Missing default minimum width for the temporary Group');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(minimum, '280');
+    minimum.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await confirmInspectorDrafts(window);
+  changedLayout++;
+  await clickRendererControl(window, treeRow(labelId), 'the nested Label layout');
+  changedLayout += await setInspectorLayoutOption(window, 'Responsive width', 'stretch');
+  changedLayout += await setInspectorLayoutOption(window, 'Item alignment', 'start');
+  const fill = await waitForRendererResult(
+    window,
+    `(() => {
+      const node = document.querySelector('.wr-page-surface [data-designer-node-id="${labelId}"]');
+      const host = node?.parentElement;
+      const group = host?.closest('[data-designer-node-id=${JSON.stringify(groupId)}]');
+      if (!node || !host || !group) return null;
+      return { group: group.offsetWidth, host: host.clientWidth, label: node.offsetWidth };
+    })()`,
+    'the nested Label filling the minimum width of its fit-content Group',
+    (value) => {
+      if (typeof value !== 'object' || value === null) return false;
+      const hostWidth: unknown = Reflect.get(value, 'host');
+      return (
+        Reflect.get(value, 'group') === 280 &&
+        typeof hostWidth === 'number' &&
+        hostWidth >= 278 &&
+        hostWidth <= 280 &&
+        Reflect.get(value, 'label') === hostWidth
+      );
+    },
+  );
+  for (let change = 0; change < changedLayout; change++) await undo();
+  smokeLog(`renderer Designer nested responsive layout passed: ${JSON.stringify(fill)}`);
   await undo();
   await readOrder(originalOrder, false);
   await undo();

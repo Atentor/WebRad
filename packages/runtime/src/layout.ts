@@ -694,7 +694,7 @@ function flowItemStyles(
     crossSize === 'fixed'
       ? { [crossDimension]: pixels(crossBounds) }
       : crossSize === 'stretch'
-        ? { [crossDimension]: 'auto', 'align-self': 'stretch' }
+        ? { [crossDimension]: 'stretch', 'align-self': 'stretch' }
         : { [crossDimension]: INTRINSIC_CONTENT_SIZE };
 
   return {
@@ -1223,6 +1223,11 @@ function setImportantStyles(element: HTMLElement, styles: Readonly<Record<string
     // `hidden` is part of the public component API. Keep the structural
     // display value in data for show(), but never let it reveal a hidden node.
     if (property === 'display' && element.hidden) continue;
+    // Keep the old inline sizing fallback when a browser cannot parse the
+    // stretch sizing keyword. The align-self declaration still applies.
+    if (value === 'stretch' && (property === 'width' || property === 'height')) {
+      element.style.setProperty(property, 'auto', 'important');
+    }
     element.style.setProperty(property, value, 'important');
   }
   if (element.hidden) element.style.setProperty('display', 'none', 'important');

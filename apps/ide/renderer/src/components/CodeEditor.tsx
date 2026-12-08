@@ -299,7 +299,7 @@ function editorOptions(label: string): monacoApi.editor.IStandaloneEditorConstru
     screenReaderAnnounceInlineSuggestion: true,
     scrollBeyondLastLine: false,
     // Cached line widths can change on remount; keep vertical geometry independent of them.
-    scrollbar: { ignoreHorizontalScrollbarInContentHeight: true },
+    scrollbar: { ignoreHorizontalScrollbarInContentHeight: true, useShadows: false },
     selectionHighlight: true,
     'semanticHighlighting.enabled': true,
     showDeprecated: true,
@@ -307,12 +307,7 @@ function editorOptions(label: string): monacoApi.editor.IStandaloneEditorConstru
     showUnused: true,
     smoothScrolling: false,
     snippetSuggestions: 'inline',
-    stickyScroll: {
-      defaultModel: 'outlineModel',
-      enabled: true,
-      maxLineCount: 5,
-      scrollWithEditor: true,
-    },
+    stickyScroll: { enabled: false },
     suggest: {
       insertMode: 'replace',
       localityBonus: true,

@@ -1,5 +1,62 @@
 # WebRAD delivery plan
 
+## Windows validation for the current checkout
+
+Synchronize generated sources after the lint and formatting fixes. Keep the
+File Upload integration assertion in sync with the generated handler and bind
+the responsive Popup fixture's Data Grid to a valid local API Client operation.
+
+Local validation passed on Windows x64 with Chrome enabled. All 1,836 tests
+across 245 files, Windows packaging, and all 15 Electron smoke commands passed,
+including simulated updates. The production dependency audit reported zero
+vulnerabilities. Logs are in `artifacts/validation-2026-12-08/`.
+
+## Full-width active function highlight
+
+Use Monaco's native block width for the active function highlight. The Electron
+smoke checks both code viewport edges when opening existing handlers and checks
+the right edge during typing. Disable Sticky Scroll and the top scroll shadow
+in the Code editor. Check the scrolled view before and after remounting.
+Validation was not requested.
+
+## Data Grid loading transition
+
+Show the GraphQL loading indicator over the grid for at least 500 ms. Keep
+the toolbar and scrollport in place and retain the previous rows during the
+request. The compiled RestGO smoke checks the indicator duration and layout
+while moving between cursor pages. Validation was not requested.
+
+## Menu account settings activation
+
+Keep the account settings button mounted through Menu refreshes within the
+same viewport mode. Derive the account dialog's DOM IDs from the Menu instance.
+The compiled RestGO smoke checks button identity after session and layout
+refreshes, then opens and closes the signed-in profile without
+`crypto.randomUUID`. Validation was not requested.
+
+## Responsive layout in nested groups
+
+Project cross-axis stretch sizing independently of alignment. Let regular
+row and column groups derive their fit-content dimensions from the browser
+so hiding a child can shrink the parent. Keep envelope measurement for fixed
+and anchored children and for dedicated content hosts. The Electron smoke
+takes geometry before hiding a fixed-width sibling, after the panel shrinks,
+and after the original layout is restored. The Designer smoke stretches a
+start-aligned Label inside a fit-content group with a minimum width.
+Validation was not requested.
+
+## Data Grid responsive width
+
+Size Designer column tracks from the mounted scrollport, as the browser runtime
+does. Keep the configured column minimums as the grid's intrinsic width so
+resolved tracks cannot hold an auto-sized grid open. The Electron smoke checks
+the grid in a column at Tablet and Mobile widths. The compiled FLJ_BigData page
+also exposed a separate collapse: the mounted Toast host filled the page's
+row before any message was shown. Keep that host out of page layout and
+exercise the grid after revealing a hidden section. The idle Toast generates
+no layout box, and a notification in the fixed viewport region preserves the
+page geometry and scroll dimensions. Validation was not requested.
+
 ## Hosted RestGO endpoint editor smoke
 
 The macOS ARM64 packaged smoke at `9383320` rendered the saved GET script
@@ -174,6 +231,10 @@ Login accepts registration metadata defaults in its configuration dialog and
 supports overrides from application code. Typed identity snapshots and events
 include the server-confirmed fields. The Login smoke exercises saving both
 defaults in the project model. Validation is pending.
+
+File Upload exposes the optional `description` Storage default, typed upload
+override and server-confirmed result. The SDK sends it as multipart metadata
+on upload and update. Validation was not requested.
 
 The WebLogin sign-in button uses a centered 120 px minimum width in the shared
 template, capped by the form. The compiled Login smoke checks its geometry.

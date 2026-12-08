@@ -56,6 +56,8 @@ const viewSnapshotExpression = `(() => {
     editorWidth: bounds.width,
     editorHeight: bounds.height,
     columnRulers: editor.querySelectorAll('.view-ruler').length,
+    stickyHeader: editor.querySelector('.sticky-widget') !== null,
+    scrollShadow: editor.querySelector('.scroll-decoration') !== null,
     activeFunction: editor.querySelector('.wr-monaco-active-function')?.getBoundingClientRect().toJSON(),
     scrollWidth: Number.parseFloat(editor.querySelector('.view-lines')?.style.width ?? '0'),
     scrollHeight: Number.parseFloat(editor.querySelector('.view-lines')?.style.height ?? '0'),
@@ -298,6 +300,12 @@ export async function runMonacoWorkspaceSmoke(
   if (Reflect.get(before, 'columnRulers') !== 0 || Reflect.get(after, 'columnRulers') !== 0) {
     throw new Error(`Monaco rendered a column ruler: ${JSON.stringify({ before, after })}`);
   }
+  if (Reflect.get(before, 'stickyHeader') || Reflect.get(after, 'stickyHeader')) {
+    throw new Error(`Monaco rendered a sticky header: ${JSON.stringify({ before, after })}`);
+  }
+  if (Reflect.get(before, 'scrollShadow') || Reflect.get(after, 'scrollShadow')) {
+    throw new Error(`Monaco rendered a scroll shadow: ${JSON.stringify({ before, after })}`);
+  }
   log(`renderer Monaco workspace restored view: ${JSON.stringify({ before, after })}`);
 
   sendKey('Z', [command]);
@@ -397,34 +405,17 @@ export async function runMonacoWorkspaceSmoke(
         const signature = lines[bodyIndex - 1];
         const closingBrace = lines[bodyIndex + 1];
         const highlight = editor?.querySelector('.wr-monaco-active-function');
+        const viewport = editor?.querySelector('.editor-scrollable')?.getBoundingClientRect();
         if (!signature?.textContent?.includes('BTNMostrarClick(') ||
-            closingBrace?.textContent?.trim() !== '}' || !highlight) return false;
+            closingBrace?.textContent?.trim() !== '}' || !highlight || !viewport) return false;
         const bounds = highlight.getBoundingClientRect();
-        let left = Infinity;
-        let right = -Infinity;
-        for (const line of [signature, lines[bodyIndex], closingBrace]) {
-          const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-          while (walker.nextNode()) {
-            const node = walker.currentNode;
-            const content = node.textContent;
-            if (!content?.trim()) continue;
-            const range = document.createRange();
-            range.setStart(node, content.length - content.trimStart().length);
-            range.setEnd(node, content.trimEnd().length);
-            const glyphs = range.getBoundingClientRect();
-            left = Math.min(left, glyphs.left);
-            right = Math.max(right, glyphs.right);
-          }
-        }
-        const leftPadding = left - bounds.left;
-        const rightPadding = bounds.right - right;
-        // Monaco gives the decoration a width that ends at the minimap or scrollbar.
-        const contentRight = highlight.parentElement.getBoundingClientRect().left +
-          parseFloat(highlight.style.left) + parseFloat(highlight.style.width);
-        const rightFits = right + 6 <= contentRight;
-        const rightEdgeMatches = rightFits
-          ? rightPadding >= 4 && rightPadding <= 9
-          : Math.abs(bounds.right - contentRight) < 1;
+        const minimap = editor.querySelector('.minimap')?.getBoundingClientRect();
+        const scrollbar = editor.querySelector('.editor-scrollable > .scrollbar.vertical')?.getBoundingClientRect();
+        const contentRight = minimap?.width > 0 && minimap.left > viewport.left
+          ? minimap.left
+          : scrollbar?.width > 0 ? scrollbar.left : viewport.right;
+        const leftGap = Math.abs(bounds.left - viewport.left);
+        const rightGap = Math.abs(bounds.right - contentRight);
         const topPadding = signature.getBoundingClientRect().top - bounds.top;
         const bottomPadding = bounds.bottom - closingBrace.getBoundingClientRect().bottom;
         const { borderTopWidth, mixBlendMode } = getComputedStyle(highlight);
@@ -435,14 +426,13 @@ export async function runMonacoWorkspaceSmoke(
         const body = lines[bodyIndex]?.textContent;
         const passed = body?.includes('Message(') === true &&
           Math.abs(topPadding - 4) < 1 && Math.abs(bottomPadding - 4) < 1 &&
-          !currentLine && leftPadding >= 4 && leftPadding <= 9 &&
-          rightEdgeMatches && borderTopWidth === '1px' &&
+          !currentLine && leftGap < 1 && rightGap < 1 && borderTopWidth === '1px' &&
           mixBlendMode === 'soft-light' && cursorPosition?.endsWith('column 5') === true &&
           selectionLength === '0' && focused;
-        return passed || { body, topPadding, bottomPadding, leftPadding, rightPadding, contentRight, rightEdgeMatches,
+        return passed || { body, topPadding, bottomPadding, leftGap, rightGap, contentRight,
           borderTopWidth, mixBlendMode, cursorPosition, selectionLength, currentLine, focused };
       })()`,
-      `the ${entry} event body and active function bounds after font/layout restoration`,
+      `the ${entry} event body and full-width active function after font/layout restoration`,
     );
   }
   sendKey('Up');
@@ -495,6 +485,6 @@ export async function runMonacoWorkspaceSmoke(
     'the caret outside the active function and the cleared highlight',
   );
   log(
-    'renderer Monaco event navigation passed: Designer and Inspector, existing handler body, column 5, active function bounds, styled brace pair, persisted block highlight checkbox, clear on exit and no current-line highlight',
+    'renderer Monaco event navigation passed: Designer and Inspector, existing handler body, column 5, full-width active function, styled brace pair, persisted block highlight checkbox, clear on exit and no current-line highlight',
   );
 }

@@ -23,6 +23,7 @@ function fileForm(file: Blob | undefined, options: RestGoFileOptions): FormData 
   if (options.name !== undefined) body.append('name', options.name);
   if (options.isPublic !== undefined) body.append('isPublic', String(options.isPublic));
   if (options.ownerId !== undefined) body.append('ownerId', options.ownerId);
+  if (options.description !== undefined) body.append('description', options.description);
   if (options.tag !== undefined) body.append('tag', options.tag);
   if (options.filter !== undefined) body.append('filter', options.filter);
   return body;

@@ -87,8 +87,9 @@ export function createWebMenuPanel(
   document: Document,
   config: WebMenuConfiguration,
   state: WebMenuProjection,
+  panel = menuElement(document, 'div', 'wr-menu-panel'),
 ): HTMLElement {
-  const panel = menuElement(document, 'div', 'wr-menu-panel');
+  const content = document.createDocumentFragment();
   const header = menuElement(document, 'div', 'wr-menu-header');
   if (config.brand.visible) header.append(brand(document, config));
   if (config.themeToggle) {
@@ -109,7 +110,7 @@ export function createWebMenuPanel(
     toggle.setAttribute('aria-expanded', String(!state.collapsed));
     header.append(toggle);
   }
-  if (header.childElementCount) panel.append(header);
+  if (header.childElementCount) content.append(header);
   if (config.searchable) {
     const search = menuElement(document, 'label', 'wr-menu-search');
     search.append(createLucideIconElement(document, 'search'));
@@ -120,7 +121,7 @@ export function createWebMenuPanel(
     input.value = state.query;
     input.dataset.menuAction = 'search';
     search.append(input);
-    panel.append(search);
+    content.append(search);
   }
   const nav = menuElement(document, 'nav', 'wr-menu-navigation');
   nav.setAttribute('aria-label', config.accessibleLabel);
@@ -212,7 +213,14 @@ export function createWebMenuPanel(
     empty.setAttribute('role', 'status');
     nav.append(empty);
   }
-  panel.append(nav);
+  content.append(nav);
+  const userRow = config.user.visible
+    ? panel.querySelector<HTMLElement>(':scope > .wr-menu-user-row')
+    : null;
+  // Keep the account button connected while refreshing navigation and profile data.
+  // A pointer press on a removed button cannot activate its replacement.
+  for (const child of [...panel.children]) if (child !== userRow) child.remove();
+  panel.insertBefore(content, userRow);
   if (config.user.visible) {
     const user = menuElement(document, 'div', 'wr-menu-user');
     const avatar = menuElement(document, 'span', 'wr-menu-avatar');
@@ -241,18 +249,21 @@ export function createWebMenuPanel(
     if (config.user.description)
       copy.append(menuElement(document, 'small', 'wr-menu-muted', config.user.description));
     user.append(avatar, copy);
-    const row = menuElement(document, 'div', 'wr-menu-user-row');
+    const row = userRow ?? menuElement(document, 'div', 'wr-menu-user-row');
     const opensSettings = config.user.settings && config.user.bindToCurrentUser;
-    const settings = menuButton(
-      document,
-      opensSettings ? 'user-settings' : 'user',
-      webMenuUserSettingsText(config.user.settingsLanguage)('Account settings'),
-      'user-round-cog',
-    );
+    const action = opensSettings ? 'user-settings' : 'user';
+    const label = webMenuUserSettingsText(config.user.settingsLanguage)('Account settings');
+    const existingSettings = row.querySelector<HTMLButtonElement>('.wr-menu-user-settings');
+    const settings = existingSettings ?? menuButton(document, action, label, 'user-round-cog');
     settings.classList.add('wr-menu-user-settings');
+    settings.dataset.menuAction = action;
+    settings.setAttribute('aria-label', label);
+    settings.title = label;
     if (opensSettings) settings.setAttribute('aria-haspopup', 'dialog');
-    row.append(user, settings);
-    panel.append(row);
+    else settings.removeAttribute('aria-haspopup');
+    if (existingSettings) existingSettings.previousElementSibling?.replaceWith(user);
+    else row.append(user, settings);
+    if (!userRow) panel.append(row);
   }
   if (config.footerText)
     panel.append(menuElement(document, 'small', 'wr-menu-footer', config.footerText));

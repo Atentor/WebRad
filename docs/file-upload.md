@@ -36,6 +36,7 @@ After selecting, upload in the same handler or through another button:
 try {
   const result = await FileUpload1.SendToRestGO({
     isPublic: false,
+    description: 'Signed contract',
     tag: 'contract',
     filter: '2026',
   });
@@ -49,13 +50,15 @@ try {
 `false`. Options also accept Storage `name` and an abort `signal`. Concurrent calls
 share the active upload.
 
-**Tag** and **Filter** are optional Inspector defaults (`tag` and `filter` in code).
-Each accepts up to 30 characters. Upload options override either default. An
-empty option omits that field for the upload. Leave `name` empty to use the original
-filename.
+**Description**, **Tag**, and **Filter** are optional defaults under **Storage**
+in the Inspector. In code, set `FileUpload1.description` or pass a `description`
+string to `SendToRestGO()` for one upload. The same override behavior applies to
+`tag` and `filter`. RestGo accepts up to 120 characters for `description` and up
+to 30 characters each for `tag` and `filter`. An empty option omits that field
+for the upload. Leave `name` empty to use the original filename.
 
 `WebFileUploadResult` preserves all RestGo file metadata: `id`, `ownerId?`,
-`ownerEmail?`, `originalName`, `contentType`, `sizeBytes`, `isPublic`, `createdAt`,
+`ownerEmail?`, `originalName`, `description?`, `contentType`, `sizeBytes`, `isPublic`, `createdAt`,
 `updatedAt`, `tag?`, `filter?`, and `downloadUrl`. It adds `url`, an absolute download URL preserving
 any reverse-proxy prefix, without changing `downloadUrl`.
 
@@ -109,7 +112,8 @@ the SDK rejects a different final URL. See the [SDK transport rules](../packages
 
 **OnChange** receives selection or `null`; **OnProgress** receives measurements;
 **OnSuccess** receives complete result metadata; **OnError** receives the error;
-**OnComplete** receives `{ result, error }`. Upload failures also reject the
+**OnComplete** receives `{ result, error }`. Read the server-confirmed
+description from `event.detail.description` in **OnSuccess**. Upload failures also reject the
 `SendToRestGO()` promise. Selection, request, and progress belong to each instance
 and are not persisted. Disposing the page/reusable releases selection, cancels
 uploads, and removes event subscriptions.

@@ -1653,7 +1653,7 @@ describe('App MVP integration', () => {
       'async FileUpload1Success(sender: WebFileUpload, event: CustomEvent<WebFileUploadResult>): Promise<void>',
     );
     expect(uploadEventEditor.value).toContain(
-      'const { id, downloadUrl, url, isPublic, tag, filter } = event.detail;',
+      'const { id, downloadUrl, url, isPublic, description, tag, filter } = event.detail;',
     );
     await user.click(screen.getByRole('tab', { name: 'Events' }));
     await user.dblClick(screen.getByLabelText('OnProgress'));

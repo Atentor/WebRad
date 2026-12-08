@@ -802,9 +802,23 @@ function fitContentMeasurementHost(
   nodes: ReadonlyMap<string, RuntimeComponentNode>,
   components: ReadonlyMap<string, WebComponent>,
   registry: RuntimeComponentRegistry,
-): HTMLElement {
+): HTMLElement | undefined {
   if (!isReusableElement(node)) {
-    return registry.require(node.type).getChildrenHost?.(component, node) ?? component.element;
+    const host =
+      registry.require(node.type).getChildrenHost?.(component, node) ?? component.element;
+    const { mode } = resolveRuntimeContainerLayout(node.layout);
+    // Flow children already contribute to the browser's intrinsic size. Writing
+    // their stretched dimensions back as pixels would lock the parent at its
+    // old size when a nested child later shrinks or disappears.
+    if (
+      host === component.element &&
+      node.reusableRoot !== true &&
+      !isFloatingLayoutNode(node) &&
+      (mode === 'row' || mode === 'column')
+    ) {
+      return undefined;
+    }
+    return host;
   }
 
   // The reusable wrapper is followed by an expanded definition root whose
@@ -1148,11 +1162,13 @@ function mountRepeatingGroupRow(
         (node.layout.item.width === 'fit-content' || node.layout.item.height === 'fit-content')
       ) {
         const host = fitContentMeasurementHost(node, component, nodes, components, registry);
-        observers.push(
-          bindRuntimeFitContent(component.element, host, node.layout, {
-            isLayoutChild: (child) => isRuntimeLayoutChild(child, nodes, registry),
-          }),
-        );
+        if (host !== undefined) {
+          observers.push(
+            bindRuntimeFitContent(component.element, host, node.layout, {
+              isLayoutChild: (child) => isRuntimeLayoutChild(child, nodes, registry),
+            }),
+          );
+        }
       }
     };
     const parentContainer = resolveRuntimeContainerLayout(group.layout);
@@ -1430,12 +1446,14 @@ export function mountPage(
         node.type === 'WebReusableElement')
     ) {
       const childrenHost = fitContentMeasurementHost(node, component, nodes, components, registry);
-      fitContentBindings.set(
-        nodeId,
-        bindRuntimeFitContent(component.element, childrenHost, node.layout, {
-          isLayoutChild: (child) => isRuntimeLayoutChild(child, nodes, registry),
-        }),
-      );
+      if (childrenHost !== undefined) {
+        fitContentBindings.set(
+          nodeId,
+          bindRuntimeFitContent(component.element, childrenHost, node.layout, {
+            isLayoutChild: (child) => isRuntimeLayoutChild(child, nodes, registry),
+          }),
+        );
+      }
     }
     for (const childId of node.children) bindBranchFitContent(childId);
   };

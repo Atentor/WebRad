@@ -35,6 +35,12 @@ smoke failures on `ca29c49` stopped at the first revocation.
 [Release run](https://github.com/Atentor/WebRad/actions/runs/46184160695)
 [Validation run](https://github.com/Atentor/WebRad/actions/runs/46184160719)
 
+The same compiled fixture checks that the account settings button retains its
+DOM identity through privilege refreshes and a resize. Clicking that button
+with `crypto.randomUUID` unavailable opens the native modal and loads the
+signed-in user's email. Closing the modal removes it. The existing
+`renderer RestGO browser passed:` evidence includes `menuAccountSettings`.
+
 ## Designer component recovery outside the page
 
 The Designer smoke places the example Label beyond the right and bottom page
@@ -61,6 +67,10 @@ empty Group, drops the Label onto the center of its tree row, and checks the
 new tree level and the Label's canvas parent. Undo restores the original
 parent and removes the temporary Group. Both runners require
 `renderer element tree reparent passed:`.
+Before Undo, set the Group to a fit-content column with a 280 px minimum
+and stretch the Label with start alignment. Both runners require
+`renderer Designer nested responsive layout passed:` with the minimum Group
+width and equal content host and Label widths.
 
 ## Data Grid configuration tabs
 
@@ -74,6 +84,22 @@ The configuration smoke selects **Date/Time**, checks that its format input
 is next to the footer at desktop widths, and checks the saved mask after
 reopening. The compiled GraphQL fixture checks the formatted date in a cell.
 Keep the existing configuration and binding pass markers in both runners.
+The same smoke sets the page to column layout and stretches the Data Grid
+while its item alignment is set to start.
+At Tablet and Mobile sizes, the grid fills the column and the dynamic tracks
+fill the scrollport. Both runners require `renderer Data Grid responsive columns passed:`
+with the measured widths.
+The compiled Popup fixture also reveals a grid nested in a stretch column
+inside a row with a Toast. At desktop and mobile widths, check that the idle
+Toast generates no layout box and that the revealed grid fills the available
+width. A visible notification must appear in a fixed viewport region without
+changing page or grid geometry or the document's scroll dimensions. Both runners
+require `renderer Data Grid with viewport Toast passed:` with the measurements.
+The compiled fixture also nests a stretch field with start alignment and
+horizontal margins inside a column, row, and fit-content panel. Hiding the
+fixed-width sibling must shrink the panel while the field continues to fill its
+column. Showing the sibling restores the original geometry. Both runners
+require `renderer nested responsive layout passed:`.
 The configuration smoke checks that **GraphQL auto load** starts enabled in
 the Inspector and is persisted when turned off. The compiled fixture checks
 that the manual grid makes zero requests through login and variable staging,
@@ -114,10 +140,12 @@ The fixture button and the renderer lookup share `data-graphql-auto-save`.
 The previous spelling mismatch stopped both development smokes and all six
 packaged smokes on `69bb163`, after both explicit saves.
 [Ubuntu development artifact](https://github.com/Atentor/WebRad/actions/runs/45927285849/artifacts/15167446354)
-While GraphQL rows refresh, verify that the empty-row placeholder does not show
-a loading caption and the existing rows do not disappear; the grid's busy
-accessibility state remains intact. Read `aria-busy` from the current scroll
-element because a render replaces that element. Wait for the primary action's
+While GraphQL rows refresh, verify that the existing rows stay visible and the
+loading indicator is displayed over the grid for at least 500 ms. Measure the
+grid and its scrollport before, during, and after the one-row page transition
+and include the measured loading duration in the compiled runtime evidence.
+Read `aria-busy` from the current scroll element because a render replaces
+that element. Wait for the primary action's
 computed hover background to reach the theme color after the transition.
 
 The GraphQL binding smoke attaches a second endpoint while the first one is

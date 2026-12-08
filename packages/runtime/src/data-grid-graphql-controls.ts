@@ -108,29 +108,26 @@ export function graphQLGridTools(
   status.className = 'wr-data-grid-graphql-status';
   status.setAttribute('role', 'status');
   const error = errorText(grid, labels);
-  const state = grid.saving
-    ? 'saving'
-    : error
-      ? 'error'
-      : grid.loading
-        ? 'loading'
-        : grid.hasChanges
-          ? 'draft'
-          : 'idle';
+  const state = grid.saving ? 'saving' : error ? 'error' : grid.hasChanges ? 'draft' : 'idle';
   status.dataset.state = state;
   status.textContent = {
     error,
     saving: labels.saving,
-    loading: labels.loading,
     draft: labels.unsaved,
     idle: '',
   }[state];
   tools.append(status);
   if (grid.queryError !== undefined) {
     tools.append(
-      gridAction(document, 'retry', labels.retry, () => {
-        void grid.retryPage();
-      }),
+      gridAction(
+        document,
+        'retry',
+        labels.retry,
+        () => {
+          void grid.retryPage();
+        },
+        grid.loading,
+      ),
     );
   }
   tools.hidden = tools.children.length === 1 && status.textContent === '';

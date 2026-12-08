@@ -2,6 +2,8 @@ import { defaultComponentRegistry } from '@webrad/component-registry';
 import {
   addComponent,
   bindComponentEvent,
+  createDefaultApiClientConfiguration,
+  createDefaultDataGridConfiguration,
   createProject,
   updatePage,
   applyDefaultComponentStyle,
@@ -10,6 +12,17 @@ import {
 export function popupSmokeProject() {
   const project = createProject('PopupLayout');
   let page = project.pages[0]!;
+  page = {
+    ...page,
+    components: page.components.map((node) =>
+      node.id === page.rootComponentId
+        ? {
+            ...node,
+            layout: { ...node.layout, container: { ...node.layout.container, mode: 'row' } },
+          }
+        : node,
+    ),
+  };
   for (const [id, type, parentId, caption] of [
     ['popup', 'WebPopup', page.rootComponentId, ''],
     ['message', 'WebLabel', 'popup', 'Você tem certeza que deseja EXCLUIR?'],
@@ -48,6 +61,133 @@ export function popupSmokeProject() {
       };
     page = addComponent(page, node, parentId);
   }
+  const apiConfiguration = createDefaultApiClientConfiguration();
+  const operation = apiConfiguration.operations[0];
+  if (operation === undefined) throw new Error('Missing default API operation for Popup fixture');
+  const gridApi = defaultComponentRegistry.createComponent('WebApiClient', {
+    id: 'responsive-grid-api',
+    name: 'ResponsiveGridApi',
+    parentId: page.rootComponentId,
+    props: {
+      apiClientConfig: {
+        ...apiConfiguration,
+        operations: [
+          {
+            ...operation,
+            responseSchema: {
+              version: 1,
+              root: {
+                id: 'responsive-grid-response',
+                name: 'Response',
+                path: '',
+                kind: 'list',
+                fieldType: 'list',
+                nullable: false,
+                children: [],
+              },
+            },
+          },
+        ],
+      },
+    },
+  });
+  page = addComponent(page, gridApi, page.rootComponentId);
+  for (const [name, type, parentId] of [
+    ['ResponsiveMain', 'WebGroup', page.rootComponentId],
+    ['ResponsiveSection', 'WebGroup', 'ResponsiveMain'],
+    ['ResponsiveGrid', 'WebDataGrid', 'ResponsiveSection'],
+    ['ViewportToast', 'WebToast', page.rootComponentId],
+  ] as const) {
+    const node = defaultComponentRegistry.createComponent(type, {
+      id: name,
+      name,
+      parentId,
+      props:
+        type === 'WebDataGrid'
+          ? {
+              dataGridConfig: {
+                ...createDefaultDataGridConfiguration(),
+                apiClientId: gridApi.id,
+                operationId: operation.id,
+              },
+            }
+          : {},
+    });
+    const control =
+      type === 'WebToast'
+        ? applyDefaultComponentStyle(node, project.styles)
+        : {
+            ...node,
+            layout: {
+              container: {
+                ...node.layout.container,
+                mode: type === 'WebGroup' ? ('column' as const) : ('fixed' as const),
+              },
+              item: {
+                ...node.layout.item,
+                width: 'stretch' as const,
+                height: 'fit-content' as const,
+              },
+            },
+            props: { ...node.props, visible: name !== 'ResponsiveSection' },
+          };
+    page = addComponent(page, control, parentId);
+  }
+  for (const [name, type, parentId, container, sizing, width] of [
+    [
+      'FitPanel',
+      'WebPanel',
+      'ResponsiveSection',
+      { mode: 'column', paddingLeft: 8, paddingRight: 8 },
+      { width: 'fit-content', height: 'fit-content', maxWidth: 360 },
+      240,
+    ],
+    [
+      'FitRow',
+      'WebGroup',
+      'FitPanel',
+      { mode: 'row', gap: 12 },
+      { width: 'stretch', height: 'fit-content' },
+      240,
+    ],
+    ['FitSide', 'WebButton', 'FitRow', {}, { width: 'fixed', height: 'fixed' }, 70],
+    [
+      'FitColumn',
+      'WebGroup',
+      'FitRow',
+      { mode: 'column' },
+      { width: 'stretch', height: 'fit-content' },
+      240,
+    ],
+    ['FitWideChild', 'WebButton', 'FitColumn', {}, { width: 'fixed', height: 'fixed' }, 252],
+    [
+      'FitField',
+      'WebEdit',
+      'FitColumn',
+      {},
+      { width: 'stretch', height: 'fixed', alignSelf: 'start' },
+      240,
+    ],
+  ] as const) {
+    const node = defaultComponentRegistry.createComponent(type, {
+      id: name,
+      name,
+      parentId,
+      width,
+      props: name === 'FitField' ? { marginLeft: 9, marginRight: 7 } : {},
+    });
+    page = addComponent(
+      page,
+      {
+        ...node,
+        layout: {
+          container: { ...node.layout.container, ...container },
+          item: { ...node.layout.item, ...sizing },
+        },
+      },
+      parentId,
+    );
+  }
   page = bindComponentEvent(page, page.rootComponentId, 'OnCreate', 'created');
   return updatePage(project, page.id, page);
 }
@@ -74,6 +214,9 @@ export class index extends indexGenerated {
       if (event.key === 'F8') Theme.mode = 'system';
       if (event.key === 'F10') Theme.toggle();
       if (event.key === 'F11') Theme.reset();
+      if (event.key === 'F4') ResponsiveSection.visible = !ResponsiveSection.visible;
+      if (event.key === 'F2') ViewportToast.Notifier('Grid is ready');
+      if (event.key === 'F3') FitWideChild.visible = !FitWideChild.visible;
     });
     document.body.addEventListener('click', () => { popupOpens += 1; showPopup(); });
   }

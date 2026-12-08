@@ -1015,7 +1015,9 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
     const document = this.element.ownerDocument;
-    const scrollLeft = this.element.querySelector(':scope > .wr-data-grid-scroll')?.scrollLeft;
+    const previousScroll = this.element.querySelector(':scope > .wr-data-grid-scroll');
+    const scrollLeft = previousScroll?.scrollLeft;
+    const scrollTop = previousScroll?.scrollTop;
     const target = document.activeElement;
     const action =
       target instanceof HTMLElement && this.element.contains(target)
@@ -1023,6 +1025,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
         : undefined;
     const configuration = this.#configuration;
     const graphql = this.#graphql.enabled;
+    const loading = graphql && this.#graphql.loading;
     const rowActions = graphql && this.#graphql.hasRowActions;
     const columnCount = configuration.columnCount + Number(rowActions);
     if (
@@ -1041,7 +1044,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       this.element.getAttribute('aria-label') ?? (this.name || 'Data Grid'),
     );
     scroll.setAttribute('aria-colcount', String(columnCount));
-    if (graphql) scroll.setAttribute('aria-busy', String(this.#graphql.loading));
+    if (graphql) scroll.setAttribute('aria-busy', String(loading));
     const content = document.createElement('div');
     content.className = [
       'wr-data-grid-content',
@@ -1174,8 +1177,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       }
       body.append(row);
     }
-    const showLoadingPlaceholder = graphql && this.#graphql.authenticated && this.#graphql.loading;
-    if (rows.length === 0 && !showLoadingPlaceholder) {
+    if (rows.length === 0) {
       const row = document.createElement('div');
       row.className = 'wr-data-grid-row wr-data-grid-body-row';
       row.setAttribute('role', 'row');
@@ -1237,6 +1239,14 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       );
       this.element.replaceChildren(toolbar, scroll);
       if (pager !== null) this.element.append(pager);
+      if (loading) {
+        const status = document.createElement('span');
+        status.className = 'wr-data-grid-graphql-status wr-data-grid-graphql-loading';
+        status.dataset.state = 'loading';
+        status.setAttribute('role', 'status');
+        status.textContent = this.#labels.loading;
+        this.element.append(status);
+      }
     } else {
       this.element.replaceChildren(scroll);
     }
@@ -1248,6 +1258,7 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     };
     updateColumnTracks();
     if (scrollLeft !== undefined) scroll.scrollLeft = scrollLeft;
+    if (loading && scrollTop !== undefined) scroll.scrollTop = scrollTop;
     if (action !== undefined) this.#restoreGridAction(action);
     if (typeof ResizeObserver !== 'undefined') {
       this.#resizeObserver = new ResizeObserver(updateColumnTracks);

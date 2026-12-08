@@ -125,6 +125,107 @@ export async function runPopupLayoutSmoke(
       true,
     );
     if (remembered !== true) throw new Error('Theme reset did not restore the project default.');
+    const gridEvidence: unknown[] = [];
+    for (const width of [768, 390]) {
+      browser.setContentSize(width, 500);
+      gridEvidence.push(
+        await browser.webContents.executeJavaScript(
+          `(async () => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const main = document.querySelector('[data-webrad-id="ResponsiveMain"]');
+            const section = document.querySelector('[data-webrad-id="ResponsiveSection"]');
+            const grid = document.querySelector('[data-webrad-id="ResponsiveGrid"]');
+            const toast = document.querySelector('[data-webrad-id="ViewportToast"]');
+            const root = main?.parentElement;
+            if (!root || !section || !grid || !toast) throw new Error('Missing grid and Toast fixture');
+            const send = key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+            const widths = () => ({
+              page: root.clientWidth,
+              main: main.offsetWidth,
+              section: section.offsetWidth,
+              grid: grid.offsetWidth,
+            });
+            if (!section.hidden || toast.getClientRects().length !== 0) {
+              throw new Error('The hidden section or idle Toast occupies page space: ' + JSON.stringify(widths()));
+            }
+            send('F4');
+            const revealed = widths();
+            if (section.hidden || revealed.page <= 0 || revealed.page !== revealed.main ||
+                revealed.main !== revealed.section || revealed.section !== revealed.grid ||
+                grid.querySelectorAll('[role="columnheader"]').length !== 3) {
+              throw new Error('The revealed grid does not fill the available width: ' + JSON.stringify(revealed));
+            }
+            send('F4');
+            return revealed;
+          })()`,
+          true,
+        ),
+      );
+    }
+    const notificationLayout: unknown = await browser.webContents.executeJavaScript(
+      `(async () => {
+        const send = key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        send('F4');
+        await paint();
+        const grid = document.querySelector('[data-webrad-id="ResponsiveGrid"]');
+        const page = grid?.closest('.wr-webpage');
+        if (!page) throw new Error('Missing page for viewport Toast check');
+        const measures = () => ({
+          pageWidth: page.offsetWidth,
+          pageHeight: page.offsetHeight,
+          gridWidth: grid.offsetWidth,
+          gridHeight: grid.offsetHeight,
+          scrollWidth: document.documentElement.scrollWidth,
+          scrollHeight: document.documentElement.scrollHeight,
+        });
+        const before = measures();
+        send('F2');
+        await paint();
+        const region = document.querySelector('body > .wr-toast-region');
+        const toast = region?.querySelector('[role="status"]');
+        const after = measures();
+        if (!toast?.offsetWidth || toast.querySelector('.wr-toast-message')?.textContent !== 'Grid is ready' ||
+            getComputedStyle(region).position !== 'fixed' || JSON.stringify(after) !== JSON.stringify(before))
+          throw new Error('The notification is missing, moved into page flow, or changed page geometry: ' +
+            JSON.stringify({ before, after }));
+        return after;
+      })()`,
+      true,
+    );
+    log(
+      `renderer Data Grid with viewport Toast passed: ${JSON.stringify(gridEvidence)}; layout with notification ${JSON.stringify(notificationLayout)}`,
+    );
+    const nestedLayout: unknown = await browser.webContents.executeJavaScript(
+      `(async () => {
+        const panel = document.querySelector('[data-webrad-id="FitPanel"]');
+        const column = document.querySelector('[data-webrad-id="FitColumn"]');
+        const field = document.querySelector('[data-webrad-id="FitField"]');
+        if (!panel || !column || !field) throw new Error('Missing nested responsive fixture');
+        const sizes = () => ({
+          panel: panel.offsetWidth,
+          column: column.offsetWidth,
+          field: field.offsetWidth,
+        });
+        const toggleWideChild = async () => {
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F3', bubbles: true }));
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return sizes();
+        };
+        const initial = sizes();
+        const reduced = await toggleWideChild();
+        const restored = await toggleWideChild();
+        const evidence = { initial, reduced, restored };
+        if (initial.column !== 252 || initial.panel >= 360 || reduced.panel >= initial.panel ||
+            Object.values(evidence).some(size => size.field !== size.column - 16) ||
+            JSON.stringify(restored) !== JSON.stringify(initial)) {
+          throw new Error('Nested stretch and fit-content layout failed: ' + JSON.stringify(evidence));
+        }
+        return evidence;
+      })()`,
+      true,
+    );
+    log(`renderer nested responsive layout passed: ${JSON.stringify(nestedLayout)}`);
     log(
       'renderer application themes runtime passed: Light / Dark / System / typed change event / open Popup and page state retained / remembered choice before OnCreate / reset; ' +
         JSON.stringify(themeEvidence),

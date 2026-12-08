@@ -112,6 +112,7 @@ outside the browser contract. Never configure the server master credential here.
 ```ts
 const uploaded = await client.storage.upload(file, {
   name: 'document.pdf',
+  description: 'Signed contract',
   isPublic: false,
 });
 if (uploaded.error) throw uploaded.error;
@@ -125,10 +126,11 @@ Range, and public URLs. See the [method reference](../../docs/restgo-sdk.md#stor
 `{ data, page, page_size, has_more }` envelope. Private operations need the
 Authentication JWT. Public URLs do not change file permissions.
 
-`tag` and `filter` are optional metadata fields of up to 30 characters. Pass them
-to `storage.upload()` or `storage.update()`, or combine exact filters in
-`storage.list({ tag: 'contract', filter: '2026' })`. Omission preserves the field
-on update. An empty string clears it.
+`storage.upload()` and `storage.update()` accept optional `description` (up to
+120 characters), `tag`, and `filter` (up to 30 characters each). Returned file
+metadata includes the populated fields. On update, omission preserves a field
+and an empty string clears it. List calls can combine exact matches for
+`tag` and `filter` using `storage.list({ tag: 'contract', filter: '2026' })`.
 
 Upload/update accept `onUploadProgress({ loaded, total, percentage,
 lengthComputable })`. Measurements include the entire multipart body. Unknown

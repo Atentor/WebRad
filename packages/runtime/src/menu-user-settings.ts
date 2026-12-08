@@ -8,6 +8,7 @@ import { webMenuUserSettingsError, webMenuUserSettingsText } from './menu-user-s
 export function openWebMenuUserSettings(
   owner: HTMLElement,
   configuration: WebMenuConfiguration,
+  menuId: string,
   onClose: () => void,
 ): () => void {
   const client = getRestGoClient();
@@ -24,8 +25,7 @@ export function openWebMenuUserSettings(
   const header = element('header', 'wr-account-header');
   const heading = element('div', 'wr-account-heading');
   const title = element('h2', '', t('Your account'));
-  // The owner prefix is unique per physical Menu placement.
-  title.id = `wr-account-${crypto.randomUUID()}`;
+  title.id = `${menuId}-account-title`;
   dialog.setAttribute('aria-labelledby', title.id);
   heading.append(title);
   const close = element('button', 'wr-account-close');
