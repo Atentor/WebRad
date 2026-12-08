@@ -954,9 +954,11 @@ been run.
 Both runners require `renderer RestGO endpoint editor passed:`. The existing
 API Client flow checks the endpoint database default, manual All databases
 selection across refresh and combined search, then opens Publication and checks
-its access defaults. It checks the fixed save footer in Overview and switches
-to GET with the keyboard. The inline SQL editor spans the width below Execution
-and reaches the bottom of the panel above the save footer. It checks that Monaco
+its access defaults. It checks the fixed save footer in Overview and sends a native
+ArrowRight after confirming Overview focus at each viewport size. It verifies
+GET selection and focus before checking the SQL editor. The inline SQL editor
+spans the width below Execution and reaches the bottom of the panel above the
+save footer. It checks that Monaco
 colors keywords, functions, identifiers, operators and strings in the active theme and renders
 SQL at font weight 300. At desktop and
 narrow sizes, the smoke checks that focus highlights the whole SQL group,

@@ -1513,11 +1513,27 @@ async function exerciseRestGoEndpointEditor(
       );
       await fs.mkdir(path.dirname(screenshotRoot), { recursive: true });
       await fs.writeFile(`${screenshotRoot}-endpoint-overview${suffix}.png`, overview.toPNG());
-      await window.webContents.executeJavaScript(`(() => {
-        const active = document.querySelector('.wr-restgo-method-tabs [aria-selected="true"]');
-        active.focus();
-        active.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-      })()`);
+      window.webContents.focus();
+      await ready(
+        window,
+        `(() => {
+          const overview = document.querySelector('.wr-restgo-method-tabs [aria-selected="true"]');
+          if (!(overview instanceof HTMLButtonElement) || overview.textContent.trim() !== 'Overview') return false;
+          overview.focus({ preventScroll: true });
+          return document.hasFocus() && document.activeElement === overview;
+        })()`,
+      );
+      window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
+      window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Right' });
+      await ready(
+        window,
+        `(() => {
+          const tab = document.querySelector('.wr-restgo-method-tabs [aria-selected="true"]');
+          const focused = document.activeElement;
+          const passed = tab?.textContent.trim() === 'GET' && focused === tab;
+          return passed || { selected: tab?.textContent.trim(), focused: focused?.id };
+        })()`,
+      );
       await ready(
         window,
         `(() => {
@@ -1528,26 +1544,33 @@ async function exerciseRestGoEndpointEditor(
           const scroll = sql?.closest('.wr-restgo-panel-scroll');
           const editor = sql?.querySelector('.monaco-editor');
           const input = editor?.querySelector('textarea.inputarea');
-          if (!execution || !sql || !scroll || !(input instanceof HTMLTextAreaElement) ||
+          if (!execution || !sql || !scroll || !editor || !(input instanceof HTMLTextAreaElement) ||
             input.matches(':disabled') || input.readOnly ||
-            !handler?.textContent.includes('Deactivate GET')) return false;
+            !handler?.textContent.includes('Deactivate GET')) {
+            return { execution: !!execution, sql: !!sql, scroll: !!scroll,
+              input: !!input, disabled: input?.matches(':disabled'), readOnly: input?.readOnly,
+              handler: handler?.textContent.trim() };
+          }
           const executionRect = execution.getBoundingClientRect();
           const sqlRect = sql.getBoundingClientRect();
           const scrollBounds = scroll.getBoundingClientRect();
           const style = getComputedStyle(scroll);
           const availableWidth = scroll.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          const bottom = scrollBounds.bottom - parseFloat(style.paddingBottom);
+          const bottom = scrollBounds.top + scroll.clientTop + scroll.clientHeight - parseFloat(style.paddingBottom);
+          const editorHeight = editor.getBoundingClientRect().height;
           const layout = sqlRect.top >= executionRect.bottom &&
             Math.abs(sqlRect.width - availableWidth) <= 2 &&
             Math.abs(sqlRect.bottom - bottom) <= 2 &&
-            editor.getBoundingClientRect().height > 100;
+            editorHeight > 100;
           const keyword = [...editor.querySelectorAll('.view-line span[class^="mtk"]')]
             .find(token => token.textContent.trim() === 'SELECT');
           const keywordColor = document.documentElement.dataset.theme === 'light'
             ? 'rgb(175, 0, 219)' : 'rgb(197, 134, 192)';
-          return document.activeElement?.textContent.trim() === 'GET' &&
-            document.activeElement?.getAttribute('aria-selected') === 'true' &&
-            sqlRect.width > 0 && layout && !!keyword && getComputedStyle(keyword).color === keywordColor;
+          const color = keyword && getComputedStyle(keyword).color;
+          return (sqlRect.width > 0 && layout && color === keywordColor) ||
+            { executionBottom: executionRect.bottom, sqlTop: sqlRect.top,
+              sqlBottom: sqlRect.bottom, bottom, sqlWidth: sqlRect.width, availableWidth,
+              editorHeight, color, keywordColor };
         })()`,
       );
       await editSql("SELECT COUNT(*) FROM customers WHERE id = :discarded_sql AND name = 'sample'");

@@ -1,5 +1,14 @@
 # WebRAD delivery plan
 
+## Hosted RestGO endpoint editor smoke
+
+The macOS ARM64 packaged smoke at `9383320` rendered the saved GET script
+after returning to the editor at 900 × 800 and timed out on a combined
+focus, layout, and syntax-color assertion. The smoke sends ArrowRight through
+Electron after confirming that Overview has focus, verifies the resulting tab
+focus separately, and reports the measured editor bounds and syntax color if
+the SQL assertion fails. The bounds use the scrollport's client height.
+
 ## Windows validation of the current checkout
 
 Align Monaco URI and project bridge test doubles with their current contracts.
