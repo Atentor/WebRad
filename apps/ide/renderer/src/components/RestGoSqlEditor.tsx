@@ -1,11 +1,31 @@
 import Editor, { loader } from '@monaco-editor/react';
 import * as monacoApi from 'monaco-editor/editor';
-import 'monaco-editor/languages/definitions/pgsql/register';
+import {
+  conf as pgsqlLanguageConfiguration,
+  language as pgsqlLanguage,
+} from 'monaco-editor/languages/definitions/pgsql/pgsql';
 import { useEffect, useRef, type ReactElement } from 'react';
 import { configureMonaco, webradMonacoTheme } from '../monaco-setup';
 import { EDITOR_COMMAND_ACTIONS, isEditorEditCommand } from '../workbench-commands';
 
 loader.config({ monaco: monacoApi });
+
+const sqlLanguageId = 'pgsql';
+let sqlLanguageConfigured = false;
+
+function configureRestGoSqlEditor(): void {
+  configureMonaco();
+  if (sqlLanguageConfigured) return;
+
+  // Register the grammar before creating the first SQL model so its first render has syntax tokens.
+  monacoApi.languages.register({
+    id: sqlLanguageId,
+    aliases: ['PostgreSQL', 'postgres', 'pg', 'postgre'],
+  });
+  monacoApi.languages.setLanguageConfiguration(sqlLanguageId, pgsqlLanguageConfiguration);
+  monacoApi.languages.setMonarchTokensProvider(sqlLanguageId, pgsqlLanguage);
+  sqlLanguageConfigured = true;
+}
 
 const editorOptions: monacoApi.editor.IStandaloneEditorConstructionOptions = {
   automaticLayout: true,
@@ -55,9 +75,9 @@ export function RestGoSqlEditor({
   return (
     <div className="wr-restgo-sql-input">
       <Editor
-        beforeMount={configureMonaco}
+        beforeMount={configureRestGoSqlEditor}
         height="100%"
-        language="pgsql"
+        language={sqlLanguageId}
         onMount={(editor) => {
           editorRef.current = editor;
         }}

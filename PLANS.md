@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## RestGO SQL syntax in the packaged editor
+
+Register the official PostgreSQL tokenizer before the first SQL model is
+created. Retain native endpoint navigation, editor geometry, visible token
+colors, and draft persistence in the Electron smoke. The correction still
+requires a fresh macOS Intel packaged run.
+
 ## Windows validation for the current checkout
 
 Synchronize generated sources after the lint and formatting fixes. Keep the

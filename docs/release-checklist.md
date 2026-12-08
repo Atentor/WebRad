@@ -998,6 +998,15 @@ confirmation is fixed to the upper-right corner, leaves the workspace in place a
 automatically. The server-save and imported-client synchronization assertions
 remain required. This updated flow has not been run.
 
+On `9fd7a7a`, the macOS Intel packaged smoke selected GET and measured the
+expected editor bounds, but it never found the rendered `SELECT` token. Register
+Monaco's official PostgreSQL grammar synchronously in the lazy SQL editor
+before creating its first model. Require the PostgreSQL language and the
+rendered keyword color, and record token text, classes, and colors on failure.
+Keep the existing deadline and subsequent editing and persistence assertions.
+[Job log](https://github.com/Atentor/WebRad/actions/runs/48184940381/job/147897561117)
+[Failure artifact](https://github.com/Atentor/WebRad/actions/runs/48184940381/artifacts/16228358257)
+
 Both runners require `renderer RestGO GraphQL operation editor passed:`. The IDE
 opens GraphQL from RestGO, reads an authenticated fixture schema and enables
 Query and Insert for one published table. The flow assigns one endpoint name,

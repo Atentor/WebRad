@@ -1562,15 +1562,18 @@ async function exerciseRestGoEndpointEditor(
             Math.abs(sqlRect.width - availableWidth) <= 2 &&
             Math.abs(sqlRect.bottom - bottom) <= 2 &&
             editorHeight > 100;
-          const keyword = [...editor.querySelectorAll('.view-line span[class^="mtk"]')]
-            .find(token => token.textContent.trim() === 'SELECT');
+          const language = editor.closest('[data-mode-id]')?.getAttribute('data-mode-id');
+          const tokens = [...editor.querySelectorAll('.view-line span[class^="mtk"]')];
+          const keyword = tokens.find(token => token.textContent.trim() === 'SELECT');
           const keywordColor = document.documentElement.dataset.theme === 'light'
             ? 'rgb(175, 0, 219)' : 'rgb(197, 134, 192)';
           const color = keyword && getComputedStyle(keyword).color;
-          return (sqlRect.width > 0 && layout && color === keywordColor) ||
+          return (sqlRect.width > 0 && layout && language === 'pgsql' && color === keywordColor) ||
             { executionBottom: executionRect.bottom, sqlTop: sqlRect.top,
               sqlBottom: sqlRect.bottom, bottom, sqlWidth: sqlRect.width, availableWidth,
-              editorHeight, color, keywordColor };
+              editorHeight, layout, language, color, keywordColor, tokens: tokens.map(token => ({
+                text: token.textContent, className: token.className, color: getComputedStyle(token).color,
+              })) };
         })()`,
       );
       await editSql("SELECT COUNT(*) FROM customers WHERE id = :discarded_sql AND name = 'sample'");
