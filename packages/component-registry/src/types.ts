@@ -174,6 +174,8 @@ export interface ComponentLayoutContext {
   readonly document?: RegisteredVisualDocument;
 }
 export interface ComponentDefinition {
+  /** Set for components that were installed from a package; built-in types omit it. */
+  readonly origin?: { readonly package: string; readonly version: string };
   /** Project integrations required by this component, shown in the Inspector when inactive. */
   readonly inspectorIntegrationRequirements?: readonly {
     readonly integration: 'restgo';

@@ -22,6 +22,7 @@
     "format:check": "prettier --check .",
     "icons": "node scripts/generate-app-icons.mjs",
     "icons:check": "node scripts/generate-app-icons.mjs --check",
+    "mcp:build": "node scripts/build-mcp-server.mjs",
     "runtime:sources": "node scripts/sync-runtime-sources.mjs",
     "runtime:sources:check": "node scripts/sync-runtime-sources.mjs --check",
     "test": "vitest run",
