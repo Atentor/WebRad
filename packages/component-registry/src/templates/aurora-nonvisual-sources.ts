@@ -159,9 +159,15 @@ type PokemonDetail = Awaited<ReturnType<PokemonGenerated['PokeApi']['GetPokemon'
   public TimerStopped(): void {
     this.TimerStatus.value = 'OnStop: stopped after ' + this.DemoTimer.tickCount + ' tick(s).';
   }
+  public async ConfirmMessage(): Promise<void> {
+    if (this.DemoMessageDialog.isOpen) return;
+    const result = await this.DemoMessageDialog.show('Do you want to keep these changes?', {
+      labels: { yes: 'Keep changes', no: 'Discard' },
+    });
+    if (!this.demoDisposed) this.MessageDialogStatus.value = 'Dialog result: ' + result + '.';
+  }
 `,
-    `this.DemoTimer.Stop();`,
-    { trackDisposal: false },
+    `this.DemoTimer.Stop(); this.DemoMessageDialog.close();`,
   ),
 
   'pages/Files.ts': pageSource(

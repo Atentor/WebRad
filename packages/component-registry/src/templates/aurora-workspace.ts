@@ -715,7 +715,16 @@ export function createAuroraWorkspace(name: string): {
       [
         navigationPlacement(menu.id),
         sidebarContent(contents[index] ?? []),
-        ...(page.name === 'Timer' ? [{ type: 'WebToast', name: 'DemoToast' }] : []),
+        ...(page.name === 'Timer'
+          ? [
+              { type: 'WebToast', name: 'DemoToast' },
+              {
+                type: 'WebMessageDialog',
+                name: 'DemoMessageDialog',
+                props: { title: 'Confirm changes', variant: 'warning', buttonSet: 'yes-no-cancel' },
+              },
+            ]
+          : []),
         ...(page.name === 'RestGoSession'
           ? [
               { type: 'WebPayments', name: 'DemoPayments' },

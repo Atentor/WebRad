@@ -712,6 +712,19 @@ export const DEFAULT_COMPONENT_STYLE_DEFINITIONS = [
       },
     },
   },
+  {
+    name: 'Default Message Dialog',
+    componentType: 'WebMessageDialog',
+    states: {
+      base: {
+        fontFamily: 'roboto',
+        fontSize: px(14),
+        lineHeight: px(21),
+        borderRadius: px(16),
+        boxShadow: '2xl',
+      },
+    },
+  },
 ] as const satisfies readonly DefaultComponentStyleDefinition[];
 
 /** A deterministic ID lets a project recreate its seeded library predictably. */

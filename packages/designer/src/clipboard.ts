@@ -7,6 +7,7 @@ import {
   type ComponentNode,
   type PageModel,
   ReportTemplateSchema,
+  remapFloatingMenuAnchor,
 } from '@webrad/project-model';
 
 import type { Command } from './command-history.js';
@@ -186,7 +187,7 @@ export function materializePaste(
     if (mappedParent === null) {
       throw new DesignerModelError(`Missing pasted parent for "${source.id}".`);
     }
-    const props = remapGraphQLClientReference(source.props, idMap);
+    const props = remapGraphQLClientReference(remapFloatingMenuAnchor(source, idMap), idMap);
     return {
       ...cloneComponentNode(source),
       props: remapReportTemplateApiReferences(

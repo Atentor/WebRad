@@ -1087,6 +1087,18 @@ button.wr-problem:focus-visible {
   font-size: 10.5px;
 }
 
+.wr-style-preview-choice {
+  min-width: 0;
+  margin-inline-start: auto;
+  padding: 4px 6px;
+  border: 1px solid var(--wr-border);
+  border-radius: 5px;
+  color: var(--wr-text);
+  background: var(--wr-panel-bg);
+  font: inherit;
+  font-size: 11px;
+}
+
 .wr-style-preview-canvas {
   display: grid;
   min-height: 150px;
@@ -1913,6 +1925,12 @@ button.wr-problem:focus-visible {
 
 .wr-style-preview-frame:has(> .wr-toast-preview) {
   width: min(100%, 484px);
+}
+
+.wr-style-preview-frame:has(> .wr-message-dialog-preview) {
+  width: min(100%, 520px);
+  min-height: 200px;
+  padding: 24px 28px;
 }
 
 .wr-style-preview-frame:has(> .wr-webedit) {
@@ -6421,12 +6439,12 @@ kbd {
 }
 
 @media (min-width: 861px) {
-  .wr-data-grid-date-footer {
+  .wr-data-grid-format-footer {
     grid-column: 2;
     grid-row: 2;
   }
 
-  .wr-data-grid-date-format {
+  .wr-data-grid-column-format {
     grid-column: 3;
     grid-row: 2;
   }

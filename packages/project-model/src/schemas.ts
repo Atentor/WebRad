@@ -7,6 +7,7 @@ import { materializeManagedMenuLayouts } from './managed-menu-layout.js';
 import { materializeResponsiveMenuLayouts } from './menu-layout-migration.js';
 import { ReportBuilderPropertiesSchema } from './report-builder.js';
 import {
+  FloatingMenuConfigurationSchema,
   MenuConfigurationSchema,
   validateMenuPageReferences,
   materializeLegacyMenuTemplate,
@@ -437,12 +438,19 @@ function materializeProjectDefaults(input: unknown): unknown {
       palette.success ? palette.data : [],
       'WebEdit',
     ).styles;
+    const toastStyles = materializeComponentDefaultStyle(
+      candidate.id,
+      dateStyles,
+      'WebToast',
+      ['WebPopup'],
+      palette.success ? palette.data : [],
+    ).styles;
     styles = normalizeDefaultStyleFonts(
       materializeComponentDefaultStyle(
         candidate.id,
-        dateStyles,
-        'WebToast',
-        ['WebPopup'],
+        toastStyles,
+        'WebMessageDialog',
+        ['WebToast'],
         palette.success ? palette.data : [],
       ).styles,
     );
@@ -702,8 +710,13 @@ export const ComponentNodeSchema: z.ZodType<ComponentNode> = z.preprocess(
           : getTypeScriptIdentifierError(component.name);
       if (nameError !== undefined)
         context.addIssue({ code: 'custom', message: nameError, path: ['name'] });
-      if (component.type === 'WebMenu' && component.props.configuration !== undefined) {
-        const result = MenuConfigurationSchema.safeParse(component.props.configuration);
+      if (
+        (component.type === 'WebMenu' || component.type === 'WebFloatingMenu') &&
+        component.props.configuration !== undefined
+      ) {
+        const menuSchema =
+          component.type === 'WebMenu' ? MenuConfigurationSchema : FloatingMenuConfigurationSchema;
+        const result = menuSchema.safeParse(component.props.configuration);
         if (!result.success)
           for (const issue of result.error.issues)
             context.addIssue({

@@ -1,5 +1,40 @@
 # WebRAD delivery plan
 
+## Floating Menu
+
+The registered tray component shares the Menu item editor and browser panel.
+The Inspector searches visual anchors by name and offers the Data Grid column
+for grid anchors. Saved IDs resolve to physical anchors in the current page
+or reusable placement. Item events carry the activated Data Grid or Repeating
+Group row. Boolean grid edits send the new physical control to the menu.
+Noninteractive anchors can be reached by keyboard, and clipped anchors dismiss
+the overlay. Electron smoke coverage includes Inspector search and row actions
+with mouse and keyboard. Validation was not requested.
+
+New Floating Menu `OnItemClick` handlers include commented shortcuts for the
+Data Grid and Repeating Group row. The Electron smoke checks both in Monaco.
+The Data Grid shortcut exposes the clicked cell's bound `value` alongside
+`getValue` for other fields in that same row. The compiled smoke fixture
+checks a zero-valued field behind a fixed button caption.
+Anchoring to a Repeating Group uses the selected physical row. List refreshes
+dismiss the old menu and block actions against a replaced row.
+The Inspector saves signed horizontal and vertical offsets. The compiled
+fixture measures both offsets against the anchored menu's browser bounds.
+
+## Message Dialog
+
+The native modal is available in the tray with four semantic appearances,
+configurable icons and actions, and a typed result in page and reusable code.
+Its project style has a live Styles preview. The Aurora Timer page demonstrates
+the returned action. The standard Electron smoke includes Inspector, Styles,
+and compiled dialog interactions. Validation was not requested.
+
+The default action captions are Yes, OK, No, and Cancel.
+The Inspector saves a default Message alongside Title. Calls to `show()` read
+the saved text and accept a per-call replacement.
+Styles groups background, text, and border colors by dialog variant. The
+preview selector checks each variant against the selected project theme.
+
 ## RestGO SQL syntax in the packaged editor
 
 Register the official PostgreSQL tokenizer before the first SQL model is
@@ -287,11 +322,13 @@ DOMPurify 3.4.17 for GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The npm
 override now resolves DOMPurify 3.5.1 with Monaco 0.58.0. The updated lockfile
 is pending GitHub Actions verification. Local validation was not requested.
 
-## Data Grid date/time columns
+## Data Grid date/time and currency columns
 
 The Columns tab offers a **Date/Time** cell type with a custom format beside
-the footer. The saved mask applies to API and GraphQL cell display. The
-existing Electron smokes cover format persistence and compiled cell display.
+the footer. **Currency** uses the same layout and defaults to `R$ #.##0,00`.
+Both masks apply to API and GraphQL cell display. The existing Electron smokes
+check format persistence and compiled cell display, including rounded and
+negative amounts.
 Validation was not requested or run.
 
 ## Data Grid GraphQL auto load

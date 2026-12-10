@@ -1,4 +1,5 @@
 import { defaultComponentRegistry } from '@webrad/component-registry';
+import { createDefaultWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
 import {
   addComponent,
   bindComponentEvent,
@@ -6,6 +7,7 @@ import {
   createDefaultDataGridConfiguration,
   createProject,
   updatePage,
+  updateComponentStyleState,
   applyDefaultComponentStyle,
 } from '@webrad/project-model';
 
@@ -83,7 +85,26 @@ export function popupSmokeProject() {
                 kind: 'list',
                 fieldType: 'list',
                 nullable: false,
-                children: [],
+                children: [
+                  {
+                    id: 'responsive-grid-id',
+                    name: 'id',
+                    path: '/*/id',
+                    kind: 'field',
+                    fieldType: 'integer',
+                    nullable: false,
+                    children: [],
+                  },
+                  {
+                    id: 'responsive-grid-name',
+                    name: 'name',
+                    path: '/*/name',
+                    kind: 'field',
+                    fieldType: 'string',
+                    nullable: false,
+                    children: [],
+                  },
+                ],
               },
             },
           },
@@ -92,6 +113,7 @@ export function popupSmokeProject() {
     },
   });
   page = addComponent(page, gridApi, page.rootComponentId);
+  const gridConfiguration = createDefaultDataGridConfiguration();
   for (const [name, type, parentId] of [
     ['ResponsiveMain', 'WebGroup', page.rootComponentId],
     ['ResponsiveSection', 'WebGroup', 'ResponsiveMain'],
@@ -106,9 +128,14 @@ export function popupSmokeProject() {
         type === 'WebDataGrid'
           ? {
               dataGridConfig: {
-                ...createDefaultDataGridConfiguration(),
+                ...gridConfiguration,
                 apiClientId: gridApi.id,
                 operationId: operation.id,
+                columns: gridConfiguration.columns.map((column, index) =>
+                  index === 0
+                    ? { ...column, cellKind: 'button', fieldPath: '/id', fixedCaption: 'Actions' }
+                    : column,
+                ),
               },
             }
           : {},
@@ -188,13 +215,69 @@ export function popupSmokeProject() {
       parentId,
     );
   }
+  const messageDialog = applyDefaultComponentStyle(
+    defaultComponentRegistry.createComponent('WebMessageDialog', {
+      id: 'MessageDialogFixture',
+      name: 'MessageDialogFixture',
+      parentId: page.rootComponentId,
+      props: {
+        title: 'Fixture title',
+        message: 'Saved default message.',
+        warningIcon: 'bell',
+      },
+    }),
+    project.styles,
+  );
+  page = addComponent(page, messageDialog, page.rootComponentId);
+  for (const [name, type, parentId, props] of [
+    ['MenuRepeater', 'WebRepeatingGroup', 'ResponsiveSection', { visible: false }],
+    ['RepeatedMenuLabel', 'WebLabel', 'MenuRepeater', { caption: 'Row actions' }],
+    [
+      'GridFloatingMenu',
+      'WebFloatingMenu',
+      page.rootComponentId,
+      {
+        offsetX: 12,
+        offsetY: -9,
+        configuration: {
+          ...createDefaultWebFloatingMenuConfiguration(),
+          anchorComponentId: 'ResponsiveGrid',
+          anchorColumnId: 'column-1',
+        },
+      },
+    ],
+    [
+      'RowFloatingMenu',
+      'WebFloatingMenu',
+      page.rootComponentId,
+      { configuration: { ...createDefaultWebFloatingMenuConfiguration(), anchorComponentId: 'RepeatedMenuLabel' } },
+    ],
+  ] as const) {
+    const control = defaultComponentRegistry.createComponent(type, {
+      id: name,
+      name,
+      parentId,
+      props,
+    });
+    page = addComponent(page, control, parentId);
+    if (type === 'WebFloatingMenu')
+      page = bindComponentEvent(page, name, 'OnItemClick', 'floatingMenuAction');
+  }
+  page = bindComponentEvent(page, messageDialog.id, 'OnResult', 'messageDialogResult');
   page = bindComponentEvent(page, page.rootComponentId, 'OnCreate', 'created');
-  return updatePage(project, page.id, page);
+  if (messageDialog.styleId === undefined) throw new Error('Missing Message Dialog style.');
+  const styledProject = updateComponentStyleState(project, messageDialog.styleId, 'base', {
+    messageDialogSuccessBackgroundColor: '#ecfdf5',
+    messageDialogSuccessTextColor: '#065f46',
+    messageDialogSuccessBorderColor: '#a7f3d0',
+  });
+  return updatePage(styledProject, page.id, page);
 }
 
 export const popupSmokeSources = {
   'pages/index.ts': `import { indexGenerated } from './index.generated';
-import { Theme } from '@webrad/runtime';
+import { Theme, WebApiClient } from '@webrad/runtime';
+import type { WebFloatingMenu, WebFloatingMenuItemEvent, WebMessageDialog, WebMessageDialogResult, WebMessageDialogResultEventDetail, WebMessageDialogVariant } from '@webrad/runtime';
 export class index extends indexGenerated {
   private popupOpens = 0;
   private get opened(): number { return popupOpens; }
@@ -202,8 +285,73 @@ export class index extends indexGenerated {
     Popup1.show();
     this.element.dataset.barePageOpens = String(opened);
   }
+  private dialogTrigger?: HTMLButtonElement;
+  private installMessageDialogTrigger(): void {
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.textContent = 'Show message dialog';
+    trigger.dataset.launchMessageDialog = '';
+    trigger.style.cssText = 'position: fixed; left: 12px; top: 12px; z-index: 1';
+    this.dialogTrigger = trigger;
+    document.body.append(trigger);
+    trigger.addEventListener('click', async () => {
+      const variant = trigger.dataset.dialogVariant as WebMessageDialogVariant | undefined;
+      const message = 'The message can include <plain text>.';
+      delete trigger.dataset.dialogEvents;
+      delete trigger.dataset.dialogResult;
+      delete trigger.dataset.componentOpen;
+      const result: WebMessageDialogResult = variant
+        ? await MessageDialogFixture.show(message, {
+            title: 'Custom dialog title',
+            variant,
+            buttons: ['cancel', 'no', 'ok', 'yes'],
+            labels: { yes: 'Continue' },
+            focusButton: 'cancel',
+            primaryButton: 'yes',
+          })
+        : await this.MessageDialogFixture.show();
+      trigger.dataset.dialogResult = result;
+      trigger.dataset.componentOpen = String(this.MessageDialogFixture.isOpen);
+    });
+  }
+
+  public messageDialogResult(_sender: WebMessageDialog, event: CustomEvent<WebMessageDialogResultEventDetail>): void {
+    const trigger = this.dialogTrigger;
+    if (!trigger) return;
+    trigger.dataset.dialogEvents = [trigger.dataset.dialogEvents, event.detail.result].filter(Boolean).join(",");
+  }
+
+  public floatingMenuAction(sender: WebFloatingMenu, event: CustomEvent<WebFloatingMenuItemEvent>): void {
+    const context = event.detail.context;
+    if (!context) throw new Error('Missing Floating Menu context');
+    const row = context.repeatingRow?.value;
+    const field = context.dataGridRow?.getValue('name') ??
+      (typeof row === 'object' && row !== null && 'name' in row ? row.name : undefined);
+    this.element.dataset.floatingMenuAction = JSON.stringify({
+      menu: sender.name, item: event.detail.itemId, index: context.rowIndex, row: context.row,
+      value: context.dataGridRow?.value, field,
+    });
+  }
+
+  private async loadFloatingMenuRows(): Promise<void> {
+    const rows = [{ id: 11, name: 'Ana' }, { id: 0, name: 'Bruno' }];
+    const client = new WebApiClient({
+      id: this.ResponsiveGridApi.id,
+      baseUrl: 'https://fixture.invalid/',
+      apiClientConfig: this.ResponsiveGridApi.apiClientConfig,
+      fetch: async () => Response.json(rows),
+    });
+    this.ResponsiveSection.visible = true;
+    this.MenuRepeater.visible = true;
+    this.MenuRepeater.rows = rows;
+    this.ResponsiveGrid.bindApiClient(client);
+    await client.execute('Request');
+    this.element.dataset.floatingMenuReady = 'true';
+  }
+
   created(): void {
     this.element.dataset.themeAtCreate = document.documentElement.dataset.webradTheme;
+    this.installMessageDialogTrigger();
     Theme.subscribe((_sender, event) => {
       this.element.dataset.themeMode = event.detail.mode;
       this.element.dataset.themeResolved = event.detail.resolvedMode;
@@ -217,8 +365,24 @@ export class index extends indexGenerated {
       if (event.key === 'F4') ResponsiveSection.visible = !ResponsiveSection.visible;
       if (event.key === 'F2') ViewportToast.Notifier('Grid is ready');
       if (event.key === 'F3') FitWideChild.visible = !FitWideChild.visible;
+      if (event.key === 'F1') void this.loadFloatingMenuRows();
+      if (event.key === 'F5') {
+        this.RowFloatingMenu.configuration = {
+          ...this.RowFloatingMenu.configuration,
+          anchorComponentId: this.MenuRepeater.id,
+        };
+      }
+      if (event.key === 'F12') {
+        delete this.element.dataset.floatingMenuAction;
+        this.MenuRepeater.rows = [{ id: 22, name: 'Clara' }, { id: 33, name: 'Diego' }];
+        this.RowFloatingMenu.activateItem('action');
+      }
     });
-    document.body.addEventListener('click', () => { popupOpens += 1; showPopup(); });
+    document.body.addEventListener('click', event => {
+      if (event.target !== document.body) return;
+      popupOpens += 1;
+      showPopup();
+    });
   }
 }`,
 };

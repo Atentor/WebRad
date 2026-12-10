@@ -195,13 +195,13 @@ export function selectRuntimeAdapters(source: string, componentTypes: ReadonlySe
           if (!componentTypes.has(name.text))
             return ts.visitNode(node.expression.expression, visit);
         }
-        // These structural row branches cannot run when the project has no row template.
+        // These mounting branches only handle components that have saved placements.
         if (
-          !componentTypes.has('WebRepeatingGroup') &&
           ts.isBinaryExpression(node) &&
           node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
           ts.isIdentifier(node.right) &&
-          node.right.text === 'WebRepeatingGroup'
+          (node.right.text === 'WebRepeatingGroup' || node.right.text === 'WebFloatingMenu') &&
+          !componentTypes.has(node.right.text)
         )
           return ts.factory.createFalse();
         return ts.visitEachChild(node, visit, context);

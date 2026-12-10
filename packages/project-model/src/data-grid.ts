@@ -19,6 +19,7 @@ const LEGACY_DATA_GRID_CONFIGURATION_VERSION = 1 as const;
 export const DATA_GRID_CELL_KINDS = [
   'text',
   'datetime',
+  'currency',
   'image',
   'button',
   'checkbox',
@@ -46,6 +47,8 @@ export interface DataGridColumn {
   readonly cellKind: DataGridCellKind;
   /** Display mask for date/time cells. */
   readonly dateFormat?: string;
+  /** Display mask for currency cells. */
+  readonly currencyFormat?: string;
   /** Static caption rendered by button and checkbox cells. */
   readonly fixedCaption: string;
   /** Optional catalogue icon rendered by button cells. */
@@ -155,6 +158,7 @@ export const DataGridColumnSchema: z.ZodType<DataGridColumn> = z
     fieldPath: pointerSchema,
     cellKind: z.enum(DATA_GRID_CELL_KINDS),
     dateFormat: z.string().max(128).optional(),
+    currencyFormat: z.string().max(128).optional(),
     // The default keeps persisted v2 configurations written before captions
     // were introduced compatible without incrementing the contract version.
     fixedCaption: z.string().max(256).default(''),

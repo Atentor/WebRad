@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { BrowserWindow, WebFrameMain } from 'electron';
 import { stopPreviewSmoke } from './preview-workspace-smoke';
 import { parseWebMenuConfiguration } from '@webrad/runtime/menu-model';
+import { parseWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
 import { menuSourcePath } from '@webrad/project-model';
 import { loadProjectFiles } from './project-files';
 import { monacoHandlerInputReadyExpression } from './monaco-smoke-input';
@@ -1490,6 +1491,83 @@ async function runMenuSmokeWorkflow(
     'renderer native shared Menu Interaction passed: palette drag, shared TypeScript root, typed page handlers, persisted references, compiled F9 internal-before-page order, cancellation, independent search and collapse in two placements',
   );
   await stopPreviewSmoke(window);
+  if (!interactionPage) throw new Error('Floating Menu smoke has no temporary page.');
+  const anchorNode = interactionPage.components.find(({ id }) => id === interactionPage.rootComponentId);
+  if (!anchorNode) throw new Error('Floating Menu smoke has no anchor component.');
+  const anchorSearch = anchorNode.name.slice(0, -1);
+  await selectResource(smokePageName);
+  await click('button[aria-label="Design"]');
+  await click(`[role="treeitem"][data-component-id=${JSON.stringify(interactionPage.rootComponentId)}]`);
+  await click('button[role="tab"][aria-label="Properties"]');
+  const floatingPalette = '[data-palette-component-type="WebFloatingMenu"]';
+  await ready(`document.querySelector(${JSON.stringify(floatingPalette)}) instanceof HTMLElement`);
+  await evaluate(
+    `document.querySelector(${JSON.stringify(floatingPalette)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+  );
+  const inspectorAnchor = `[...document.querySelectorAll('.wr-inspector-row label')]
+    .find(label => label.textContent.trim() === 'Anchor component')?.control`;
+  await ready(`${inspectorAnchor} instanceof HTMLInputElement &&
+    ${inspectorAnchor}.list?.options.length > 0`);
+  await evaluate(`(() => {
+    const input = ${inspectorAnchor};
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+      input, ${JSON.stringify(anchorSearch)});
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  })()`);
+  await ready(`${inspectorAnchor}.value === ${JSON.stringify(anchorSearch)}`);
+  await evaluate(`${inspectorAnchor}.dispatchEvent(new KeyboardEvent('keydown',
+    { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await ready(`${inspectorAnchor}.value === ${JSON.stringify(anchorNode.name)}`);
+  for (const [label, value] of [['Offset X', '12'], ['Offset Y', '-9']] as const) {
+    const offset = `[...document.querySelectorAll('.wr-inspector-row label')]
+      .find(label => label.textContent.trim() === ${JSON.stringify(label)})?.control`;
+    await ready(`${offset} instanceof HTMLInputElement`);
+    await evaluate(`(() => {
+      const input = ${offset};
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+        input, ${JSON.stringify(value)});
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    })()`);
+    await ready(`${offset}.value === ${JSON.stringify(value)}`);
+    await evaluate(`${offset}.dispatchEvent(new KeyboardEvent('keydown',
+      { key: 'Enter', bubbles: true, cancelable: true }))`);
+  }
+  await click('button[aria-label="Configure Floating Menu"]');
+  await ready(`document.querySelector('.wr-menu-configuration-dialog h2')?.textContent === 'Configure Floating Menu'`);
+  const tab = (label: string): string =>
+    `[...document.querySelectorAll('.wr-menu-editor-tabs button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`;
+  await evaluate(`${tab('Brand')}.click()`);
+  await ready(`!document.querySelector('.wr-menu-editor-content').textContent.includes('User profile')`);
+  await click('.wr-menu-configuration-dialog button[type="submit"]');
+  await ready(`document.querySelector('.wr-menu-configuration-dialog') === null`);
+  await window.webContents.send('webrad:menu-command', 'file.save');
+  await ready(`document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'`);
+  const floatingProject = await loadProjectFiles(options.projectPath);
+  const floating = floatingProject.project.pages
+    .find((candidate) => candidate.id === interactionPage.id)
+    ?.components.find((component) => component.type === 'WebFloatingMenu');
+  if (
+    !floating ||
+    parseWebFloatingMenuConfiguration(floating.props.configuration).anchorComponentId !== interactionPage.rootComponentId ||
+    floating.props.offsetX !== 12 ||
+    floating.props.offsetY !== -9
+  )
+    throw new Error('Floating Menu did not save the selected anchor and offsets.');
+  await click('button[role="tab"][aria-label="Events"]');
+  const floatingItemClick = `[...document.querySelectorAll('.wr-inspector-event-row')]
+    .find(row => row.querySelector('label')?.textContent === 'OnItemClick')`;
+  await ready(`${floatingItemClick} instanceof HTMLElement`);
+  await evaluate(`${floatingItemClick}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await ready(`(() => {
+    const text = document.querySelector('.monaco-editor')?.textContent?.replaceAll(String.fromCharCode(160), ' ');
+    return text?.includes('WebFloatingMenuItemEvent') &&
+      text.includes('// const dataGridRow = context?.dataGridRow;') &&
+      text.includes('// const repeatingRow = context?.repeatingRow;');
+  })()`);
+  await click('button[aria-label="Design"]');
+  options.log('renderer Floating Menu configurator passed: Inspector search, saved anchor ID, Brand tab, commented row constants in OnItemClick');
   const createdMenuNames = original.project.menus?.some((menu) => menu.id === sharedDefinition.id)
     ? []
     : [sharedDefinition.name];

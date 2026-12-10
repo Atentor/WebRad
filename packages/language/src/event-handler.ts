@@ -19,6 +19,7 @@ export interface EventHandlerRequest {
   readonly eventDetailTypeArgument?: string;
   /** Optional event detail fields to destructure in the generated handler body. */
   readonly eventDetailProperties?: readonly string[];
+  readonly eventDetailContextProperties?: readonly string[];
   /** Generated document alias for a repeating row's third event argument. */
   readonly currentRowType?: string;
   readonly async?: boolean;
@@ -196,6 +197,7 @@ function createMethod(
   componentTypeName: string,
   eventDetailTypeName: string | undefined,
   eventDetailProperties: readonly string[] | undefined,
+  eventDetailContextProperties: readonly string[],
   asynchronous: boolean,
   currentRowType: string | undefined,
   nativeEventType: string,
@@ -230,6 +232,19 @@ function createMethod(
             ts.NodeFlags.Const,
           ),
         );
+  const statements: ts.Statement[] = eventDetailDestructuring ? [eventDetailDestructuring] : [];
+  const context = eventDetailProperties?.includes('context') ? 'context' : 'event.detail.context';
+  if (eventDetailContextProperties.length > 0) {
+    const comments = ts.factory.createNotEmittedStatement(ts.factory.createEmptyStatement());
+    for (const property of eventDetailContextProperties)
+      ts.addSyntheticLeadingComment(
+        comments,
+        ts.SyntaxKind.SingleLineCommentTrivia,
+        ` const ${property} = ${context}?.${property};`,
+        true,
+      );
+    statements.push(comments);
+  }
   return ts.factory.createMethodDeclaration(
     asynchronous ? [ts.factory.createModifier(ts.SyntaxKind.AsyncKeyword)] : undefined,
     undefined,
@@ -289,10 +304,7 @@ function createMethod(
           ts.factory.createKeywordTypeNode(ts.SyntaxKind.VoidKeyword),
         ])
       : ts.factory.createKeywordTypeNode(ts.SyntaxKind.VoidKeyword),
-    ts.factory.createBlock(
-      eventDetailDestructuring === undefined ? [] : [eventDetailDestructuring],
-      true,
-    ),
+    ts.factory.createBlock(statements, true),
   );
 }
 
@@ -592,6 +604,8 @@ export function ensureEventHandler(
         ? undefined
         : request.componentName + metadata.eventDetailTypeArgumentSuffix),
     eventDetailProperties: request.eventDetailProperties ?? metadata?.eventDetailProperties,
+    eventDetailContextProperties:
+      request.eventDetailContextProperties ?? metadata?.eventDetailContextProperties,
     async: request.async ?? metadata?.async,
   };
   const methodName =
@@ -609,12 +623,19 @@ export function ensureEventHandler(
     assertIdentifier(request.eventDetailTypeArgument, 'Event detail type argument');
   if (request.currentRowType !== undefined)
     assertIdentifier(request.currentRowType, 'Current row type');
-  if (request.eventDetailProperties !== undefined) {
+  const detailFields = [
+    ...(request.eventDetailProperties ?? []),
+    ...(request.eventDetailContextProperties ?? []),
+  ];
+  if (
+    request.eventDetailProperties !== undefined ||
+    request.eventDetailContextProperties !== undefined
+  ) {
     if (request.eventDetailType === undefined) {
       throw new LanguageEditError('Event detail properties require an event detail type.');
     }
     const detailProperties = new Set<string>();
-    for (const property of request.eventDetailProperties) {
+    for (const property of detailFields) {
       assertIdentifier(property, 'Event detail property');
       if (detailProperties.has(property)) {
         throw new LanguageEditError(
@@ -853,6 +874,7 @@ export function ensureEventHandler(
     localTypeName,
     localEventDetailTypeName,
     request.eventDetailProperties,
+    request.eventDetailContextProperties ?? [],
     request.async ?? true,
     request.currentRowType === undefined
       ? undefined

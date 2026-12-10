@@ -253,6 +253,11 @@ export function StylesWorkspace({
     selectedStyle === undefined ? undefined : registry.get(selectedStyle.componentType);
   const activeStateDefinition =
     STYLE_STATES.find((state) => state.key === activeState) ?? DEFAULT_STYLE_STATE;
+  const [previewChoiceValue, setPreviewChoiceValue] = useState('');
+  const previewChoice = selectedDefinition?.styleEditor?.previewChoice;
+  const previewOption =
+    previewChoice?.options.find((option) => option.value === previewChoiceValue) ??
+    previewChoice?.options[0];
   const previewNode = useMemo(
     () =>
       selectedStyle === undefined || selectedDefinition?.visual !== true
@@ -265,9 +270,12 @@ export function StylesWorkspace({
             props: {
               ...registry.require(selectedStyle.componentType).styleEditor?.previewProps,
               ...createPreviewProps(selectedStyle.componentType, activeState),
+              ...(previewChoice === undefined || previewOption === undefined
+                ? {}
+                : { [previewChoice.property]: previewOption.value }),
             },
           }),
-    [activeState, registry, selectedDefinition, selectedStyle],
+    [activeState, previewChoice, previewOption, registry, selectedDefinition, selectedStyle],
   );
 
   const beginCreate = (): void => {
@@ -630,6 +638,20 @@ export function StylesWorkspace({
                         <span>Live preview</span>
                         <h3>{selectedDefinition?.displayName ?? selectedStyle.componentType}</h3>
                       </div>
+                      {previewChoice !== undefined && previewOption !== undefined && (
+                        <select
+                          className="wr-style-preview-choice"
+                          aria-label={previewChoice.label}
+                          value={previewOption.value}
+                          onChange={(event) => setPreviewChoiceValue(event.target.value)}
+                        >
+                          {previewChoice.options.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <span>{activeStateDefinition.label}</span>
                     </div>
                     <div className="wr-style-preview-canvas">

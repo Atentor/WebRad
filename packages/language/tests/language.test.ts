@@ -5,6 +5,7 @@ import { appendComponentReferenceDeclarations } from '../src/component-reference
 import {
   defaultComponentRegistry,
   MVP_COMPONENT_TYPES,
+  resolveComponentDesignerPresentation,
   type MvpComponentType,
 } from '@webrad/component-registry';
 import {
@@ -72,18 +73,20 @@ const MVP_COMPONENT_FIXTURES = [
   { id: 'stable-video-player', type: 'WebVideoPlayer', name: 'VideoPlayer1' },
   { id: 'stable-report-builder', type: 'WebReportBuilder', name: 'ReportBuilder1' },
   { id: 'stable-toast', type: 'WebToast', name: 'Toast1' },
+  { id: 'stable-message-dialog', type: 'WebMessageDialog', name: 'MessageDialog1' },
 ] as const satisfies readonly MvpComponentFixture[];
+
+function usesCanvas(type: string): boolean {
+  return resolveComponentDesignerPresentation(defaultComponentRegistry.require(type)) === 'canvas';
+}
 
 function fixtureComponent(fixture: MvpComponentFixture): ComponentNode {
   const isPanel = fixture.type === 'WebPanel';
-  const isNonvisual = !defaultComponentRegistry.require(fixture.type).visual;
-  const isPopup = fixture.type === 'WebPopup';
+  const isTray = !usesCanvas(fixture.type);
+
   return {
     ...fixture,
-    parentId:
-      isPanel || isNonvisual || isPopup || fixture.type === 'WebToast'
-        ? 'page-root'
-        : 'stable-panel-main',
+    parentId: isPanel || isTray ? 'page-root' : 'stable-panel-main',
     layout: createDefaultComponentLayout(),
     bounds: { x: 16, y: 16, width: 120, height: 32 },
     props:
@@ -144,11 +147,7 @@ function fixtureComponent(fixture: MvpComponentFixture): ComponentNode {
           : {},
     children: isPanel
       ? MVP_COMPONENT_FIXTURES.filter(
-          (candidate) =>
-            candidate.type !== 'WebPanel' &&
-            defaultComponentRegistry.require(candidate.type).visual &&
-            candidate.type !== 'WebPopup' &&
-            candidate.type !== 'WebToast',
+          (candidate) => candidate.type !== 'WebPanel' && usesCanvas(candidate.type),
         ).map((candidate) => candidate.id)
       : [],
   };
@@ -190,6 +189,7 @@ function testPage(): PageModel {
           'stable-video-upload',
           'stable-report-builder',
           'stable-toast',
+          'stable-message-dialog',
         ],
       },
       ...MVP_COMPONENT_FIXTURES.map(fixtureComponent),
@@ -305,21 +305,13 @@ describe('page language generation', () => {
     const panel = page.components.find((component) => component.id === 'stable-panel-main');
     expect(panel?.children).toEqual(
       MVP_COMPONENT_FIXTURES.filter(
-        (component) =>
-          component.type !== 'WebPanel' &&
-          defaultComponentRegistry.require(component.type).visual &&
-          component.type !== 'WebPopup' &&
-          component.type !== 'WebToast',
+        (component) => component.type !== 'WebPanel' && usesCanvas(component.type),
       ).map((component) => component.id),
     );
     expect(
       page.components
         .filter(
-          (component) =>
-            component.type !== 'WebPage' &&
-            defaultComponentRegistry.require(component.type).visual &&
-            component.type !== 'WebPopup' &&
-            component.type !== 'WebToast',
+          (component) => component.type !== 'WebPage' && usesCanvas(component.type),
         )
         .slice(1)
         .every((component) => component.parentId === panel?.id),

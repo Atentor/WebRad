@@ -169,6 +169,11 @@ export function timerControls(): readonly DemoNode[] {
       },
       status('TimerStatus', 'Stopped. Choose Start to observe OnStart, OnTimer and OnStop.'),
     ]),
+    panel('MessageDialogExample', [
+      text('MessageDialogHeading', 'MESSAGE DIALOG', 28),
+      button('ShowConfirmation', 'Ask for confirmation', 'ConfirmMessage', 'message-circle'),
+      status('MessageDialogStatus', 'Choose an action in the dialog to see its result.'),
+    ]),
     {
       type: 'WebTimer',
       name: 'DemoTimer',

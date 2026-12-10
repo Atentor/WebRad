@@ -51,6 +51,7 @@ export type {
 export const WEB_DATA_GRID_CELL_KINDS = [
   'text',
   'datetime',
+  'currency',
   'image',
   'button',
   'checkbox',
@@ -74,6 +75,8 @@ export interface WebDataGridColumn {
   readonly cellKind: WebDataGridCellKind;
   /** Display mask using yyyy, MM, dd, HH, mm and ss. Defaults to dd/MM/yyyy HH:mm. */
   readonly dateFormat?: string;
+  /** Currency display mask. Defaults to R$ #.##0,00. */
+  readonly currencyFormat?: string;
   readonly fixedCaption: string;
   readonly buttonIcon: WebRadIconName | null;
   readonly footer: string;
@@ -137,17 +140,33 @@ export type WebDataGridCalcCellEventHandler<TSender = WebDataGrid, TRow = unknow
   event: CustomEvent<WebDataGridCalcCellEventDetail<TRow>>,
 ) => void;
 
-export interface WebDataGridCellEventDetail<TRow = unknown> {
+export interface WebDataGridRowContext<TRow = unknown> {
   readonly rowIndex: number;
-  readonly columnIndex: number;
   readonly row: TRow;
-  readonly column: WebDataGridColumn;
-  /** Value bound to the clicked column, or undefined when it has no Field. */
+  /** Original field value of the activated cell, or undefined without a field. */
   readonly value: unknown;
-  /** Value supplied to the cell's renderer, including a calculated replacement. */
-  readonly displayValue: unknown;
   /** Reads typed row fields directly, or calls with a property name/JSON Pointer. */
   readonly getValue: WebDataGridRowValues<TRow>;
+}
+
+const dataGridContexts = new WeakMap<HTMLElement, WebDataGridRowContext>();
+
+/** Returns the data represented by a concrete rendered Data Grid cell or row. */
+export function getDataGridRowContext(element: Element): WebDataGridRowContext | undefined {
+  const row = element.closest<HTMLElement>('.wr-data-grid-body-row');
+  if (!row) return undefined;
+  const cell = element.closest<HTMLElement>('.wr-data-grid-cell');
+  const context = cell && row.contains(cell) ? dataGridContexts.get(cell) : undefined;
+  return context ?? dataGridContexts.get(row);
+}
+
+export interface WebDataGridCellEventDetail<TRow = unknown> extends WebDataGridRowContext<TRow> {
+  readonly columnIndex: number;
+  readonly column: WebDataGridColumn;
+  /** The physical cell for the activated row and column. */
+  readonly anchor: HTMLElement;
+  /** Value supplied to the cell's renderer, including a calculated replacement. */
+  readonly displayValue: unknown;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -260,6 +279,46 @@ function cellDateTime(value: unknown, mask: string | undefined): string {
     : cellText(value);
 }
 
+function currencyCellFormatter(mask: string | undefined): (value: unknown) => string {
+  const format = mask?.trim() || 'R$ #.##0,00';
+  const match =
+    /^([^#0]*)(#\.##0(?:,0{1,20})?|#,##0(?:\.0{1,20})?|0(?:[.,]0{1,20})?)([^#0]*)$/.exec(format);
+  const [, prefix = '', pattern, suffix = ''] = match ?? [];
+  if (pattern === undefined) return cellText;
+
+  const group = pattern.startsWith('#') ? (pattern[1] ?? '') : '';
+  const decimal = /([.,])(0+)$/.exec(pattern);
+  const decimalSeparator = decimal?.[1] ?? '';
+  const precision = decimal?.[2]?.length ?? 0;
+  const integerFormatter = new Intl.NumberFormat('en-US', { useGrouping: group !== '' });
+
+  return (value) => {
+    const text = cellText(value);
+    const numeric = typeof value === 'number' && Number.isFinite(value);
+    if (!numeric && typeof value !== 'string' && typeof value !== 'bigint') return text;
+    // Finite numbers can stringify in scientific notation. API decimal strings
+    // use a decimal point and retain their precision through rounding.
+    const [coefficient = '', exponent = '0'] = numeric ? text.split('e') : [text.trim()];
+    const [, sign = '', integer = '', fraction = ''] =
+      /^([+-]?)(\d*)(?:\.(\d+))?$/.exec(coefficient) ?? [];
+    if (!integer && !fraction) return text;
+
+    const digits = integer + fraction;
+    const scaledEnd = integer.length + Number(exponent) + precision;
+    const scaledDigits = scaledEnd > 0 ? digits.slice(0, scaledEnd).padEnd(scaledEnd, '0') : '0';
+    const roundUp = scaledEnd >= 0 && (digits[scaledEnd] ?? '0') >= '5';
+    const scaled = BigInt(scaledDigits) + (roundUp ? 1n : 0n);
+    const rounded = scaled.toString().padStart(precision + 1, '0');
+    const integerEnd = rounded.length - precision;
+    const formattedInteger = integerFormatter
+      .format(BigInt(rounded.slice(0, integerEnd)))
+      .replaceAll(',', group);
+    const negative = sign === '-' && scaled !== 0n ? '-' : '';
+    const formattedFraction = rounded.slice(integerEnd);
+    return `${negative}${prefix}${formattedInteger}${decimalSeparator}${formattedFraction}${suffix}`;
+  };
+}
+
 function normalizeAlignment(value: unknown): WebDataGridHorizontalAlignment {
   return value === 'center' || value === 'end' || value === 'start' ? value : 'start';
 }
@@ -278,6 +337,7 @@ function normalizeColumn(value: unknown, index: number): WebDataGridColumn {
     fieldPath: typeof source.fieldPath === 'string' ? source.fieldPath : '',
     cellKind:
       kind === 'datetime' ||
+      kind === 'currency' ||
       kind === 'image' ||
       kind === 'button' ||
       kind === 'checkbox' ||
@@ -286,6 +346,7 @@ function normalizeColumn(value: unknown, index: number): WebDataGridColumn {
         ? kind
         : 'text',
     ...(typeof source.dateFormat === 'string' && { dateFormat: source.dateFormat }),
+    ...(typeof source.currencyFormat === 'string' && { currencyFormat: source.currencyFormat }),
     fixedCaption: typeof source.fixedCaption === 'string' ? source.fixedCaption : '',
     buttonIcon: isWebRadIconName(source.buttonIcon) ? source.buttonIcon : null,
     footer: typeof source.footer === 'string' ? source.footer : '',
@@ -477,7 +538,7 @@ function dataCell(
   value: unknown,
   rowIndex: number,
   columnIndex: number,
-  onCellClick: () => void,
+  onCellClick: (anchor: HTMLElement) => void,
   toggles: WebToggle[],
   booleanInteraction?: DataGridBooleanCellInteraction,
 ): HTMLDivElement {
@@ -572,19 +633,20 @@ function dataCell(
       cell.textContent = cellDateTime(value, column.dateFormat);
       break;
     case 'text':
+    case 'currency':
       cell.textContent = cellText(value);
       break;
   }
   cell.addEventListener('focus', () => focusDataGridCell(cell));
   cell.addEventListener('click', (event) => {
     if (event.target === cell) focusDataGridCell(cell);
-    onCellClick();
+    onCellClick(cell);
   });
   cell.addEventListener('keydown', (event) => {
     if (event.target !== cell) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      onCellClick();
+      onCellClick(cell);
       return;
     }
     const movement: readonly [number, number] | undefined =
@@ -1000,9 +1062,13 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
             candidate instanceof HTMLElement &&
             candidate.dataset.webradDataGridColumn === column.id,
         );
-        renderedCell
-          ?.querySelector<HTMLElement>('.wr-data-grid-checkbox, .wr-data-grid-toggle')
-          ?.focus({ preventScroll: true });
+        const control = renderedCell?.querySelector<HTMLElement>(
+          '.wr-data-grid-checkbox, .wr-data-grid-toggle',
+        );
+        control?.focus({ preventScroll: true });
+        // The edit replaces the original click target before the event can
+        // reach the page. Let anchored menus use the newly rendered control.
+        control?.dispatchEvent(new Event('webrad:grid-boolean-anchor', { bubbles: true }));
       },
     };
   }
@@ -1108,6 +1174,9 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       'aria-rowcount',
       String(headerRowCount + bodyRowCount + (configuration.showFooter ? 1 : 0)),
     );
+    const currencyFormatters = configuration.columns.map((column) =>
+      column.cellKind === 'currency' ? currencyCellFormatter(column.currencyFormat) : undefined,
+    );
     let widestActions: HTMLDivElement | undefined;
     for (const [rowIndex, rowValue] of rows.entries()) {
       const row = document.createElement('div');
@@ -1119,6 +1188,8 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
         row.dataset.webradGridDraft = graphQLRow.draft.kind;
       }
       const getValue = dataGridRowValues(rowValue);
+      const rowContext = { rowIndex, row: rowValue, getValue };
+      dataGridContexts.set(row, { ...rowContext, value: undefined });
       for (const [columnIndex, column] of configuration.columns.entries()) {
         const value = dataGridRowValue(rowValue, column.fieldPath);
         let displayValue = value;
@@ -1145,28 +1216,27 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
           (column.cellKind === 'checkbox' || column.cellKind === 'toggle')
             ? this.#graphQLBooleanCellInteraction(graphQLRow, column, rowIndex)
             : undefined;
-        row.append(
-          dataCell(
-            document,
-            column,
-            displayValue,
-            rowIndex,
-            columnIndex,
-            () => {
-              this.emit('OnCellClick', {
-                rowIndex,
-                columnIndex,
-                row: rowValue,
-                column,
-                value,
-                displayValue,
-                getValue,
-              } satisfies WebDataGridCellEventDetail);
-            },
-            this.#toggles,
-            booleanInteraction,
-          ),
+        const cellContext = { ...rowContext, value };
+        const cell = dataCell(
+          document,
+          column,
+          currencyFormatters[columnIndex]?.(displayValue) ?? displayValue,
+          rowIndex,
+          columnIndex,
+          (anchor) => {
+            this.emit('OnCellClick', {
+              ...cellContext,
+              anchor,
+              columnIndex,
+              column,
+              displayValue,
+            } satisfies WebDataGridCellEventDetail);
+          },
+          this.#toggles,
+          booleanInteraction,
         );
+        dataGridContexts.set(cell, cellContext);
+        row.append(cell);
       }
       if (rowActions && graphQLRow !== undefined) {
         const { cell, actions } = this.#graphQLRowActions(document, graphQLRow, rowIndex);

@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { parseWebMenuConfiguration, type WebMenuConfiguration } from '@webrad/runtime/menu-model';
-import type { WebRadProject } from './types.js';
+import {
+  parseWebFloatingMenuConfiguration,
+  type WebFloatingMenuConfiguration,
+} from '@webrad/runtime/floating-menu-model';
+import type { ComponentNode, WebRadProject } from './types.js';
 /** One contract for the saved model, editor and generated browser runtime. */
 export const MenuConfigurationSchema = z
   .unknown()
@@ -15,13 +19,46 @@ export const MenuConfigurationSchema = z
       return z.NEVER;
     }
   });
+export const FloatingMenuConfigurationSchema = z
+  .unknown()
+  .transform((value, context): WebFloatingMenuConfiguration => {
+    try {
+      return parseWebFloatingMenuConfiguration(value);
+    } catch (error) {
+      context.addIssue({
+        code: 'custom',
+        message: error instanceof Error ? error.message : 'Invalid Floating Menu configuration.',
+      });
+      return z.NEVER;
+    }
+  });
+
+export function remapFloatingMenuAnchor(
+  component: ComponentNode,
+  ids: ReadonlyMap<string, string>,
+): ComponentNode['props'] {
+  if (component.type !== 'WebFloatingMenu' || component.props.configuration === undefined)
+    return component.props;
+  const parsed = FloatingMenuConfigurationSchema.safeParse(component.props.configuration);
+  if (!parsed.success) return component.props;
+  const anchorComponentId = ids.get(parsed.data.anchorComponentId);
+  if (anchorComponentId === undefined) return component.props;
+  return { ...component.props, configuration: { ...parsed.data, anchorComponentId } };
+}
+
 export function validateMenuPageReferences(project: WebRadProject, context: z.RefinementCtx): void {
   const pageIds = new Set(project.pages.map((page) => page.id));
   for (const collection of ['pages', 'reusableElements', 'menus'] as const)
     (project[collection] ?? []).forEach((document, documentIndex) => {
       document.components.forEach((component, componentIndex) => {
-        if (component.type !== 'WebMenu' || component.props.configuration === undefined) return;
-        const parsed = MenuConfigurationSchema.safeParse(component.props.configuration);
+        if (
+          (component.type !== 'WebMenu' && component.type !== 'WebFloatingMenu') ||
+          component.props.configuration === undefined
+        )
+          return;
+        const schema =
+          component.type === 'WebMenu' ? MenuConfigurationSchema : FloatingMenuConfigurationSchema;
+        const parsed = schema.safeParse(component.props.configuration);
         if (!parsed.success) return;
         const base = [
           collection,

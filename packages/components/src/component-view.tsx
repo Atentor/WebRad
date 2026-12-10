@@ -4,6 +4,7 @@ import { projectIcon } from '@webrad/runtime/icon';
 import { LucideGraphic } from './lucide-graphic.js';
 import { MenuView } from './menu-view.js';
 import { LoginView } from './login-view.js';
+import { MessageDialogPreview } from './message-dialog-preview.js';
 import { ProgressBarGraphic } from './progress-bar-graphic.js';
 import { PanelProgressGraphic } from './panel-progress-graphic.js';
 import { ChartsPreview } from './charts-preview.js';
@@ -611,6 +612,7 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
       })}
     </div>
   ),
+  WebMessageDialog: MessageDialogPreview,
   WebLogin: ({ node, designTime, styleClassName }) => (
     <LoginView node={node} attributes={sharedAttributes(node, designTime, styleClassName)} />
   ),
@@ -620,6 +622,9 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
       designTime={designTime}
       attributes={sharedAttributes(node, designTime, styleClassName)}
     />
+  ),
+  WebFloatingMenu: ({ node, styleClassName }) => (
+    <MenuView node={node} designTime attributes={sharedAttributes(node, true, styleClassName)} />
   ),
   WebIcon: ({ node, designTime, styleClassName, onEvent }) => {
     const state = projectIcon(node.props);

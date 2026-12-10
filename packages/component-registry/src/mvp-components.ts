@@ -1,4 +1,5 @@
 import { webToast } from './toast.js';
+import { webMessageDialog } from './message-dialog.js';
 import {
   automaticMenuLayout,
   menuInspectorProperties,
@@ -8,7 +9,7 @@ import {
 import { projectReusableMenuLayout } from '@webrad/runtime/menu-layout';
 import { webReportBuilder } from './report-builder.js';
 import { createWebChartsDefinition } from './charts.js';
-import { createWebMenuDefinition, MENU_EVENTS } from './menu.js';
+import { createWebFloatingMenuDefinition, createWebMenuDefinition, MENU_EVENTS } from './menu.js';
 import { createWebLoginDefinition } from './login.js';
 import { componentRegistry, ComponentRegistry } from './registry.js';
 import { organizeInspectorProperty } from './inspector-properties.js';
@@ -2660,6 +2661,7 @@ export const MVP_COMPONENT_TYPES = [
   'WebProgressBar',
   'WebIcon',
   'WebMenu',
+  'WebFloatingMenu',
   'WebLogin',
   'WebComboBox',
   'WebImage',
@@ -2678,6 +2680,7 @@ export const MVP_COMPONENT_TYPES = [
   'WebVideoPlayer',
   'WebReportBuilder',
   'WebToast',
+  'WebMessageDialog',
 ] as const;
 
 export type MvpComponentType = (typeof MVP_COMPONENT_TYPES)[number];
@@ -2699,6 +2702,7 @@ const mvpComponentDefinitions: readonly ComponentDefinition[] = [
   webProgressBar,
   webIcon,
   createWebMenuDefinition(geometryProperties({ width: 288, height: 640 })),
+  createWebFloatingMenuDefinition(geometryProperties({ width: 240, height: 420 })),
   createWebLoginDefinition(geometryProperties({ width: 420, height: 400 })),
   webComboBox,
   webImage,
@@ -2717,6 +2721,7 @@ const mvpComponentDefinitions: readonly ComponentDefinition[] = [
   webVideoPlayer,
   webReportBuilder,
   webToast,
+  webMessageDialog,
 ];
 
 /** The primary runtime property offered by setValue in a repeated-row event. */

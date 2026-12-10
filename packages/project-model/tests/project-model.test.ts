@@ -161,7 +161,7 @@ describe('project factories', () => {
       cornerColor: 'var(--wr-theme-scrollbar-track)',
     });
     expect(project.pages.map((page) => page.name)).toEqual(['index', '404']);
-    expect(project.styles).toHaveLength(23);
+    expect(project.styles).toHaveLength(24);
     expect(project.styles).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ componentType: 'WebPage', preset: 'default' }),
@@ -179,6 +179,7 @@ describe('project factories', () => {
         expect.objectContaining({ componentType: 'WebDataGrid', preset: 'default' }),
         expect.objectContaining({ componentType: 'WebCharts', preset: 'default' }),
         expect.objectContaining({ componentType: 'WebLogin', preset: 'default' }),
+        expect.objectContaining({ componentType: 'WebMessageDialog', preset: 'default' }),
       ]),
     );
     expect(project.pages[0]).toMatchObject({

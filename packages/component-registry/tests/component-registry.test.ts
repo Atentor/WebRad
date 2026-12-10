@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { addComponent, createPage, deserializePage, serializePage } from '@webrad/project-model';
 
-it('exposes Margin on every visual component, including tray visuals, and keeps services DOM-less', () => {
+it('exposes Margin on visual layout controls and keeps it off viewport services', () => {
   for (const component of componentRegistry.list()) {
     const margins = component.properties.filter((property) => property.name === 'margin');
     const sides = component.properties.filter((property) =>
       ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].includes(property.name),
     );
-    if (component.visual && component.type !== 'WebToast') {
+    if (
+      component.visual &&
+      (resolveComponentDesignerPresentation(component) === 'canvas' || component.canHaveChildren)
+    ) {
       expect(margins).toEqual([
         expect.objectContaining({
           label: 'Margin',
@@ -156,7 +159,10 @@ describe('MVP component metadata', () => {
       expect(component.defaultBounds.width).toBeGreaterThan(0);
       expect(component.defaultBounds.height).toBeGreaterThan(0);
       expect(component.properties.some((property) => property.name === 'name')).toBe(true);
-      if (component.visual && component.type !== 'WebToast') {
+      if (
+        component.visual &&
+        (resolveComponentDesignerPresentation(component) === 'canvas' || component.canHaveChildren)
+      ) {
         expect(component.properties.some((property) => property.name === 'width')).toBe(true);
         if (component.type !== 'WebReusableElement') {
           expect(component.events.length).toBeGreaterThan(0);
@@ -281,6 +287,7 @@ describe('MVP component metadata', () => {
       'WebVideoUpload',
       'WebReportBuilder',
       'WebToast',
+      'WebMessageDialog',
     ]);
   });
 

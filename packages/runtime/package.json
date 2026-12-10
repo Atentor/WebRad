@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./message-dialog": {
+      "types": "./src/message-dialog.ts",
+      "default": "./src/message-dialog.ts"
+    },
     "./login": {
       "types": "./src/login.ts",
       "default": "./src/login.ts"
@@ -31,6 +35,10 @@
     "./menu-model": {
       "types": "./src/menu-model.ts",
       "default": "./src/menu-model.ts"
+    },
+    "./floating-menu-model": {
+      "types": "./src/floating-menu-model.ts",
+      "default": "./src/floating-menu-model.ts"
     },
     "./icon": {
       "types": "./src/icon.ts",

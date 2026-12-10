@@ -127,6 +127,7 @@ import { NonvisualComponents } from './components/NonvisualComponents';
 import { LoginConfigurationDialog } from './components/LoginConfigurationDialog';
 import type { WebLoginConfiguration } from '@webrad/runtime/login-model';
 import type { WebMenuConfiguration } from '@webrad/runtime/menu-model';
+import type { WebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
 import { ComboBoxConfigurationDialog } from './components/ComboBoxConfigurationDialog';
 import { ChartsConfigurationDialog } from './components/ChartsConfigurationDialog';
 import { PageParametersDialog } from './components/PageParametersDialog';
@@ -1375,6 +1376,7 @@ export function App(): ReactElement {
               ? undefined
               : component.name + eventDefinition.eventDetailTypeArgumentSuffix,
           eventDetailProperties: eventDefinition?.eventDetailProperties,
+          eventDetailContextProperties: eventDefinition?.eventDetailContextProperties,
           async: eventDefinition?.async,
           currentRowType: currentRowHandlerType(activePage, component.id),
           handlerName,
@@ -1738,12 +1740,14 @@ export function App(): ReactElement {
   );
 
   const saveMenuConfiguration = useCallback(
-    (configuration: WebMenuConfiguration): void => {
+    (configuration: WebMenuConfiguration | WebFloatingMenuConfiguration): void => {
       if (!activePage || !menuConfiguratorComponent) return;
       try {
         const next = designerController.executeMany(
           menuConfiguratorDocument ?? activePage,
-          'Configure Menu',
+          menuConfiguratorComponent.type === 'WebFloatingMenu'
+            ? 'Configure Floating Menu'
+            : 'Configure Menu',
           [new ChangePropertyCommand(menuConfiguratorComponent.id, 'configuration', configuration)],
         );
         if (project?.menus?.some((menu) => menu.id === next.id))

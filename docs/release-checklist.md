@@ -1,5 +1,42 @@
 # Release checklist for agents and maintainers
 
+## Floating Menu
+
+Both standard Electron runners require `renderer Floating Menu configurator passed:`
+and `renderer Floating Menu compiled anchors passed:`. The IDE smoke adds the
+component from the palette, types part of the anchor name in the Inspector,
+confirms it with Enter and verifies the saved ID after opening the configurator.
+It also saves both signed offset values through Size & position.
+Creating `OnItemClick` through the Inspector displays the two commented row
+constants in Monaco.
+The compiled fixture clicks a button in the second Data Grid row at desktop
+width and activates a Label in the first Repeating Group row with Enter at
+mobile width.
+It checks column scoping, viewport placement, the clicked cell's bound value
+of zero behind a fixed button caption, a second field read through `getValue`,
+dismissal, and focus restoration.
+The Data Grid anchor also verifies the horizontal and vertical Inspector
+offsets against the measured menu bounds.
+The fixture also anchors directly to a Repeating Group, activates its second
+row, and replaces the list while the menu is open. The previous action must
+be dismissed, and opening the replacement row must return its new data.
+
+## Message Dialog
+
+Both standard Electron runners require `renderer Message Dialog Inspector passed:`,
+`renderer Message Dialog Styles preview passed:`, and
+`renderer Aurora Message Dialog example passed:`. The smoke uses the tray
+component, saves a message and selects a variant icon in the Inspector, checks
+the dedicated Styles preview, and checks the Aurora example's launcher and Default style.
+The Styles smoke changes the Success background and uses the preview selector
+to confirm that the color applies only to the matching variant.
+
+The compiled integration fixture requires
+`renderer Message Dialog compiled runtime passed:`. It opens a native modal at
+desktop and mobile widths, checks the saved message and per-call text, clicks
+the visible actions to confirm typed results, and checks the icon, keyboard
+dismissal, focus restoration, and Success background, text, and border colors.
+
 ## Desktop project association
 
 Both standard Electron runners require `renderer startup project passed:` and
@@ -80,9 +117,10 @@ selected column's editor is shown. It verifies both panes at desktop and
 compact widths, scrolling with visible save actions, and the existing
 appearance, icon, save, reopen, and cancel behavior. The GraphQL binding smoke
 uses Data source to change the client and Columns to check field bindings.
-The configuration smoke selects **Date/Time**, checks that its format input
-is next to the footer at desktop widths, and checks the saved mask after
-reopening. The compiled GraphQL fixture checks the formatted date in a cell.
+The configuration smoke selects **Date/Time** and **Currency**, checks that each
+format input is next to the footer at desktop widths, and checks the saved masks
+after reopening. The compiled GraphQL fixture checks the formatted date and
+currency cells, including rounding and negative values.
 Keep the existing configuration and binding pass markers in both runners.
 The same smoke sets the page to column layout and stretches the Data Grid
 while its item alignment is set to start.

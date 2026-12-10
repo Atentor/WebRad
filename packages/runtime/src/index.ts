@@ -12,6 +12,12 @@ export type { WebEditIcon } from './edit.js';
 export * from './edit-mask.js';
 export * from './menu.js';
 export * from './menu-model.js';
+export * from './floating-menu.js';
+export {
+  createDefaultWebFloatingMenuConfiguration,
+  parseWebFloatingMenuConfiguration,
+  type WebFloatingMenuConfiguration,
+} from './floating-menu-model.js';
 export * from './login.js';
 export * from './login-model.js';
 export type { WebIconMode, LucideIconName } from './icon.js';
@@ -57,3 +63,4 @@ export * from './payments.js';
 export * from './theme.js';
 
 export * from './toast.js';
+export * from './message-dialog.js';

@@ -5,6 +5,7 @@ import {
   defaultComponentRegistry,
   CURRENT_ROW_BINDINGS_PROPERTY,
   getCurrentRowBindableProperties,
+  resolveComponentDesignerPresentation,
   type ComponentDefinition,
   type ComponentDesignerAction,
   type ComponentEventDefinition,
@@ -18,6 +19,11 @@ import type {
   ReusableElementModel,
 } from '@webrad/project-model';
 import { normalizeDataGridConfiguration } from '@webrad/project-model';
+import {
+  createDefaultWebFloatingMenuConfiguration,
+  parseWebFloatingMenuConfiguration,
+  type WebFloatingMenuConfiguration,
+} from '@webrad/runtime/floating-menu-model';
 import { WEBRAD_ICON_NAMES, isWebRadIconName, webRadIconLabel } from '@webrad/runtime/icons';
 import {
   useContext,
@@ -678,6 +684,7 @@ function PropertyEditor({
             multiple ? undefined : typeof value === 'number' || value === null ? value : undefined
           }
           nullable={property.nullable}
+          {...property.numberEditor}
           commitDelay={INSPECTOR_COMMIT_DELAY}
           placeholder={placeholder}
           readOnly={disabled}
@@ -852,6 +859,7 @@ function PropertyEditor({
     case 'combo-box-config':
     case 'charts-config':
     case 'menu-config':
+    case 'floating-menu-config':
     case 'login-config':
     case 'report-template':
     case 'repeating-group-config':
@@ -864,6 +872,7 @@ function PropertyEditor({
         'combo-box-config': 'Configure ComboBox',
         'charts-config': 'Configure Charts',
         'menu-config': 'Configure Menu',
+        'floating-menu-config': 'Configure Floating Menu',
         'login-config': 'Configure Login',
         'report-template': 'Open Report Builder',
         'data-grid-config': 'Configure Data Grid',
@@ -955,6 +964,106 @@ interface PropertyRowProps {
   readonly styles: readonly ComponentStyleModel[];
 }
 
+function FloatingMenuAnchorEditor({
+  components,
+  component,
+  onChange,
+}: {
+  readonly components: readonly ComponentNode[];
+  readonly component: ComponentNode;
+  readonly onChange: (value: WebFloatingMenuConfiguration) => void;
+}): ReactElement {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const configuration = parseWebFloatingMenuConfiguration(
+    component.props.configuration ?? createDefaultWebFloatingMenuConfiguration(),
+  );
+  const options = components.filter((candidate) => {
+    if (candidate.id === component.id || candidate.type === 'WebFloatingMenu') return false;
+    const definition = defaultComponentRegistry.get(candidate.type);
+    return definition?.visual === true &&
+      (resolveComponentDesignerPresentation(definition) === 'canvas' || candidate.type === 'WebPopup');
+  });
+  const anchor = options.find(({ id }) => id === configuration.anchorComponentId);
+  const columns = anchor?.type === 'WebDataGrid'
+    ? normalizeDataGridConfiguration(anchor.props.dataGridConfig).columns
+    : [];
+  const commit = (value: string, acceptUniqueResult = false): boolean => {
+    const name = value.trim();
+    const query = name.toLocaleLowerCase();
+    const matches = query ? options.filter((candidate) => {
+      const label = candidate.name.toLocaleLowerCase();
+      return acceptUniqueResult ? label.includes(query) : label === query;
+    }) : [];
+    const match = options.find((candidate) => candidate.name === name) ??
+      (matches.length === 1 ? matches[0] : undefined);
+    if (query !== '' && !match) return false;
+    setDraft(null);
+    const anchorComponentId = match?.id ?? '';
+    if (configuration.anchorComponentId !== anchorComponentId)
+      onChange({ ...configuration, anchorComponentId, anchorColumnId: '' });
+    return true;
+  };
+  return (
+    <>
+      <div className="wr-inspector-row" title="Type or select a visual component by name.">
+        <label className="wr-inspector-name" htmlFor={id}>Anchor component</label>
+        <div className="wr-inspector-value">
+          <input
+            id={id}
+            className="wr-inspector-input"
+            list={`${id}-components`}
+            placeholder={configuration.anchorComponentId && !anchor ? 'Unavailable component' : 'Open from code'}
+            value={draft ?? anchor?.name ?? ''}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType === 'insertReplacementText')
+                commit(value);
+              else setDraft(value);
+            }}
+            onBlur={(event) => {
+              if (draft !== null && !commit(event.currentTarget.value)) setDraft(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setDraft(null);
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing &&
+                commit(event.currentTarget.value, true)) {
+                event.preventDefault();
+              }
+            }}
+          />
+          <datalist id={`${id}-components`}>
+            {options.map((candidate) => <option key={candidate.id} value={candidate.name} />)}
+          </datalist>
+        </div>
+      </div>
+      {anchor?.type === 'WebDataGrid' && (
+        <div className="wr-inspector-row">
+          <label className="wr-inspector-name" htmlFor={`${id}-column`}>Data Grid column</label>
+          <div className="wr-inspector-value">
+            <select
+              id={`${id}-column`}
+              className="wr-inspector-select"
+              value={configuration.anchorColumnId}
+              onChange={(event) => onChange({ ...configuration, anchorColumnId: event.currentTarget.value })}
+            >
+              <option value="">Any data cell</option>
+              {configuration.anchorColumnId && !columns.some(({ id }) => id === configuration.anchorColumnId) && (
+                <option value={configuration.anchorColumnId}>Unavailable column</option>
+              )}
+              {columns.map((column) => (
+                <option key={column.id} value={column.id}>{column.header || column.id}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PropertyRow({
   property,
   selection,
@@ -981,8 +1090,20 @@ function PropertyRow({
     }),
   );
   const multiple = value === MULTIPLE_VALUES;
+  const anchorOwner = property.type === 'floating-menu-config' && selection.length === 1
+    ? selection[0]
+    : undefined;
 
   return (
+    <>
+    {anchorOwner && (
+      <FloatingMenuAnchorEditor
+        key={anchorOwner.id}
+        component={anchorOwner}
+        components={availableComponents}
+        onChange={(value) => onChange(property.name, value, property)}
+      />
+    )}
     <div
       className={`wr-inspector-row${property.editorLayout === 'compact' ? ' wr-inspector-row-compact' : ''}`}
       title={property.description}
@@ -1013,6 +1134,7 @@ function PropertyRow({
         />
       </div>
     </div>
+    </>
   );
 }
 

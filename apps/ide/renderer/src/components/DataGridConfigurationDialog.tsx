@@ -55,6 +55,7 @@ interface SchemaChoice {
 const CELL_KIND_LABELS: Readonly<Record<DataGridCellKind, string>> = {
   text: 'Text',
   datetime: 'Date/Time',
+  currency: 'Currency',
   image: 'Image',
   button: 'Button',
   checkbox: 'Checkbox',
@@ -285,6 +286,22 @@ export function DataGridConfigurationDialog({
 
   const index = draft.columns.findIndex((column) => column.id === selectedColumnId);
   const column = draft.columns[index];
+  const columnFormat =
+    column?.cellKind === 'datetime'
+      ? {
+          property: 'dateFormat' as const,
+          label: 'Date/time format',
+          placeholder: 'dd/MM/yyyy HH:mm',
+          hint: 'Format tokens: yyyy, MM, dd, HH, mm, ss',
+        }
+      : column?.cellKind === 'currency'
+        ? {
+            property: 'currencyFormat' as const,
+            label: 'Currency format',
+            placeholder: 'R$ #.##0,00',
+            hint: 'Examples: R$ #.##0,00 or $ #,##0.00. Omit grouping with R$ 0,00.',
+          }
+        : undefined;
 
   const graphQL = draft.graphql;
   const sourceMode = graphQL === undefined ? 'api-client' : 'graphql-client';
@@ -1103,7 +1120,7 @@ export function DataGridConfigurationDialog({
                       )}
                       <label
                         className={
-                          column.cellKind === 'datetime' ? 'wr-data-grid-date-footer' : undefined
+                          columnFormat !== undefined ? 'wr-data-grid-format-footer' : undefined
                         }
                       >
                         <span>Footer</span>
@@ -1118,19 +1135,22 @@ export function DataGridConfigurationDialog({
                           }}
                         />
                       </label>
-                      {column.cellKind === 'datetime' && (
-                        <label className="wr-data-grid-date-format">
-                          <span>Date/time format</span>
+                      {columnFormat !== undefined && (
+                        <label className="wr-data-grid-column-format">
+                          <span>{columnFormat.label}</span>
                           <input
-                            aria-label={`Date/time format for Data Grid column ${String(index + 1)}`}
-                            value={column.dateFormat ?? ''}
-                            placeholder="dd/MM/yyyy HH:mm"
-                            title="Format tokens: yyyy, MM, dd, HH, mm, ss"
+                            aria-label={`${columnFormat.label} for Data Grid column ${String(index + 1)}`}
+                            value={column[columnFormat.property] ?? ''}
+                            placeholder={columnFormat.placeholder}
+                            title={columnFormat.hint}
                             maxLength={128}
                             spellCheck={false}
                             onChange={(event) => {
-                              const dateFormat = event.currentTarget.value;
-                              updateColumn(index, (current) => ({ ...current, dateFormat }));
+                              const format = event.currentTarget.value;
+                              updateColumn(index, (current) => ({
+                                ...current,
+                                [columnFormat.property]: format,
+                              }));
                             }}
                           />
                         </label>

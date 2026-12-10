@@ -26,7 +26,8 @@ export type ComponentStylePropertyCategory =
   | 'Data Grid Button'
   | 'Data Grid Checkbox'
   | 'Image'
-  | 'Panel progress';
+  | 'Panel progress'
+  | 'Dialog variants';
 
 export interface StyleEditorOption {
   readonly value: string;
@@ -247,6 +248,18 @@ function colorProperty(
     ...(settings.componentTypes === undefined ? {} : { componentTypes: settings.componentTypes }),
     ...(settings.stateNames === undefined ? {} : { stateNames: settings.stateNames }),
   };
+}
+
+function dialogVariantColor(
+  name: ComponentStylePropertyName,
+  label: string,
+  defaultValue: string,
+): ComponentStylePropertyDefinition {
+  return colorProperty(name, label, 'Dialog variants', {
+    componentTypes: ['WebMessageDialog'],
+    defaultValue,
+    stateNames: ['base'],
+  });
 }
 
 function gradientProperty(
@@ -1297,6 +1310,33 @@ export const COMPONENT_STYLE_PROPERTY_DEFINITIONS: readonly ComponentStyleProper
     componentTypes: ['WebToast'],
     stateNames: ['base'],
   }),
+  colorProperty('messageDialogAccentColor', 'Dialog accent color', 'Colors', {
+    componentTypes: ['WebMessageDialog'],
+    defaultValue: '#2563eb',
+    stateNames: ['base'],
+  }),
+  colorProperty('messageDialogAccentTextColor', 'Dialog accent text color', 'Colors', {
+    componentTypes: ['WebMessageDialog'],
+    defaultValue: '#ffffff',
+    stateNames: ['base'],
+  }),
+  colorProperty('messageDialogBackdropColor', 'Dialog backdrop color', 'Colors', {
+    componentTypes: ['WebMessageDialog'],
+    defaultValue: '#0f172a8c',
+    stateNames: ['base'],
+  }),
+  dialogVariantColor('messageDialogInfoBackgroundColor', 'Info background color', '#eff6ff'),
+  dialogVariantColor('messageDialogInfoTextColor', 'Info text color', '#1e40af'),
+  dialogVariantColor('messageDialogInfoBorderColor', 'Info border color', '#bfdbfe'),
+  dialogVariantColor('messageDialogSuccessBackgroundColor', 'Success background color', '#ecfdf5'),
+  dialogVariantColor('messageDialogSuccessTextColor', 'Success text color', '#065f46'),
+  dialogVariantColor('messageDialogSuccessBorderColor', 'Success border color', '#a7f3d0'),
+  dialogVariantColor('messageDialogWarningBackgroundColor', 'Warning background color', '#fffbeb'),
+  dialogVariantColor('messageDialogWarningTextColor', 'Warning text color', '#92400e'),
+  dialogVariantColor('messageDialogWarningBorderColor', 'Warning border color', '#fde68a'),
+  dialogVariantColor('messageDialogDangerBackgroundColor', 'Danger background color', '#fef2f2'),
+  dialogVariantColor('messageDialogDangerTextColor', 'Danger text color', '#991b1b'),
+  dialogVariantColor('messageDialogDangerBorderColor', 'Danger border color', '#fecaca'),
 ];
 
 export const COMPONENT_STYLE_PROPERTY_DEFINITION_BY_NAME: ReadonlyMap<

@@ -1,4 +1,5 @@
 import { WEB_TOAST_CSS } from './toast-css.js';
+import { WEB_MESSAGE_DIALOG_CSS } from './message-dialog-css.js';
 import { WEB_MENU_CSS } from './menu-css.js';
 import { WEB_LOGIN_CSS } from './login-css.js';
 import { themeColorId, customThemeColorId, type ResolvedThemeMode } from './theme.js';
@@ -573,11 +574,29 @@ const ANIMATION_ITERATIONS: Readonly<Record<string, string>> = {
   infinite: 'infinite',
 };
 
+const MESSAGE_DIALOG_VARIANT_COLOR_CLASSES: Readonly<Record<string, string | undefined>> = {
+  messageDialogInfoBackgroundColor: 'data-[variant=info]:bg',
+  messageDialogInfoTextColor: 'data-[variant=info]:text',
+  messageDialogInfoBorderColor: 'data-[variant=info]:border',
+  messageDialogSuccessBackgroundColor: 'data-[variant=success]:bg',
+  messageDialogSuccessTextColor: 'data-[variant=success]:text',
+  messageDialogSuccessBorderColor: 'data-[variant=success]:border',
+  messageDialogWarningBackgroundColor: 'data-[variant=warning]:bg',
+  messageDialogWarningTextColor: 'data-[variant=warning]:text',
+  messageDialogWarningBorderColor: 'data-[variant=warning]:border',
+  messageDialogDangerBackgroundColor: 'data-[variant=danger]:bg',
+  messageDialogDangerTextColor: 'data-[variant=danger]:text',
+  messageDialogDangerBorderColor: 'data-[variant=danger]:border',
+};
+
 /** Converts one validated visual property to a Tailwind v4 candidate expression. */
 export function resolveStylePropertyCandidate(
   propertyName: string,
   value: StylePropertyValue,
 ): string | undefined {
+  const dialogColorClass = MESSAGE_DIALOG_VARIANT_COLOR_CLASSES[propertyName];
+  if (typeof dialogColorClass === 'string') return colorClass(dialogColorClass, value);
+
   switch (propertyName) {
     case 'display':
       return stringValue(value);
@@ -887,6 +906,12 @@ export function resolveStylePropertyCandidate(
       return cssVariableClass('--wr-toast-notifier-text', cssColorValue(value));
     case 'toastNotifierBorderColor':
       return cssVariableClass('--wr-toast-notifier-border', cssColorValue(value));
+    case 'messageDialogAccentColor':
+      return cssVariableClass('--wr-message-dialog-accent', cssColorValue(value));
+    case 'messageDialogAccentTextColor':
+      return cssVariableClass('--wr-message-dialog-accent-text', cssColorValue(value));
+    case 'messageDialogBackdropColor':
+      return cssVariableClass('--wr-message-dialog-backdrop', cssColorValue(value));
     case 'panelProgressColor':
       return cssVariableClass('--wr-panel-progress-color', cssColorValue(value));
     case 'panelProgressTrackColor':
@@ -1502,6 +1527,7 @@ export const WEBRAD_PROJECT_CSS = /* @__PURE__ */ `
 /** Shared component styling. Hosts may override the custom properties to theme it. */
 export const WEBRAD_COMPONENT_CSS = /* @__PURE__ */ `
 ${WEB_TOAST_CSS}
+${WEB_MESSAGE_DIALOG_CSS}
 ${WEB_MENU_CSS}
 ${WEB_LOGIN_CSS}
 .wr-component { --webrad-border-gradient-surface: transparent; box-sizing: border-box; font: inherit; }

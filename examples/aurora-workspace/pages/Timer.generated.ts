@@ -6,6 +6,7 @@ import {
   WebEdit,
   WebGroup,
   WebLabel,
+  WebMessageDialog,
   WebPage,
   WebPanel,
   WebProgressBar,
@@ -14,7 +15,9 @@ import {
   WebTimer,
 } from '@webrad/runtime';
 
-export abstract class TimerGenerated extends WebPage {
+export type TimerParameters = Record<never, never>;
+
+export abstract class TimerGenerated extends WebPage<TimerParameters> {
   public readonly Navigation: WebReusableElement;
   public readonly PageContent: WebGroup;
   public readonly TimerHeading: WebLabel;
@@ -36,6 +39,11 @@ export abstract class TimerGenerated extends WebPage {
   public readonly TimerProgress: WebProgressBar;
   public readonly TimerStatus: WebTextArea;
   public readonly DemoTimer: WebTimer;
+  public readonly MessageDialogExample: WebPanel;
+  public readonly MessageDialogHeading: WebLabel;
+  public readonly ShowConfirmation: WebButton;
+  public readonly MessageDialogStatus: WebTextArea;
+  public readonly DemoMessageDialog: WebMessageDialog;
 
   public constructor(element: HTMLElement) {
     super(element);
@@ -106,6 +114,21 @@ export abstract class TimerGenerated extends WebPage {
       id: '0aa241a7-2a53-40df-8088-a706af5e0147',
       name: 'DemoTimer',
     });
+    this.MessageDialogExample = new WebPanel(
+      this.requireComponentElement('1a1fcb88-baea-4e0c-85ff-bf2c61b72575'),
+    );
+    this.MessageDialogHeading = new WebLabel(
+      this.requireComponentElement('f37c55b0-117c-45ce-9ea6-d3c752e2d7bc'),
+    );
+    this.ShowConfirmation = new WebButton(
+      this.requireComponentElement('0bd4e5de-530a-4216-8fe1-20a01998404b'),
+    );
+    this.MessageDialogStatus = new WebTextArea(
+      this.requireComponentElement('5b81d306-82b8-470d-bbbd-99ef841858f8'),
+    );
+    this.DemoMessageDialog = new WebMessageDialog(
+      this.requireComponentElement('708ea152-f8a4-41f5-9673-f8b17b58b9f5'),
+    );
 
     this.bindGeneratedEvent(this, 'OnHide', 'ReleaseSidebar');
     this.bindGeneratedEvent(this, 'OnShow', 'InitializeSidebar');
@@ -116,10 +139,12 @@ export abstract class TimerGenerated extends WebPage {
     this.bindGeneratedEvent(this.DemoTimer, 'OnStart', 'TimerStarted');
     this.bindGeneratedEvent(this.DemoTimer, 'OnStop', 'TimerStopped');
     this.bindGeneratedEvent(this.DemoTimer, 'OnTimer', 'TimerTick');
+    this.bindGeneratedEvent(this.ShowConfirmation, 'OnClick', 'ConfirmMessage');
   }
 
   public override dispose(): void {
     this.DemoTimer.dispose();
+    this.DemoMessageDialog.dispose();
     super.dispose();
   }
 }

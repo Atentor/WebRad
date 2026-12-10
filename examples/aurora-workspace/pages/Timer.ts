@@ -39,6 +39,16 @@ export class Timer extends TimerGenerated {
     this.TimerStatus.value = 'OnStop: stopped after ' + this.DemoTimer.tickCount + ' tick(s).';
   }
 
+  private demoDisposed = false;
+
+  public async ConfirmMessage(): Promise<void> {
+    if (this.DemoMessageDialog.isOpen) return;
+    const result = await this.DemoMessageDialog.show('Do you want to keep these changes?', {
+      labels: { yes: 'Keep changes', no: 'Discard' },
+    });
+    if (!this.demoDisposed) this.MessageDialogStatus.value = 'Dialog result: ' + result + '.';
+  }
+
   private stopAuroraSidebar: (() => void) | undefined;
   public InitializeSidebar(): void {
     this.ReleaseSidebar();
@@ -46,10 +56,12 @@ export class Timer extends TimerGenerated {
   }
   public ReleaseSidebar(): void {
     this.DemoTimer.Stop();
+    this.DemoMessageDialog.close();
     this.stopAuroraSidebar?.();
     this.stopAuroraSidebar = undefined;
   }
   public override dispose(): void {
+    this.demoDisposed = true;
     this.ReleaseSidebar();
     super.dispose();
   }

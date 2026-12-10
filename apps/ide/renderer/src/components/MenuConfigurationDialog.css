@@ -529,6 +529,11 @@
     margin-inline: 0;
   }
 }
+.wr-menu-editor-preview-surface[data-floating='true'][data-mobile='false'] > .wr-webmenu {
+  width: min(100%, 240px);
+  height: auto;
+}
+
 @container wr-menu-configuration (max-width: 720px) {
   .wr-menu-editor-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));

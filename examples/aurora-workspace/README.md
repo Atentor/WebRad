@@ -48,6 +48,10 @@ Row bindings, while retaining each project's progress value.
 
 ## Data, services, and media
 
+On **Nonvisual → Timer**, choose **Ask for confirmation** to open a Warning
+Message Dialog. The status field displays the typed result of the chosen
+action or dismissal.
+
 On Media, select **EmbeddedHtml** in the Designer and edit its **HTML** property
 to change the sample card. Its markup and CSS are saved in the page, require no
 network and remain isolated from application styles. The ordinary `WebHtml`

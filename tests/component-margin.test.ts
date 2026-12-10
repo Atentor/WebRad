@@ -59,7 +59,9 @@ it('persists spacing and alignment and executes their typed component APIs in co
     .list()
     .filter(
       (definition) =>
-        definition.visual && definition.type !== 'WebPage' && definition.type !== 'WebToast',
+        definition.visual &&
+        definition.type !== 'WebPage' &&
+        definition.properties.some((property) => property.name === 'margin'),
     );
   for (const definition of visuals) {
     page = addComponent(

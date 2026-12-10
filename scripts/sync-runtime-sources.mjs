@@ -143,6 +143,17 @@ const timerTypings =
     2,
   ) + '\n';
 
+const messageDialogTypingsPath = path.join(
+  repositoryRoot,
+  'packages',
+  'language',
+  'src',
+  'message-dialog-typings.generated.json',
+);
+const messageDialogTypings =
+  JSON.stringify(createApiClientDeclarations(repositoryRoot, ['message-dialog.ts']), null, 2) +
+  '\n';
+
 const paymentsTypingsPath = path.join(
   repositoryRoot,
   'packages',
@@ -197,6 +208,8 @@ const htmlTypings = await format(
 
 const sourceFiles = [
   'menu.ts',
+  'floating-menu-model.ts',
+  'floating-menu.ts',
   'menu-events.ts',
   'menu-layout.ts',
   'menu-popovers.ts',
@@ -244,6 +257,8 @@ const sourceFiles = [
   'payments.ts',
   'toast.ts',
   'toast-css.ts',
+  'message-dialog.ts',
+  'message-dialog-css.ts',
   'theme.ts',
   'file-upload.ts',
   'file-download.ts',
@@ -551,6 +566,21 @@ const outputs = [
       2,
     ) + '\n',
   ],
+  [
+    path.join(repositoryRoot, 'packages', 'language', 'src', 'floating-menu-typings.generated.json'),
+    JSON.stringify(
+      createApiClientDeclarations(
+        repositoryRoot,
+        ['floating-menu-model.ts', 'floating-menu.ts'],
+        (name) =>
+          name.startsWith('WebFloatingMenu') ||
+          name === 'createDefaultWebFloatingMenuConfiguration' ||
+          name === 'parseWebFloatingMenuConfiguration',
+      ),
+      null,
+      2,
+    ) + '\n',
+  ],
   [path.join(runtimeRoot, 'lucide-icons.generated.ts'), lucide.source],
   [path.join(repositoryRoot, 'licenses', 'Lucide.txt'), lucide.license],
   [
@@ -597,6 +627,7 @@ const outputs = [
     ) + '\n',
   ],
   [timerTypingsPath, timerTypings],
+  [messageDialogTypingsPath, messageDialogTypings],
   [paymentsTypingsPath, paymentsTypings],
   [graphqlTypingsPath, graphqlTypings],
   [htmlTypingsPath, htmlTypings],

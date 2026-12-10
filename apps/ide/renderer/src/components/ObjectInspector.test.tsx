@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { defaultComponentRegistry } from '@webrad/component-registry';
+import {
+  defaultComponentRegistry,
+  resolveComponentDesignerPresentation,
+} from '@webrad/component-registry';
 import {
   createComponentStyle,
   createDefaultApiClientConfiguration,
@@ -204,7 +207,7 @@ describe('ObjectInspector', () => {
       expect.objectContaining({ source: 'props' }),
     );
   });
-  it('edits numeric Margin on every visual component and keeps it off nonvisual services', () => {
+  it('edits numeric Margin on visual layout controls and keeps it off viewport services', () => {
     const onPropertyChange = vi.fn();
     const props = { onPropertyChange, onEventChange: vi.fn(), onEventDoubleClick: vi.fn() };
     const { rerender } = render(<ObjectInspector {...props} selection={[]} />);
@@ -214,7 +217,10 @@ describe('ObjectInspector', () => {
         name: `Inspect${definition.type}`,
       });
       rerender(<ObjectInspector {...props} selection={[node]} />);
-      if (!definition.visual || definition.type === 'WebToast') {
+      if (
+        !definition.visual ||
+        (resolveComponentDesignerPresentation(definition) === 'tray' && !definition.canHaveChildren)
+      ) {
         expect(screen.queryByLabelText('Margin')).toBeNull();
         continue;
       }

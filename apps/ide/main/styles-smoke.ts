@@ -93,16 +93,14 @@ async function setField(window: BrowserWindow, selector: string, value: string):
 }
 
 async function selectStyle(window: BrowserWindow, name: string): Promise<void> {
-  const componentName =
-    name === 'Default Line'
-      ? 'Line'
-      : name === 'Default Toast'
-        ? 'Toast'
-        : name === 'Default Popup'
-          ? 'Popup'
-          : name === 'PrimaryButton'
-            ? 'Button'
-            : 'Page';
+  const componentNames: Readonly<Record<string, string>> = {
+    'Default Line': 'Line',
+    'Default Toast': 'Toast',
+    'Default Message Dialog': 'Message Dialog',
+    'Default Popup': 'Popup',
+    PrimaryButton: 'Button',
+  };
+  const componentName = componentNames[name] ?? 'Page';
   await window.webContents.executeJavaScript(
     `(() => {
       const option = Array.from(document.querySelectorAll('[aria-label="Style components"] [role="option"]'))
@@ -487,6 +485,47 @@ export async function runStylesWorkspaceSmoke(
   options.log(
     'renderer Toast style preview passed: four states, icons, dismiss controls and uncut shadow space; screenshot=' +
       toastScreenshot,
+  );
+  await selectStyle(window, 'Default Message Dialog');
+  await ready(
+    window,
+    `(() => {
+      const panel = document.querySelector('.wr-style-preview-frame .wr-message-dialog-preview[data-variant="info"]');
+      if (!(panel instanceof HTMLElement) || panel.offsetWidth <= 0 || panel.offsetHeight <= 0) return false;
+      return panel.querySelector('.wr-message-dialog-title')?.textContent === 'Message Dialog' &&
+        panel.querySelector('.wr-message-dialog-message')?.textContent === 'Choose an option to continue.' &&
+        panel.querySelector('.wr-message-dialog-icon svg') !== null &&
+        panel.querySelector('.wr-message-dialog-close') !== null &&
+        [...panel.querySelectorAll('button[data-result]')].map(button => button.dataset.result).join(',') === 'yes,no' &&
+        getComputedStyle(panel).boxShadow !== 'none';
+    })()`,
+  );
+  const variantSelector = '[aria-label="Preview variant"]';
+  const successBackground = 'Success background color';
+  await setField(window, searchSelector, successBackground);
+  await click(window, labelledControl('Configure ' + successBackground));
+  await setField(window, labelledControl(successBackground + ' type'), 'custom');
+  await setField(window, labelledControl(successBackground), '#176b53');
+  await setField(window, variantSelector, 'success');
+  await ready(
+    window,
+    `(() => {
+      const panel = document.querySelector('.wr-message-dialog-preview[data-variant="success"]');
+      return panel !== null && getComputedStyle(panel).backgroundColor === 'rgb(23, 107, 83)';
+    })()`,
+  );
+  await setField(window, variantSelector, 'info');
+  await ready(
+    window,
+    `(() => {
+      const panel = document.querySelector('.wr-message-dialog-preview[data-variant="info"]');
+      return panel !== null && getComputedStyle(panel).backgroundColor !== 'rgb(23, 107, 83)';
+    })()`,
+  );
+  await click(window, labelledControl('Clear ' + successBackground));
+  await setField(window, searchSelector, '');
+  options.log(
+    'renderer Message Dialog Styles preview passed: icon, message, actions, close control and variant-specific color',
   );
   await selectStyle(window, 'Default Popup');
   await assertDefaultFilters(window);

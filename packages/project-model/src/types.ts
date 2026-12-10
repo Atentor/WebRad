@@ -324,6 +324,21 @@ export const COMPONENT_STYLE_PROPERTY_NAMES = [
   'toastNotifierBackgroundColor',
   'toastNotifierTextColor',
   'toastNotifierBorderColor',
+  'messageDialogAccentColor',
+  'messageDialogAccentTextColor',
+  'messageDialogBackdropColor',
+  'messageDialogInfoBackgroundColor',
+  'messageDialogInfoTextColor',
+  'messageDialogInfoBorderColor',
+  'messageDialogSuccessBackgroundColor',
+  'messageDialogSuccessTextColor',
+  'messageDialogSuccessBorderColor',
+  'messageDialogWarningBackgroundColor',
+  'messageDialogWarningTextColor',
+  'messageDialogWarningBorderColor',
+  'messageDialogDangerBackgroundColor',
+  'messageDialogDangerTextColor',
+  'messageDialogDangerBorderColor',
 ] as const;
 
 export type ComponentStylePropertyName = (typeof COMPONENT_STYLE_PROPERTY_NAMES)[number];

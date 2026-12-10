@@ -1,6 +1,11 @@
 import { useContext, useEffect, useRef, type HTMLAttributes, type ReactElement } from 'react';
 import { WebMenu } from '@webrad/runtime/menu';
 import {
+  createDefaultWebFloatingMenuConfiguration,
+  floatingMenuContentConfiguration,
+  parseWebFloatingMenuConfiguration,
+} from '@webrad/runtime/floating-menu-model';
+import {
   createDefaultWebMenuConfiguration,
   parseWebMenuConfiguration,
 } from '@webrad/runtime/menu-model';
@@ -19,13 +24,19 @@ export function MenuView({
 }): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const assets = useContext(ProjectAssetsContext);
+  const floating = node.type === 'WebFloatingMenu';
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     const viewport = element.closest<HTMLElement>('[data-viewport]');
 
-    const config =
-      node.props.configuration === undefined
+    const config = floating
+      ? floatingMenuContentConfiguration(
+          node.props.configuration === undefined
+            ? createDefaultWebFloatingMenuConfiguration()
+            : parseWebFloatingMenuConfiguration(node.props.configuration),
+        )
+      : node.props.configuration === undefined
         ? createDefaultWebMenuConfiguration()
         : parseWebMenuConfiguration(node.props.configuration);
     const configuration = {
@@ -44,6 +55,7 @@ export function MenuView({
       menu?.dispose();
       previousWidth = width;
       menu = new WebMenu(element, {
+        anchored: floating,
         interactive: !designTime,
         ...(designTime && width !== undefined && Number.isFinite(width)
           ? { viewportWidth: width }
@@ -71,6 +83,6 @@ export function MenuView({
       attributesObserver?.disconnect();
       menu?.dispose();
     };
-  }, [node.props.configuration, designTime, assets, node.bounds.width]);
+  }, [node.props.configuration, designTime, assets, node.bounds.width, floating]);
   return <div {...attributes} ref={ref} />;
 }

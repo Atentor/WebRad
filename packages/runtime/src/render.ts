@@ -1,5 +1,6 @@
 import { WebLine, projectLine } from './line.js';
 import { WebToast } from './toast.js';
+import { WebMessageDialog, projectMessageDialogSettings } from './message-dialog.js';
 import { normalizeLabelTextWrap } from './visual.js';
 import { projectWebMenuLayout, reusableMenuNode } from './menu-layout.js';
 import { bindReusableMenuLayout } from './reusable-menu-layout.js';
@@ -9,6 +10,11 @@ import { WebHtml } from './html.js';
 import { WebDate, configureWebDate } from './date.js';
 import { configureWebEdit } from './edit.js';
 import { WebMenu } from './menu.js';
+import { WebFloatingMenu } from './floating-menu.js';
+import {
+  createDefaultWebFloatingMenuConfiguration,
+  parseWebFloatingMenuConfiguration,
+} from './floating-menu-model.js';
 import { WebLogin } from './login.js';
 import { createDefaultWebLoginConfiguration, parseWebLoginConfiguration } from './login-model.js';
 import { createDefaultWebMenuConfiguration, parseWebMenuConfiguration } from './menu-model.js';
@@ -209,6 +215,7 @@ export class RuntimeComponentRegistry {
       createElement: adapter.createElement,
       createComponent: adapter.createComponent,
       ...(adapter.participatesInLayout === false ? { participatesInLayout: false } : {}),
+      ...(adapter.disposeOnUnmount === true ? { disposeOnUnmount: true } : {}),
       ...(getChildrenHost === undefined
         ? {}
         : {
@@ -264,6 +271,8 @@ function applyCommon(
   const visual = projectComponentVisual(node);
   element.dataset.webradId = node.id;
   if (node.templateId !== undefined) element.dataset.webradTemplateId = node.templateId;
+  if (node.repeatingTemplateId !== undefined)
+    element.dataset.webradRepeatingTemplateId = node.repeatingTemplateId;
   element.dataset.webradName = node.name;
   element.dataset.webradType = node.type;
   component.currentRowBindings = Array.isArray(node.props.currentRowBindings)
@@ -367,6 +376,21 @@ runtimeComponentRegistry
           : parseWebMenuConfiguration(node.props.configuration);
     },
   })
+  .register<WebFloatingMenu>('WebFloatingMenu', {
+    createElement: elementFactory('div'),
+    createComponent: (element) => new WebFloatingMenu(element),
+    participatesInLayout: false,
+    disposeOnUnmount: true,
+    applyProperties: (component, node) => {
+      applyCommon(component, node, { participatesInLayout: false });
+      component.offsetX = typeof node.props.offsetX === 'number' ? node.props.offsetX : 0;
+      component.offsetY = typeof node.props.offsetY === 'number' ? node.props.offsetY : 0;
+      component.configuration =
+        node.props.configuration === undefined
+          ? createDefaultWebFloatingMenuConfiguration()
+          : parseWebFloatingMenuConfiguration(node.props.configuration);
+    },
+  })
   .register<WebIcon>('WebIcon', {
     createElement: elementFactory('button'),
     createComponent: (element) => new WebIcon(element),
@@ -461,6 +485,16 @@ runtimeComponentRegistry
         const value = node.props[state + 'Icon'];
         if (value === '' || isWebRadIconName(value)) component[property] = value;
       }
+    },
+  })
+  .register<WebMessageDialog>('WebMessageDialog', {
+    createElement: elementFactory('div'),
+    createComponent: (element) => new WebMessageDialog(element),
+    participatesInLayout: false,
+    disposeOnUnmount: true,
+    applyProperties: (component, node) => {
+      applyCommon(component, node, { participatesInLayout: false });
+      Object.assign(component, projectMessageDialogSettings(node.props));
     },
   })
   .register<WebPopup>('WebPopup', {
@@ -1023,6 +1057,41 @@ function collectMountedReusableInstances(
   });
 }
 
+function bindFloatingMenuAnchors(
+  nodes: ReadonlyMap<string, RuntimeComponentNode>,
+  components: ReadonlyMap<string, WebComponent>,
+  roots: readonly HTMLElement[],
+): void {
+  const menus = [...components.values()].filter((component) => component instanceof WebFloatingMenu);
+  if (!menus.length) return;
+  const scopes = new Map<string | undefined, Map<string, string>>();
+  for (const node of nodes.values()) {
+    let scope = scopes.get(node.reusableInstanceId);
+    if (!scope) {
+      scope = new Map();
+      scopes.set(node.reusableInstanceId, scope);
+    }
+    scope.set(
+      node.templateId ?? node.repeatingTemplateId ?? node.id,
+      node.repeatingTemplateId ?? node.id,
+    );
+  }
+  for (const menu of menus) {
+    const scope = scopes.get(nodes.get(menu.id)?.reusableInstanceId);
+    menu.bindAnchor(roots, (target, componentId) => {
+      const id = scope?.get(componentId);
+      const root = roots.find((candidate) => candidate.contains(target));
+      if (!id || !root) return null;
+      for (let element: HTMLElement | null = target; element; element = element.parentElement) {
+        if (element.dataset.webradId === id || element.dataset.webradRepeatingTemplateId === id)
+          return element;
+        if (element === root) break;
+      }
+      return null;
+    });
+  }
+}
+
 function mountRepeatingGroupRow(
   group: RuntimeComponentNode,
   index: number,
@@ -1224,6 +1293,7 @@ function mountRepeatingGroupRow(
       },
     };
     bindRepeatingGroupRowContext(rowElement, row);
+    bindFloatingMenuAnchors(nodes, components, [rowElement]);
     for (const component of components.values())
       bindRepeatingGroupRowContext(component.element, row);
     return row;
@@ -1418,6 +1488,7 @@ export function mountPage(
     floatingLayer.childElementCount > 0 ? [rootElement, floatingLayer] : [rootElement];
   if (options.replaceHostContents ?? true) host.replaceChildren(...hostChildren);
   else host.append(...hostChildren);
+  bindFloatingMenuAnchors(nodes, components, hostChildren);
 
   // Layout projection alone is sufficient for flow children. Anchored and
   // fixed children, however, are out of CSS normal flow and therefore do not

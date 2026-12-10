@@ -1,4 +1,5 @@
 import { runToastSmoke } from './toast-smoke';
+import { runMessageDialogInspectorSmoke } from './message-dialog-smoke';
 import { runCodexPanelSmoke } from './codex-panel-smoke';
 import { createProjectFromTemplate } from '@webrad/component-registry';
 import { createUpdateSmokeService, runUpdateSmoke } from './update-smoke';
@@ -1837,6 +1838,26 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     throw new Error('Examples & Tutorial did not wire its local File Download example.');
   }
   smokeLog('renderer Aurora File Download example passed: button and progress bindings');
+  const timerExample = tutorial.project.pages.find((page) => page.name === 'Timer');
+  const demoDialog = timerExample?.components.find(
+    (component) => component.name === 'DemoMessageDialog',
+  );
+  const demoDialogButton = timerExample?.components.find(
+    (component) => component.name === 'ShowConfirmation',
+  );
+  if (
+    demoDialog?.type !== 'WebMessageDialog' ||
+    demoDialog.props.buttonSet !== 'yes-no-cancel' ||
+    demoDialogButton?.events.OnClick !== 'ConfirmMessage' ||
+    !tutorial.project.styles.some(
+      (style) => style.id === demoDialog.styleId && style.componentType === 'WebMessageDialog',
+    )
+  ) {
+    throw new Error('Examples & Tutorial did not wire its styled Message Dialog example.');
+  }
+  smokeLog(
+    'renderer Aurora Message Dialog example passed: Warning preset, launcher and Default style',
+  );
   for (const themeId of ['prism', 'flat', 'webrad', 'aurora'] as const) {
     for (const templateId of ['blank', 'aurora-workspace'] as const) {
       const project = createProjectFromTemplate('AlignmentSmoke', templateId, themeId).project;
@@ -2412,6 +2433,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   await runChartsConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runTimerSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runToastSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
+  await runMessageDialogInspectorSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runLineSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runIconSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runHtmlSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });

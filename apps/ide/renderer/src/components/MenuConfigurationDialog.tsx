@@ -27,6 +27,13 @@ import {
 import { isRestGoPrivilegeTag } from '@webrad/restgo-sdk';
 import { WebMenu } from '@webrad/runtime/menu';
 import {
+  createDefaultWebFloatingMenuConfiguration,
+  floatingMenuConfigurationFromMenu,
+  floatingMenuContentConfiguration,
+  parseWebFloatingMenuConfiguration,
+  type WebFloatingMenuConfiguration,
+} from '@webrad/runtime/floating-menu-model';
+import {
   createDefaultWebMenuConfiguration,
   createProjectWebMenuAppearance,
   parseWebMenuConfiguration,
@@ -40,7 +47,7 @@ import { IconPickerDialog } from './IconPickerDialog';
 import { ColorInput } from './ColorInput';
 import { ProjectThemeContext } from '../project-theme';
 
-type Section = 'Items' | 'Brand & user' | 'Appearance' | 'Behavior & layout';
+type Section = 'Items' | 'Brand & user' | 'Brand' | 'Appearance' | 'Behavior & layout';
 
 interface RemovedMenuItem {
   readonly item: WebMenuItem;
@@ -271,11 +278,13 @@ function MenuItemPrivilegesEditor({
 
 function MenuPreview({
   configuration,
+  floating,
   mobile,
   assets,
   mode,
 }: {
   readonly configuration: WebMenuConfiguration;
+  readonly floating: boolean;
   readonly mobile: boolean;
   readonly assets: readonly ProjectAsset[];
   readonly mode: ResolvedThemeMode;
@@ -288,6 +297,7 @@ function MenuPreview({
     if (!ref.current) return;
     const element = ref.current;
     const menu = new WebMenu(element, {
+      anchored: floating,
       designTime: true,
       viewportWidth: mobile ? 390 : 1440,
       onThemeToggle: () => setPreviewMode((current) => (current === 'dark' ? 'light' : 'dark')),
@@ -312,13 +322,14 @@ function MenuPreview({
       element.removeEventListener('webrad:menu-navigate', cancelNavigation);
       menu.dispose();
     };
-  }, [configuration, mobile, assets]);
+  }, [configuration, floating, mobile, assets]);
   return (
     <div
       className="wr-menu-editor-preview-surface"
       data-webrad-theme={previewMode}
       data-orientation={configuration.orientation}
       data-mobile={mobile}
+      data-floating={floating}
     >
       <div className="wr-webmenu" ref={ref} />
     </div>
@@ -337,12 +348,22 @@ export function MenuConfigurationDialog({
   readonly component: ComponentNode;
   readonly pages: readonly PageModel[];
   readonly assets: readonly ProjectAsset[];
-  readonly onSave: (configuration: WebMenuConfiguration) => void;
+  readonly onSave: (configuration: WebMenuConfiguration | WebFloatingMenuConfiguration) => void;
   readonly onClose: () => void;
   readonly sharedUsage?: number;
   readonly loadPrivileges?: LoadMenuPrivileges;
 }): ReactElement {
   const { mode } = useContext(ProjectThemeContext);
+  const floating = component.type === 'WebFloatingMenu';
+  const title = floating ? 'Floating Menu' : 'Menu';
+  const brandSection = floating ? 'Brand' : 'Brand & user';
+  const [floatingConfiguration] = useState(() =>
+    floating
+      ? parseWebFloatingMenuConfiguration(
+          component.props.configuration ?? createDefaultWebFloatingMenuConfiguration(),
+        )
+      : undefined,
+  );
   const titleId = useId();
   const assetsId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -351,9 +372,11 @@ export function MenuConfigurationDialog({
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   const [draft, setDraft] = useState(() =>
-    component.props.configuration === undefined
-      ? createDefaultWebMenuConfiguration()
-      : parseWebMenuConfiguration(component.props.configuration),
+    floatingConfiguration
+      ? floatingMenuContentConfiguration(floatingConfiguration)
+      : component.props.configuration === undefined
+        ? createDefaultWebMenuConfiguration()
+        : parseWebMenuConfiguration(component.props.configuration),
   );
   const [section, setSection] = useState<Section>('Items');
   const [selected, setSelected] = useState(draft.items[0]?.id ?? '');
@@ -584,8 +607,8 @@ export function MenuConfigurationDialog({
       >
         <header className="wr-modal-header">
           <div>
-            <span className="wr-modal-eyebrow">Menu / {component.name}</span>
-            <h2 id={titleId}>Configure Menu</h2>
+            <span className="wr-modal-eyebrow">{title} / {component.name}</span>
+            <h2 id={titleId}>Configure {title}</h2>
             {sharedUsage !== undefined && (
               <p>
                 Shared definition · {sharedUsage} placement{sharedUsage === 1 ? '' : 's'}. Saved
@@ -596,7 +619,7 @@ export function MenuConfigurationDialog({
           <button
             type="button"
             className="wr-modal-close"
-            aria-label="Close Menu configuration"
+            aria-label={`Close ${title} configuration`}
             onClick={onClose}
           >
             <Icon name="close" />
@@ -606,13 +629,23 @@ export function MenuConfigurationDialog({
           className="wr-menu-editor-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!error) onSave(parseWebMenuConfiguration(draft));
+            if (error) return;
+            const configuration = parseWebMenuConfiguration(draft);
+            onSave(
+              floating
+                ? floatingMenuConfigurationFromMenu(
+                    configuration,
+                    floatingConfiguration?.anchorComponentId,
+                    floatingConfiguration?.anchorColumnId,
+                  )
+                : configuration,
+            );
           }}
         >
           <div className="wr-menu-editor-body">
             <div className="wr-menu-editor-main">
               <nav className="wr-menu-editor-tabs" aria-label="Menu configuration sections">
-                {(['Items', 'Brand & user', 'Appearance', 'Behavior & layout'] as const).map(
+                {(['Items', brandSection, 'Appearance', 'Behavior & layout'] as const).map(
                   (tab) => (
                     <button
                       type="button"
@@ -850,7 +883,7 @@ export function MenuConfigurationDialog({
                     )}
                   </div>
                 )}
-                {section === 'Brand & user' && (
+                {section === brandSection && (
                   <div className="wr-menu-editor-fields">
                     <h3>Brand</h3>
                     <label>
@@ -920,137 +953,141 @@ export function MenuConfigurationDialog({
                         {pageOptions}
                       </select>
                     </Field>
-                    <h3>User profile</h3>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={draft.user.visible}
-                        onChange={(event) =>
-                          set('user', { ...draft.user, visible: event.currentTarget.checked })
-                        }
-                      />{' '}
-                      Show user profile
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={draft.user.bindToCurrentUser === true}
-                        onChange={(event) =>
-                          set('user', {
-                            ...draft.user,
-                            bindToCurrentUser: event.currentTarget.checked,
-                            settings: event.currentTarget.checked && draft.user.settings === true,
-                          })
-                        }
-                      />{' '}
-                      Bind to current RestGO user
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={draft.user.settings === true}
-                        onChange={(event) =>
-                          set('user', {
-                            ...draft.user,
-                            settings: event.currentTarget.checked,
-                            ...(event.currentTarget.checked
-                              ? { visible: true, bindToCurrentUser: true }
-                              : {}),
-                          })
-                        }
-                      />{' '}
-                      Enable user settings
-                    </label>
-                    {draft.user.settings && (
+                    {!floating && (
                       <>
-                        <Field label="User settings language">
-                          <select
-                            value={draft.user.settingsLanguage ?? 'en'}
+                        <h3>User profile</h3>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={draft.user.visible}
+                            onChange={(event) =>
+                              set('user', { ...draft.user, visible: event.currentTarget.checked })
+                            }
+                          />{' '}
+                          Show user profile
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={draft.user.bindToCurrentUser === true}
                             onChange={(event) =>
                               set('user', {
                                 ...draft.user,
-                                settingsLanguage: event.currentTarget
-                                  .value as WebMenuConfiguration['user']['settingsLanguage'],
+                                bindToCurrentUser: event.currentTarget.checked,
+                                settings: event.currentTarget.checked && draft.user.settings === true,
                               })
                             }
-                          >
-                            <option value="en">English</option>
-                            <option value="pt-BR">Português</option>
-                          </select>
-                        </Field>
-                        {(['emailConfirmationUrl', 'passwordResetUrl'] as const).map((key) => (
-                          <Field
-                            key={key}
-                            label={
-                              key === 'emailConfirmationUrl'
-                                ? 'Email confirmation URL'
-                                : 'Password reset URL'
+                          />{' '}
+                          Bind to current RestGO user
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={draft.user.settings === true}
+                            onChange={(event) =>
+                              set('user', {
+                                ...draft.user,
+                                settings: event.currentTarget.checked,
+                                ...(event.currentTarget.checked
+                                  ? { visible: true, bindToCurrentUser: true }
+                                  : {}),
+                              })
                             }
+                          />{' '}
+                          Enable user settings
+                        </label>
+                        {draft.user.settings && (
+                          <>
+                            <Field label="User settings language">
+                              <select
+                                value={draft.user.settingsLanguage ?? 'en'}
+                                onChange={(event) =>
+                                  set('user', {
+                                    ...draft.user,
+                                    settingsLanguage: event.currentTarget
+                                      .value as WebMenuConfiguration['user']['settingsLanguage'],
+                                  })
+                                }
+                              >
+                                <option value="en">English</option>
+                                <option value="pt-BR">Português</option>
+                              </select>
+                            </Field>
+                            {(['emailConfirmationUrl', 'passwordResetUrl'] as const).map((key) => (
+                              <Field
+                                key={key}
+                                label={
+                                  key === 'emailConfirmationUrl'
+                                    ? 'Email confirmation URL'
+                                    : 'Password reset URL'
+                                }
+                              >
+                                <input
+                                  type="url"
+                                  maxLength={4096}
+                                  value={draft.user[key] ?? ''}
+                                  placeholder={
+                                    key === 'emailConfirmationUrl'
+                                      ? 'https://app.example.com/confirm-email'
+                                      : 'https://app.example.com/reset-password'
+                                  }
+                                  onChange={(event) =>
+                                    set('user', { ...draft.user, [key]: event.currentTarget.value })
+                                  }
+                                />
+                              </Field>
+                            ))}
+                            <p className="wr-modal-description">
+                              Use public pages that handle the confirmation and password reset links.
+                              Leave blank to use the RestGO server defaults.
+                            </p>
+                          </>
+                        )}
+                        {(['name', 'description', 'avatar'] as const).map((key) => (
+                          <Field
+                            label={
+                              {
+                                name: 'User name',
+                                description: 'User description',
+                                avatar: 'User photo',
+                              }[key]
+                            }
+                            key={key}
                           >
                             <input
-                              type="url"
-                              maxLength={4096}
-                              value={draft.user[key] ?? ''}
-                              placeholder={
-                                key === 'emailConfirmationUrl'
-                                  ? 'https://app.example.com/confirm-email'
-                                  : 'https://app.example.com/reset-password'
-                              }
+                              value={draft.user[key]}
+                              disabled={draft.user.bindToCurrentUser === true}
+                              list={key === 'avatar' ? assetsId : undefined}
                               onChange={(event) =>
                                 set('user', { ...draft.user, [key]: event.currentTarget.value })
                               }
                             />
                           </Field>
                         ))}
+                        <Field label="Status">
+                          <select
+                            value={draft.user.status}
+                            disabled={draft.user.bindToCurrentUser === true}
+                            onChange={(event) =>
+                              set('user', {
+                                ...draft.user,
+                                status: event.currentTarget
+                                  .value as WebMenuConfiguration['user']['status'],
+                              })
+                            }
+                          >
+                            {['none', 'online', 'away', 'busy'].map((status) => (
+                              <option key={status}>{status}</option>
+                            ))}
+                          </select>
+                        </Field>
                         <p className="wr-modal-description">
-                          Use public pages that handle the confirmation and password reset links.
-                          Leave blank to use the RestGO server defaults.
+                          {draft.user.bindToCurrentUser
+                            ? 'RestGO supplies the signed-in user name, email, photo and online status at runtime. Enable RestGO in the project integration. The profile is hidden without a session. Designer and this preview use the manual values as samples.'
+                            : "Import images through Project Assets and select their paths here. A profile without a photo uses the user's initials. OnUserClick handles profile actions."}
                         </p>
                       </>
                     )}
-                    {(['name', 'description', 'avatar'] as const).map((key) => (
-                      <Field
-                        label={
-                          {
-                            name: 'User name',
-                            description: 'User description',
-                            avatar: 'User photo',
-                          }[key]
-                        }
-                        key={key}
-                      >
-                        <input
-                          value={draft.user[key]}
-                          disabled={draft.user.bindToCurrentUser === true}
-                          list={key === 'avatar' ? assetsId : undefined}
-                          onChange={(event) =>
-                            set('user', { ...draft.user, [key]: event.currentTarget.value })
-                          }
-                        />
-                      </Field>
-                    ))}
-                    <Field label="Status">
-                      <select
-                        value={draft.user.status}
-                        disabled={draft.user.bindToCurrentUser === true}
-                        onChange={(event) =>
-                          set('user', {
-                            ...draft.user,
-                            status: event.currentTarget
-                              .value as WebMenuConfiguration['user']['status'],
-                          })
-                        }
-                      >
-                        {['none', 'online', 'away', 'busy'].map((status) => (
-                          <option key={status}>{status}</option>
-                        ))}
-                      </select>
-                    </Field>
-                    <p className="wr-modal-description">
-                      {draft.user.bindToCurrentUser
-                        ? 'RestGO supplies the signed-in user name, email, photo and online status at runtime. Enable RestGO in the project integration. The profile is hidden without a session. Designer and this preview use the manual values as samples.'
-                        : "Import images through Project Assets and select their paths here. A profile without a photo uses the user's initials. OnUserClick handles profile actions."}
-                    </p>
                   </div>
                 )}
                 {section === 'Appearance' && (
@@ -1119,7 +1156,7 @@ export function MenuConfigurationDialog({
                 )}
                 {section === 'Behavior & layout' && (
                   <div className="wr-menu-editor-fields">
-                    <Field label="Desktop orientation">
+                    <Field label={floating ? 'Orientation' : 'Desktop orientation'}>
                       <select
                         value={draft.orientation}
                         onChange={(event) =>
@@ -1129,24 +1166,26 @@ export function MenuConfigurationDialog({
                           )
                         }
                       >
-                        <option value="vertical">Vertical sidebar</option>
-                        <option value="horizontal">Horizontal bar</option>
+                        <option value="vertical">{floating ? 'Vertical' : 'Vertical sidebar'}</option>
+                        <option value="horizontal">{floating ? 'Horizontal' : 'Horizontal bar'}</option>
                       </select>
                     </Field>
-                    <Field label="Mobile icon position">
-                      <select
-                        value={draft.mobileIconPosition}
-                        onChange={(event) =>
-                          set(
-                            'mobileIconPosition',
-                            event.currentTarget.value as WebMenuConfiguration['mobileIconPosition'],
-                          )
-                        }
-                      >
-                        <option value="left">Left</option>
-                        <option value="right">Right</option>
-                      </select>
-                    </Field>
+                    {!floating && (
+                      <Field label="Mobile icon position">
+                        <select
+                          value={draft.mobileIconPosition}
+                          onChange={(event) =>
+                            set(
+                              'mobileIconPosition',
+                              event.currentTarget.value as WebMenuConfiguration['mobileIconPosition'],
+                            )
+                          }
+                        >
+                          <option value="left">Left</option>
+                          <option value="right">Right</option>
+                        </select>
+                      </Field>
+                    )}
                     {(
                       [
                         'collapsible',
@@ -1156,25 +1195,27 @@ export function MenuConfigurationDialog({
                         'themeToggle',
                         'closeOnSelect',
                       ] as const
-                    ).map((key) => (
-                      <label key={key}>
-                        <input
-                          type="checkbox"
-                          checked={draft[key]}
-                          onChange={(event) => set(key, event.currentTarget.checked)}
-                        />
-                        {
+                    )
+                      .filter((key) => !floating || (key !== 'collapsible' && key !== 'collapsed'))
+                      .map((key) => (
+                        <label key={key}>
+                          <input
+                            type="checkbox"
+                            checked={draft[key]}
+                            onChange={(event) => set(key, event.currentTarget.checked)}
+                          />
                           {
-                            collapsible: 'Show collapse control',
-                            collapsed: 'Initially collapsed',
-                            accordion: 'One expanded submenu per level',
-                            searchable: 'Show menu search',
-                            themeToggle: 'Show theme switch',
-                            closeOnSelect: 'Close navigation after selection',
-                          }[key]
-                        }
-                      </label>
-                    ))}
+                            {
+                              collapsible: 'Show collapse control',
+                              collapsed: 'Initially collapsed',
+                              accordion: 'One expanded submenu per level',
+                              searchable: 'Show menu search',
+                              themeToggle: 'Show theme switch',
+                              closeOnSelect: 'Close navigation after selection',
+                            }[key]
+                          }
+                        </label>
+                      ))}
                     {textField('accessibleLabel', 'Accessible navigation label')}
                     <Field label="Search behavior">
                       <select
@@ -1214,10 +1255,12 @@ export function MenuConfigurationDialog({
                       </select>
                     </Field>
 
-                    <p className="wr-modal-description">
-                      WebRAD manages floating placement and mobile adaptation automatically. Choose
-                      the menu sides and size limits in the Inspector.
-                    </p>
+                    {!floating && (
+                      <p className="wr-modal-description">
+                        WebRAD manages floating placement and mobile adaptation automatically. Choose
+                        the menu sides and size limits in the Inspector.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -1225,14 +1268,16 @@ export function MenuConfigurationDialog({
             <aside className="wr-menu-editor-preview">
               <header>
                 <strong>Preview</strong>
-                <div>
-                  <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>
-                    Desktop
-                  </button>
-                  <button type="button" aria-pressed={mobile} onClick={() => setMobile(true)}>
-                    Mobile
-                  </button>
-                </div>
+                {!floating && (
+                  <div>
+                    <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>
+                      Desktop
+                    </button>
+                    <button type="button" aria-pressed={mobile} onClick={() => setMobile(true)}>
+                      Mobile
+                    </button>
+                  </div>
+                )}
               </header>
               {error ? (
                 <p role="status">Correct the configuration to update the preview.</p>
@@ -1241,6 +1286,7 @@ export function MenuConfigurationDialog({
                   key={mode}
                   mode={mode}
                   configuration={draft}
+                  floating={floating}
                   mobile={mobile}
                   assets={assets}
                 />
@@ -1277,7 +1323,7 @@ export function MenuConfigurationDialog({
               Cancel
             </button>
             <button type="submit" className="primary" disabled={error !== null}>
-              Save Menu
+              Save {title}
             </button>
           </footer>
         </form>
@@ -1286,7 +1332,7 @@ export function MenuConfigurationDialog({
         <IconPickerDialog
           icons={LUCIDE_ICON_NAMES}
           selected={item.icon || undefined}
-          libraryLabel="Menu / Icon"
+          libraryLabel={`${title} / Icon`}
           renderIcon={(icon) => <LucideGraphic icon={icon} />}
           onClose={() => setPickIcon(false)}
           onClear={() => {

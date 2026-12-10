@@ -91,6 +91,15 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
           children: [],
         },
         {
+          id: 'row-balance',
+          name: 'balance',
+          path: '/*/balance',
+          kind: 'field',
+          fieldType: 'string',
+          nullable: true,
+          children: [],
+        },
+        {
           id: 'row-status',
           name: 'status',
           path: '/*/status',
@@ -174,7 +183,7 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
       spec: {
         kind: 'query',
         rootField: queryRoot,
-        selectionPaths,
+        selectionPaths: [...selectionPaths, 'balance'],
         orderBy: [],
         inputs: [],
         pageSize: 1,
@@ -202,7 +211,7 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
         ],
         pagination: { defaultSize: 1, maxSize: 20 },
         document:
-          'query GridCustomers($_wrFirst: Int, $_wrAfter: Cursor, $customerId: Int) { customersCollection(first: $_wrFirst, after: $_wrAfter, filter: { id: { eq: $customerId } }) { edges { node { id name active featured followUp status tierId } } pageInfo { endCursor hasNextPage } totalCount } }',
+          'query GridCustomers($_wrFirst: Int, $_wrAfter: Cursor, $customerId: Int) { customersCollection(first: $_wrFirst, after: $_wrAfter, filter: { id: { eq: $customerId } }) { edges { node { id name active featured followUp balance status tierId } } pageInfo { endCursor hasNextPage } totalCount } }',
       },
       responseSchema,
     },
@@ -976,6 +985,7 @@ export async function runRestGoBrowserSmoke(
       active: true,
       featured: false,
       followUp: '2026-11-20',
+      balance: '1234.565',
       status: 'trial',
       tierId: 1001,
     },
@@ -985,6 +995,7 @@ export async function runRestGoBrowserSmoke(
       active: false,
       featured: true,
       followUp: '2026-11-23',
+      balance: '-12.3',
       status: 'member',
       tierId: 2002,
     },
@@ -1342,6 +1353,7 @@ export async function runRestGoBrowserSmoke(
             active: true,
             featured: false,
             followUp: '2026-12-03',
+            balance: '',
           };
           graphQLRows.push(row);
           response.end(
@@ -1648,7 +1660,7 @@ export async function runRestGoBrowserSmoke(
       props: {
         dataGridConfig: {
           ...gridConfiguration,
-          columnCount: 4,
+          columnCount: 5,
           operationId: gridQueryId,
           showSaveButton: true,
           labels: {
@@ -1688,6 +1700,15 @@ export async function runRestGoBrowserSmoke(
               fieldPath: '/followUp',
               cellKind: 'datetime',
               dateFormat: 'dd/MM/yyyy',
+            },
+            {
+              ...gridConfiguration.columns[0]!,
+              id: 'balance',
+              header: 'Balance',
+              fieldPath: '/balance',
+              cellKind: 'currency',
+              currencyFormat: 'R$ #.##0,00',
+              cellAlign: 'end',
             },
           ],
         },
@@ -2285,6 +2306,9 @@ export class index extends indexGenerated {
         if (grid.querySelector('.wr-data-grid-body-row [data-webrad-data-grid-column="follow-up"]')?.textContent !== '20/11/2026') {
           throw new Error('GraphQL Data Grid did not apply the configured date/time format');
         }
+        if (grid.querySelector('.wr-data-grid-body-row [data-webrad-data-grid-column="balance"]')?.textContent !== 'R$ 1.234,57') {
+          throw new Error('GraphQL Data Grid did not format and round the balance');
+        }
         const gridTools = grid.querySelector('.wr-data-grid-graphql-tools');
         const gridPager = grid.querySelector('.wr-data-grid-graphql-pager');
         if (grid.firstElementChild !== gridTools ||
@@ -2362,6 +2386,9 @@ export class index extends indexGenerated {
         };
         setGridPageSize('5');
         await waitForGrid(() => gridAction('page-size').value === '5' && grid.querySelectorAll('.wr-data-grid-body-row').length === 2, 'GraphQL Data Grid did not apply its page size');
+        if (grid.querySelectorAll('.wr-data-grid-body-row [data-webrad-data-grid-column="balance"]')[1]?.textContent !== '-R$ 12,30') {
+          throw new Error('GraphQL Data Grid did not format the negative balance');
+        }
         setGridPageSize('1');
         await waitForGrid(() => gridAction('page-size').value === '1' && gridCell() === 'Grid Alpha' && !gridAction('next').disabled, 'GraphQL Data Grid did not restore its configured page size');
         const gridLoadingBounds = () => [grid, gridScroll()].flatMap(element => {
@@ -2809,7 +2836,7 @@ export class index extends indexGenerated {
     )
       throw new Error('GraphQL Data Grid cursor or mutation request mismatch.');
     log(
-      'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from two attached endpoints, manual grid waits for explicit execution, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, typed text/date/Boolean editor and mutation fields, fixed and cross-endpoint ComboBox labels and typed keys in Update and Insert, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
+      'renderer GraphQL Data Grid compiled runtime passed: typed GraphQL Client execution from two attached endpoints, manual grid waits for explicit execution, Data Grid and ComboBox bindings, direct checkbox and toggle interaction, page size, cursor navigation and external cursor history, independent labels and keys, compact Actions column, formatted date and currency cells, typed text/date/Boolean editor and mutation fields, fixed and cross-endpoint ComboBox labels and typed keys in Update and Insert, mapped drafts, undo, endpoint field labels with grid overrides, configured captions, editor feedback, primary hover and focus restoration, draft and saving states, explicit saves from page code and the grid button, and Auto save on page two; HTTP fixture; ' +
         JSON.stringify({
           compactActions: Reflect.get(evidence, 'compactActions'),
           gridLoadingMs: Reflect.get(evidence, 'gridLoadingMs'),

@@ -20,6 +20,8 @@ import {
 } from './menu-model.js';
 
 export interface WebMenuOptions {
+  /** Keep the panel inline while its outer Floating Menu owns the overlay. */
+  readonly anchored?: boolean;
   /** Static projections still use the identical DOM and appearance. */
   readonly interactive?: boolean;
   /** Show authored items while demonstrating Menu behavior in the IDE. */
@@ -27,6 +29,11 @@ export interface WebMenuOptions {
   readonly viewportWidth?: number;
   /** Allows embedded previews to change their local theme without changing the application. */
   readonly onThemeToggle?: () => void;
+  /** Supply additional event data when this Menu renders an anchored overlay. */
+  readonly eventDetail?: (eventName: string, detail: unknown) => unknown;
+  /** Confirm that an anchored Menu can still act on its original target. */
+  readonly canActivateItem?: () => boolean;
+  readonly onCloseOnSelect?: (detail: WebMenuItemEvent) => void;
 }
 
 const scrollLocks = new WeakMap<Document, { count: number; overflow: string }>();
@@ -134,7 +141,10 @@ export class WebMenu extends WebComponent<HTMLElement> {
   }
 
   public override emit(eventName: string, detail?: unknown): boolean {
-    const event = new CustomEvent(runtimeEventName(eventName), { cancelable: true, detail });
+    const event = new CustomEvent(runtimeEventName(eventName), {
+      cancelable: true,
+      detail: this.#options.eventDetail ? this.#options.eventDetail(eventName, detail) : detail,
+    });
     this.element.dispatchEvent(event);
     const host = webMenuEventHost(this.element);
     if (host !== undefined && !this.#disposed) host.dispatchEvent(event);
@@ -763,7 +773,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
   public activateItem(id: string): void {
     const path = activeItemPath(this.#visibleItems(), id);
     const item = path.at(-1);
-    if (!this.enabled || !item) return;
+    if (!this.enabled || !item || this.#options.canActivateItem?.() === false) return;
     if (item.children?.length && !item.href && !item.page) {
       this.toggleItem(id);
       return;
@@ -785,6 +795,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     if (this.#configuration.closeOnSelect) {
       if (this.orientation === 'horizontal') this.#expanded.clear();
       this.close();
+      this.#options.onCloseOnSelect?.(detail);
     }
     this.#render();
     if (!this.#observePrivileges || activeItemPath(this.#visibleItems(), id).length)
@@ -978,7 +989,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     if (this.#disposed) return;
     const document = this.element.ownerDocument;
     const viewport = this.#options.viewportWidth ?? document.defaultView?.innerWidth ?? 1024;
-    const mobile = viewport < this.#configuration.mobileBreakpoint;
+    const mobile = !this.#options.anchored && viewport < this.#configuration.mobileBreakpoint;
     if (!mobile && this.#open) {
       this.close();
       return;

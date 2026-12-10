@@ -1945,6 +1945,34 @@
           "textColor": "#64748b"
         }
       }
+    },
+    {
+      "id": "cb95d941-4bab-4b56-8db5-1bbf68b5c5d5:default-style:WebMessageDialog",
+      "name": "Default Message Dialog",
+      "componentType": "WebMessageDialog",
+      "preset": "default",
+      "states": {
+        "base": {
+          "fontFamily": "roboto",
+          "fontSize": {
+            "value": 14,
+            "unit": "px"
+          },
+          "lineHeight": {
+            "value": 21,
+            "unit": "px"
+          },
+          "borderRadius": {
+            "value": 16,
+            "unit": "px"
+          },
+          "boxShadow": "2xl"
+        },
+        "hover": {},
+        "focus": {},
+        "active": {},
+        "disabled": {}
+      }
     }
   ],
   "settings": {

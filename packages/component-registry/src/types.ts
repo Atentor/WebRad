@@ -17,6 +17,7 @@ export type ComponentPropertyType =
   | 'combo-box-config'
   | 'charts-config'
   | 'menu-config'
+  | 'floating-menu-config'
   | 'login-config'
   | 'data-grid-config'
   | 'repeating-group-config'
@@ -72,6 +73,12 @@ export interface ComponentPropertyDefinition {
   readonly readOnlyWhen?: (props: Readonly<Record<string, unknown>>) => boolean;
   /** Enables an explicit null value for structural numeric controls. */
   readonly nullable?: boolean;
+  /** Normalization applied by the numeric editor before saving a value. */
+  readonly numberEditor?: {
+    readonly min?: number;
+    readonly max?: number;
+    readonly integer?: boolean;
+  };
   /** Optional specialized designer workflow associated with this property. */
   readonly designerAction?: ComponentDesignerAction;
   /** Contextual Inspector alias for the active stored position coordinate. */
@@ -91,6 +98,8 @@ export interface ComponentEventDefinition {
   readonly eventDetailTypeArgumentSuffix?: string;
   /** Detail fields introduced as local constants in a newly generated handler. */
   readonly eventDetailProperties?: readonly string[];
+  /** Optional fields of event.detail.context offered as commented local constants. */
+  readonly eventDetailContextProperties?: readonly string[];
   /** Whether a newly generated handler is declared async. Defaults to true. */
   readonly async?: boolean;
   /** A contextual interaction must have this owner to execute. */
@@ -157,6 +166,12 @@ export interface RegisteredComponentLayout {
 export interface ComponentStyleEditorMetadata {
   /** Transient representative values for the Styles preview, separate from insertion defaults. */
   readonly previewProps?: Readonly<Record<string, unknown>>;
+  /** Optional selector for a component property in the Styles preview. */
+  readonly previewChoice?: {
+    readonly property: string;
+    readonly label: string;
+    readonly options: readonly { readonly value: string; readonly label: string }[];
+  };
   /** Frequently used property names, independent of the selected interaction state. */
   readonly essentialProperties: readonly string[];
 }

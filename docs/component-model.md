@@ -2,6 +2,12 @@
 
 `WebToast` is a tray-authored visual overlay with one project style for its four notification states, typed page and reusable instances, and scoped cleanup. See [Toast](toast.md).
 
+`WebMessageDialog` is a tray-authored visual component for modal messages and
+confirmations. It stays outside page layout and opens a native dialog with a
+typed result. The Inspector controls the defaults for each instance, including
+the Lucide icon for each variant. Styles controls its appearance. See
+[Message Dialog](message-dialog.md).
+
 `WebDate` exposes concrete `date` and `datetime` properties typed as `Date | null`,
 alongside a canonical local ISO `value` and masked draft `text`. Inspector metadata
 persists date/datetime mode, display format, precision and validation constraints.
@@ -121,6 +127,12 @@ in page/reusable code. Definitions own their configuration, style and TypeScript
 each physical placement owns its runtime state and page events. Legacy standalone
 Menus and authored reusable compositions remain supported. See [Menu](menu.md).
 
+`WebFloatingMenu` is a visual navigation component authored from the tray.
+It shares the Menu panel and editor. The runtime opens it beside a physical
+component instance, including Data Grid cells and Repeating Group children,
+and supplies that activation's row in typed item events.
+See [Floating Menu](floating-menu.md).
+
 `WebTextArea` exposes **Behavior → Spell Check** in the Inspector (`props.spellCheck`, boolean, default `true`). Disabling it sets the native textarea's `spellcheck` to `false` in Designer and generated browser applications, suppressing the browser's spelling marks. Existing projects that omit the property retain spell checking. The public runtime property `TextArea1.spellCheck` (also `this.TextArea1.spellCheck`) reads or updates the setting as a boolean; for example, `this.TextArea1.spellCheck = false;`. Runtime assignments are transient and do not change the saved Project Model.
 
 Static ComboBox options use paired `items` labels and `values` keys. The Registry declares separate Items and Values actions which open the same simple multiline modal, focusing the requested field. Each value corresponds to the label on the same line, while an empty Values list uses the labels as keys. Both arrays are saved in one undoable Designer transaction; cancelled drafts never enter the Project Model. The public `values` getter/setter is typed in the browser runtime and Monaco, and the native select carries the same keys in Designer and Preview.
@@ -166,6 +178,12 @@ The native RestGO SDK is a project-level browser service configured from `settin
 Testing may infer a response-contract tree. The tree records stable node IDs, JSON Pointer paths, node kind (`field`, `object`, or `list`), nullable state, and a preselected scalar type. It is deliberately a contract rather than a response cache: sampled response bodies are never persisted in the Project Model. Those stable IDs and list/object/field definitions are the binding surface for future data-aware components. The language generator turns saved contracts into typed `WebApiClient<TOutputs>` fields, while legacy API Client nodes without the optional configuration normalize to one default request and remain readable in v2 projects.
 
 `WebDataGrid` is a visual, styled component with one `dataGridConfig` property. Its registry-declared configurator opens a dedicated, transactional modal from the Inspector or a Designer double-click; Cancel and Escape discard the modal draft, while Save creates one property-history entry. The configuration stores the selected `WebApiClient` ID, selected operation ID, a JSON Pointer to a response list (including nested lists), header/footer visibility and stickiness, row sizing, cell presentation options, and an ordered column definition. Every column can bind a JSON Pointer relative to the repeated list item or leave its field unselected, renders as text, image, button, or checkbox, and can use a fixed pixel width or a dynamic minimum/maximum/flex track alongside independently aligned header and cell content. Button and checkbox columns additionally expose a fixed caption: buttons use it instead of the bound row value when it is non-empty, while checkboxes render it beside the boolean control. A button column can also select an optional icon from the same closed local catalogue as `WebButton`; combining its nullable icon with the optional caption allows caption-only, icon-only, or caption-and-icon cells. The browser runtime and Designer use the same CSS Grid track projection, so fixed and dynamic columns genuinely coexist; rows can have a fixed clipped height or grow with wrapped content within configured limits. The Inspector only offers lists and fields from the saved response contract. The grid subscribes to its selected API Client but never executes it: authored page code calls `this.ApiClient.execute(...)`, then the grid renders the latest successful operation result. `OnCellClick` supplies zero-based row and column indexes, the source row, column metadata, the clicked field value, and `getValue(nameOrPointer)` for reading any other value from that same row by a simple property name such as `url` or a JSON Pointer such as `/customer/id`. A newly created handler also starts with `const { column, rowIndex, columnIndex, value, getValue } = event.detail;`.
+
+For a Data Grid amount column, open **Columns**, select the column, and set
+**Cell type** to **Currency**. Choose the amount field and set **Currency format**
+beside **Footer**. The default mask `R$ #.##0,00` displays `1234.5` as
+`R$ 1.234,50`. Use `$ #,##0.00` to display `$ 1,234.50` instead. The mask
+applies to API Client and GraphQL Client data and preserves the source value.
 
 `WebPopup` is a visual, DOM-backed dialog with `designerPresentation: "tray"`. Its node appears in Nonvisual Components. Switch to Design with the Popup selected to edit its floating surface. The compiler serializes it through the ordinary visual browser DOM model and generated page or reusable classes expose it as typed `this.PopupName`. The runtime wraps a native `<dialog>` element: `show()` opens it (modally by default), while `hide()` or `close()` closes it. The selected `WebPopup` style is resolved into the same static CSS and class pipeline used by other visual components and applied to the dialog surface. A modal dialog enters the browser's top layer when available, while normal component disposal removes its listeners with the rest of its generated page or reusable scope.
 

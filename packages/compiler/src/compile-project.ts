@@ -22,6 +22,7 @@ import {
   RepeatingGroupConfigurationSchema,
   VideoPlayerSourceSchema,
   MenuConfigurationSchema,
+  FloatingMenuConfigurationSchema,
   comboBoxSchemaChoices,
   graphQLEndpointKey,
   isDataGridGraphQLMutation,
@@ -856,6 +857,8 @@ function isValidPropertyValue(
       return CurrentRowBindingsSchema.safeParse(value).success;
     case 'menu-config':
       return MenuConfigurationSchema.safeParse(value).success;
+    case 'floating-menu-config':
+      return FloatingMenuConfigurationSchema.safeParse(value).success;
   }
 }
 

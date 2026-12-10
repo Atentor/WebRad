@@ -2,6 +2,7 @@ import {
   WEB_DATA_GRID_LABEL_KEYS,
   WEB_DATA_GRID_LABEL_LANGUAGES,
 } from '@webrad/runtime/data-grid-labels';
+import messageDialogTypings from './message-dialog-typings.generated.json';
 import timerTypings from './timer-typings.generated.json';
 import paymentsTypings from './payments-typings.generated.json';
 import graphqlTypings from './graphql-typings.generated.json';
@@ -10,6 +11,7 @@ import dateTypings from './date-typings.generated.json';
 import editTypings from './edit-typings.generated.json';
 import themeTypings from './theme-typings.generated.json';
 import menuTypings from './menu-typings.generated.json';
+import floatingMenuTypings from './floating-menu-typings.generated.json';
 import loginTypings from './login-typings.generated.json';
 import reportBuilderTypings from './report-builder-typings.generated.json';
 import apiClientTypings from './api-client-typings.generated.json';
@@ -75,6 +77,7 @@ const RUNTIME_TYPINGS = `declare module '@webrad/runtime' {
     click(): void;
     set onClick(handler: WebComponentEventHandler<this> | null);
   }
+${messageDialogTypings.source}
 ${timerTypings.source}
 ${paymentsTypings.source}
 ${graphqlTypings.source}
@@ -83,6 +86,7 @@ ${dateTypings.source}
 ${editTypings.source}
 ${themeTypings.source}
 ${menuTypings.source}
+${floatingMenuTypings.source}
 ${loginTypings.source}
 ${reportBuilderTypings.source}
 ${repeatingGroupTypings.source}
@@ -128,7 +132,7 @@ ${chartsTypings.source}
     dispose(): void;
   }
 
-  export const WEB_DATA_GRID_CELL_KINDS: readonly ['text', 'datetime', 'image', 'button', 'checkbox', 'toggle'];
+  export const WEB_DATA_GRID_CELL_KINDS: readonly ['text', 'datetime', 'currency', 'image', 'button', 'checkbox', 'toggle'];
   export type WebDataGridCellKind = (typeof WEB_DATA_GRID_CELL_KINDS)[number];
 
   export const WEB_DATA_GRID_COLUMN_WIDTH_MODES: readonly ['fixed', 'dynamic'];
@@ -147,6 +151,8 @@ ${chartsTypings.source}
     readonly cellKind: WebDataGridCellKind;
     /** Display mask using yyyy, MM, dd, HH, mm and ss. Defaults to dd/MM/yyyy HH:mm. */
     readonly dateFormat?: string;
+    /** Currency display mask. Defaults to R$ #.##0,00. */
+    readonly currencyFormat?: string;
     readonly fixedCaption: string;
     readonly buttonIcon: WebButtonIcon | null;
     readonly footer: string;
@@ -210,14 +216,21 @@ ${chartsTypings.source}
     event: CustomEvent<WebDataGridCalcCellEventDetail<TRow>>,
   ) => void;
 
-  export interface WebDataGridCellEventDetail<TRow = unknown> {
+  export interface WebDataGridRowContext<TRow = unknown> {
     readonly rowIndex: number;
-    readonly columnIndex: number;
     readonly row: TRow;
-    readonly column: WebDataGridColumn;
+    /** Original field value of the activated cell, or undefined without a field. */
     readonly value: unknown;
-    readonly displayValue: unknown;
     readonly getValue: WebDataGridRowValues<TRow>;
+  }
+
+  export function getDataGridRowContext(element: Element): WebDataGridRowContext | undefined;
+
+  export interface WebDataGridCellEventDetail<TRow = unknown> extends WebDataGridRowContext<TRow> {
+    readonly columnIndex: number;
+    readonly column: WebDataGridColumn;
+    readonly anchor: HTMLElement;
+    readonly displayValue: unknown;
   }
 
   export function normalizeWebDataGridConfiguration(value: unknown): WebDataGridConfiguration;

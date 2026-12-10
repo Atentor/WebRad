@@ -5,6 +5,10 @@ import {
 } from './menu-properties.js';
 import { projectWebMenuLayout, reusableMenuNode } from '@webrad/runtime/menu-layout';
 import { createDefaultWebMenuConfiguration } from '@webrad/runtime/menu-model';
+import {
+  createDefaultWebFloatingMenuConfiguration,
+  parseWebFloatingMenuConfiguration,
+} from '@webrad/runtime/floating-menu-model';
 import type {
   ComponentDefinition,
   ComponentEventDefinition,
@@ -52,6 +56,21 @@ export const MENU_EVENTS: readonly ComponentEventDefinition[] = [
   { name: 'OnUserClick', category: 'Menu', eventDetailType: 'WebMenuUser' },
 ];
 
+const menuStyleEditor = {
+  essentialProperties: [
+    'fontFamily',
+    'fontWeight',
+    'letterSpacing',
+    'lineHeight',
+    'borderWidth',
+    'borderStyle',
+    'borderColor',
+    'borderRadius',
+    'boxShadow',
+    'opacity',
+  ],
+} as const;
+
 export function createWebMenuDefinition(
   geometry: readonly ComponentPropertyDefinition[],
 ): ComponentDefinition {
@@ -89,20 +108,7 @@ export function createWebMenuDefinition(
       floatingHorizontalAnchor: 'left',
       floatingVerticalAnchor: 'top',
     },
-    styleEditor: {
-      essentialProperties: [
-        'fontFamily',
-        'fontWeight',
-        'letterSpacing',
-        'lineHeight',
-        'borderWidth',
-        'borderStyle',
-        'borderColor',
-        'borderRadius',
-        'boxShadow',
-        'opacity',
-      ],
-    },
+    styleEditor: menuStyleEditor,
     properties: [
       ...geometry,
       {
@@ -159,5 +165,96 @@ export function createWebMenuDefinition(
       },
     ],
     events: MENU_EVENTS,
+  };
+}
+
+export function createWebFloatingMenuDefinition(
+  geometry: readonly ComponentPropertyDefinition[],
+): ComponentDefinition {
+  const configuration = createDefaultWebFloatingMenuConfiguration();
+  const detailTypes: Readonly<Record<string, string | undefined>> = {
+    OnItemClick: 'WebFloatingMenuItemEvent',
+    OnSelectionChange: 'WebFloatingMenuItemEvent',
+    OnItemToggle: 'WebFloatingMenuItemToggleEvent',
+    OnSearch: 'WebFloatingMenuSearchEvent',
+    OnBrandClick: 'WebFloatingMenuBrandEvent',
+    OnOpen: 'WebFloatingMenuStateEvent',
+    OnClose: 'WebFloatingMenuStateEvent',
+  };
+  const events = MENU_EVENTS.flatMap((event) => {
+    const eventDetailType = detailTypes[event.name];
+    if (!eventDetailType) return [];
+    return [
+      {
+        ...event,
+        eventDetailType,
+        eventDetailProperties: [...(event.eventDetailProperties ?? []), 'context'],
+        ...(event.name === 'OnItemClick'
+          ? { eventDetailContextProperties: ['dataGridRow', 'repeatingRow'] }
+          : {}),
+      },
+    ];
+  });
+  return {
+    type: 'WebFloatingMenu',
+    displayName: 'Floating Menu',
+    namePrefix: 'FloatingMenu',
+    palette: { category: 'Navigation', caption: 'Floating Menu' },
+    icon: 'ellipsis-vertical',
+    visual: true,
+    designerPresentation: 'tray',
+    supportsCurrentRowBindings: false,
+    canHaveChildren: false,
+    defaultEvent: 'OnItemClick',
+    designerAction: 'menu-configurator',
+    disposeWithDocument: true,
+    defaultBounds: { width: 240, height: 420 },
+    defaults: { configuration, visible: true, enabled: true, offsetX: 0, offsetY: 0 },
+    styleDependencies: ['WebMenu'],
+    styleEditor: menuStyleEditor,
+    properties: [
+      ...geometry
+        .filter(({ name }) => ['name', 'width', 'height', 'visible', 'enabled'].includes(name))
+        .map((property) =>
+          property.name === 'height' ? { ...property, label: 'Maximum height' } : property,
+        ),
+      {
+        name: 'offsetX',
+        label: 'Offset X',
+        type: 'number',
+        category: 'Size & position',
+        source: 'props',
+        defaultValue: 0,
+        description: 'Horizontal offset in pixels. Positive values move the menu right.',
+      },
+      {
+        name: 'offsetY',
+        label: 'Offset Y',
+        type: 'number',
+        category: 'Size & position',
+        source: 'props',
+        defaultValue: 0,
+        description: 'Vertical offset in pixels. Positive values move the menu down.',
+      },
+      {
+        name: 'configuration',
+        label: 'Floating Menu configuration',
+        type: 'floating-menu-config',
+        category: 'Menu',
+        source: 'props',
+        designerAction: 'menu-configurator',
+        defaultValue: configuration,
+        description: 'Edit the anchor, items, submenus and appearance.',
+        validateValue: (value) => {
+          try {
+            parseWebFloatingMenuConfiguration(value);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+      },
+    ],
+    events,
   };
 }

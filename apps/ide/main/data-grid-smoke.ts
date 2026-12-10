@@ -15,8 +15,11 @@ interface DataGridSmokeOptions {
 
 const dialogSelector = '.wr-data-grid-configuration-dialog';
 const secondColumnSelector = `${dialogSelector} [role="listbox"] li:nth-child(2) [role="option"]`;
+const thirdColumnSelector = `${dialogSelector} [role="listbox"] li:nth-child(3) [role="option"]`;
 const dateFormatLabel = 'Date/time format for Data Grid column 2';
 const dateFormat = 'yyyy-MM-dd HH:mm:ss';
+const currencyFormatLabel = 'Currency format for Data Grid column 3';
+const currencyFormat = '$ #,##0.00';
 const labelValues = [
   ['previous', 'Previous results'],
   ['edit', 'Change record'],
@@ -173,19 +176,25 @@ async function assertSavedEditor(window: BrowserWindow): Promise<void> {
       })()`,
     );
   }
-  await click(window, secondColumnSelector);
-  await ready(
-    window,
-    `(() => {
-      const format = document.querySelector(${JSON.stringify(labelledControl(dateFormatLabel))});
-      const footer = document.querySelector(${JSON.stringify(labelledControl('Footer for Data Grid column 2'))});
-      if (format?.value !== ${JSON.stringify(dateFormat)} || !footer) return false;
-      const formatBounds = format.getBoundingClientRect();
-      const footerBounds = footer.getBoundingClientRect();
-      return !matchMedia('(min-width: 861px)').matches ||
-        (Math.abs(formatBounds.top - footerBounds.top) < 1 && formatBounds.left > footerBounds.right);
-    })()`,
-  );
+  for (const [position, selector, kind, label, value] of [
+    [2, secondColumnSelector, 'datetime', dateFormatLabel, dateFormat],
+    [3, thirdColumnSelector, 'currency', currencyFormatLabel, currencyFormat],
+  ] as const) {
+    await click(window, selector);
+    await ready(
+      window,
+      `(() => {
+        const kind = document.querySelector(${JSON.stringify(labelledControl(`Cell type for Data Grid column ${position}`))});
+        const format = document.querySelector(${JSON.stringify(labelledControl(label))});
+        const footer = document.querySelector(${JSON.stringify(labelledControl(`Footer for Data Grid column ${position}`))});
+        if (kind?.value !== ${JSON.stringify(kind)} || format?.value !== ${JSON.stringify(value)} || !footer) return false;
+        const formatBounds = format.getBoundingClientRect();
+        const footerBounds = footer.getBoundingClientRect();
+        return !matchMedia('(min-width: 861px)').matches ||
+          (Math.abs(formatBounds.top - footerBounds.top) < 1 && formatBounds.left > footerBounds.right);
+      })()`,
+    );
+  }
   await click(window, `${dialogSelector} [role="listbox"] li:first-child [role="option"]`);
 }
 
@@ -526,6 +535,14 @@ export async function runDataGridConfigurationSmoke(
     );
     await setField(window, 'Cell type for Data Grid column 2', 'datetime');
     await setField(window, dateFormatLabel, dateFormat);
+    await click(window, thirdColumnSelector);
+    await ready(
+      window,
+      `document.querySelector(${JSON.stringify(labelledControl('Cell type for Data Grid column 3'))})?.value === 'text' &&
+        document.querySelector(${JSON.stringify(labelledControl(currencyFormatLabel))}) === null`,
+    );
+    await setField(window, 'Cell type for Data Grid column 3', 'currency');
+    await setField(window, currencyFormatLabel, currencyFormat);
     await click(window, `${columnList} li:first-child [role="option"]`);
     await openConfigurationTab(window, 'labels');
     await ready(
@@ -619,7 +636,7 @@ export async function runDataGridConfigurationSmoke(
       throw new Error('Data Grid GraphQL auto load did not save as disabled.');
     if (errors.length > 0) throw new Error(`Data Grid renderer errors: ${errors.join('\n')}`);
     log(
-      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds, saved date/time format beside the footer, and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector GraphQL auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
+      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds, saved date/time and currency formats beside the footer, and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector GraphQL auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
     );
   } finally {
     if (gridId !== undefined && !window.isDestroyed()) {

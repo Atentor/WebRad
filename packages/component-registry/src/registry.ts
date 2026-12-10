@@ -88,6 +88,9 @@ function copyDefinition(definition: ComponentDefinition): ComponentDefinition {
             ...(definition.styleEditor.previewProps === undefined
               ? {}
               : { previewProps: structuredClone(definition.styleEditor.previewProps) }),
+            ...(definition.styleEditor.previewChoice === undefined
+              ? {}
+              : { previewChoice: structuredClone(definition.styleEditor.previewChoice) }),
           },
     defaultBounds: { ...definition.defaultBounds },
     defaults: structuredClone(definition.defaults),
@@ -96,11 +99,15 @@ function copyDefinition(definition: ComponentDefinition): ComponentDefinition {
       defaultValue:
         property.defaultValue === undefined ? undefined : structuredClone(property.defaultValue),
       options: property.options === undefined ? undefined : [...property.options],
+      numberEditor: property.numberEditor === undefined ? undefined : { ...property.numberEditor },
     })),
     events: definition.events.map((event) => ({
       ...event,
       eventDetailProperties:
         event.eventDetailProperties === undefined ? undefined : [...event.eventDetailProperties],
+      ...(event.eventDetailContextProperties === undefined
+        ? {}
+        : { eventDetailContextProperties: [...event.eventDetailContextProperties] }),
     })),
     ...(definition.contextualEvents === undefined
       ? {}
@@ -111,6 +118,9 @@ function copyDefinition(definition: ComponentDefinition): ComponentDefinition {
               event.eventDetailProperties === undefined
                 ? undefined
                 : [...event.eventDetailProperties],
+            ...(event.eventDetailContextProperties === undefined
+              ? {}
+              : { eventDetailContextProperties: [...event.eventDetailContextProperties] }),
           })),
         }),
     ...(definition.rowCalculationValue === undefined
@@ -262,6 +272,7 @@ export function validateComponentDefinition(definition: ComponentDefinition): vo
       );
     }
     const detailProperties = event.eventDetailProperties ?? [];
+    const contextProperties = event.eventDetailContextProperties ?? [];
     if (
       event.eventDetailTypeArgumentSuffix !== undefined &&
       (event.eventDetailType === undefined ||
@@ -271,16 +282,19 @@ export function validateComponentDefinition(definition: ComponentDefinition): vo
         `Event "${event.name}" detail type argument requires a detail type and a TypeScript-safe suffix.`,
       );
     }
-    if (detailProperties.length > 0 && event.eventDetailType === undefined) {
+    if (
+      (detailProperties.length > 0 || contextProperties.length > 0) &&
+      event.eventDetailType === undefined
+    ) {
       throw new InvalidComponentDefinitionError(
         `Event "${event.name}" detail properties require an event detail type.`,
       );
     }
     assertUniqueNames(
-      detailProperties.map((name) => ({ name })),
+      [...detailProperties, ...contextProperties].map((name) => ({ name })),
       `Event "${event.name}" detail property`,
     );
-    for (const property of detailProperties) {
+    for (const property of [...detailProperties, ...contextProperties]) {
       if (!isSafeIdentifier(property)) {
         throw new InvalidComponentDefinitionError(
           `Event detail property "${property}" for "${event.name}" must be a TypeScript-safe identifier.`,

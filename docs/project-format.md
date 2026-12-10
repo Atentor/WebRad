@@ -367,6 +367,17 @@ when the protected Menu style is materialized. Reusable templates create ordinar
 definitions and separate `reusables/Name.ts` files. New placements inherit the
 definition dimensions and root item sizing modes. See [Menu](menu.md).
 
+`WebFloatingMenu.props.configuration` stores Menu items, brand, appearance and
+behavior with `schemaVersion: 1`, `anchorComponentId` and `anchorColumnId`.
+An empty component ID selects programmatic opening. An empty Data Grid column
+ID allows any data cell. IDs refer to the authoring document and the runtime
+resolves them to the current page, reusable placement or rendered row. The
+open state, actual anchor element and row context are transient. See
+[Floating Menu](floating-menu.md).
+
+Optional `WebFloatingMenu.props.offsetX` and `offsetY` store signed CSS pixel
+offsets from the computed anchor position. Omitted values default to zero.
+
 Imported API Client operations may include optional `restGoSource: { apiId, parameterNames }`. The API ID identifies the RestGO publication/method; parameter names record the last imported input set so catalog updates can remove obsolete generated inputs without deleting unrelated fields. This contains no SQL, values or credentials. It is saved with the operation in pages and reusable definitions; project format 2 and API Client schema 1 remain unchanged. Older imports are matched by their stable `restgo-` IDs or exact published route. The Component Registry projects this metadata out of generated browser constructor options. See [API Client synchronization](api-client.md#updating-imported-restgo-apis).
 
 Visual style `fontFamily` values include `sans`, `serif`, `mono`, `roboto`,
@@ -631,6 +642,17 @@ Reusable styles are stored inline in the manifest as `styles: ComponentStyleMode
 
 `WebPopup` is an ordinary visual, child-owning `ComponentNode` for serialization and style compatibility, so its `styleId` references a `WebPopup` style exactly as it would for a canvas-presented component. Its `visual: true`, `designerPresentation: "tray"`, and child-container behavior belong to the registered component definition rather than to per-node persisted data: the Designer lists the Popup in Nonvisual Components and opens a centered floating editor in Design when it is selected. The compiler emits the Popup and its normal child hierarchy in the browser DOM model. The Popup is a pure floating container with one inner child host: it has no `caption` or `message` property, header, or message shell. Its resolved style classes apply directly to the native dialog root through the same visual-style pipeline as every other visual component. The Popup's persisted width and height define the floating window; it has no persisted page position or layout-item behavior. Its saved `layout.container` controls the inner child host, using the same responsive rules as any other container. The runtime turns that DOM node into a native `<dialog>` when shown; browser open/top-layer state is runtime state, not a second persisted page-layout element.
 
+`WebMessageDialog` uses the same version 2 component and style records. Its
+saved property bag contains the defaults for title, message, variant, icon
+visibility, per-variant icons, action captions, button set, width, and dismissal
+controls. Per-call text and action overrides, the native dialog, and its result
+live in the browser. Existing style libraries receive the protected
+`Default Message Dialog` entry when loaded.
+
+The Message Dialog style can store optional background, text, and border
+colors for each of its four variants in the base state. These color properties
+also accept light and dark theme overrides. Earlier styles can omit them.
+
 `WebButton` styles collect their icon controls in the `Icon` editor group. The base-state-only presentation properties are `buttonContentMode` (`text`, `text-icon`, or `icon`) and `buttonIconPosition` (`left`, `right`, `top`, or `bottom`); changing a button's content structure on hover or focus would be unstable. `buttonIconColor` and `buttonIconSize` are `WebButton`-only properties available in every style state. Color defaults to `current`, so the icon inherits the text color until overridden; size is an explicit non-negative `px` or `rem` length and its property editor starts at `16px`. The component node owns its individual `icon` prop, selected from the local SVG catalogue shared with the IDE chrome; it defaults to `add` and can be changed independently even when several buttons share a style. The visual picker shows each canonical icon once, searches by icon ID or label, and recognizes common aliases such as `log in` and `door enter`; it includes authentication and door-direction icons such as `login`, `logout`, `door-in`, and `door-out`. New projects set the Default Button presentation to centered text and icon with a left 22px icon and 15px Roboto text, and icon-only buttons retain their caption as their accessible name.
 
 `textGradient`, `backgroundGradient`, and `borderGradient` share one safe two-color linear-gradient value: `{ "kind": "linear", "direction": "to-right", "from": "#2563eb", "to": "#7c3aed" }`. Its direction must be one of the eight compass directions from `to-right` through `to-top-right`, and endpoints accept six- or eight-digit hexadecimal values and theme references. Background and border gradients produce static CSS utilities; text gradients target the component's caption element, preserving its background paint. A border gradient is rendered as two background layers — an inner fill clipped to the padding box and the gradient clipped to the border box — over a transparent solid border. This respects the configured border width and radius on native controls as well as ordinary elements, unlike `border-image`. Text gradients are available to labels, buttons, and checkbox captions. Within one state, each gradient is mutually exclusive with its same-target solid color (`textColor`, `backgroundColor`, or `borderColor`), preventing redundant declarations.
@@ -650,6 +672,17 @@ timestamps without an offset are interpreted in local time. Timestamps with
 an offset are displayed in the browser's local time. Missing values display
 as empty cells, and unrecognized values use the usual text rendering. The
 format affects display only. Existing version 2 columns can omit the property.
+
+The `currency` cell kind accepts an optional `currencyFormat` string of up to
+128 characters. A blank or omitted mask uses `R$ #.##0,00`. Use `#.##0`,
+`#,##0`, or `0` for the integer pattern. An optional decimal separator and
+one to twenty `0` characters set the decimal places. The decimal and thousands
+separators must differ. Literal prefixes and suffixes can include currency
+symbols or codes, as in `$ #,##0.00` or `0,00 EUR`. Finite numbers and plain
+decimal strings such as `"1234.565"` round to the requested precision for
+display. Negative amounts display a leading minus sign. Unsupported masks or
+values use text rendering. Missing values display as empty cells. The mask
+has no effect on the data supplied to events or GraphQL mutations.
 
 Visual descendants of a Repeating Group may persist `OnCalcRow` in their existing
 component `events` map. The handler name is stored like other interactions;
