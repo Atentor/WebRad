@@ -5,6 +5,7 @@ import {
   normalizeApiClientConfiguration,
   normalizeDataGridConfiguration,
   selectComponentGraphQLOperations,
+  type ApiClientFieldType,
   type ApiClientResponseSchema,
   type ApiClientSchemaNode,
   type ComponentNode,
@@ -16,7 +17,10 @@ import {
   type DataGridHorizontalAlignment,
   type DataGridRowHeightMode,
   type ProjectGraphQLOperation,
+  type RestGoProjectSettings,
 } from '@webrad/project-model';
+import { fetchOperationResponseSchema } from '../api-client-fetch';
+import { columnsFromFields, type GridFieldChoice } from '../data-grid-fields';
 import {
   normalizeWebDataGridEditorFieldLabels,
   normalizeWebDataGridLabels,
@@ -43,14 +47,31 @@ export interface DataGridConfigurationDialogProps {
   readonly component: ComponentNode;
   readonly availableComponents: readonly ComponentNode[];
   readonly graphQLOperations?: readonly ProjectGraphQLOperation[];
+  readonly restGoSettings?: RestGoProjectSettings | undefined;
   readonly onClose: () => void;
-  readonly onSave: (configuration: DataGridConfiguration) => void;
+  readonly onSave: (
+    configuration: DataGridConfiguration,
+    responseSchemas?: readonly DataGridResponseSchemaUpdate[],
+  ) => void;
+}
+
+/** A response contract fetched from the endpoint while configuring; saved on the API Client. */
+export interface DataGridResponseSchemaUpdate {
+  readonly clientId: string;
+  readonly operationId: string;
+  readonly responseSchema: ApiClientResponseSchema;
 }
 
 interface SchemaChoice {
   readonly path: string;
   readonly label: string;
+  readonly fieldType?: ApiClientFieldType;
 }
+
+type FetchState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'loading' }
+  | { readonly status: 'done' | 'error'; readonly message: string };
 
 const CELL_KIND_LABELS: Readonly<Record<DataGridCellKind, string>> = {
   text: 'Text',
@@ -140,9 +161,12 @@ function collectFieldChoices(
 ): void {
   const fieldPath = relativeItemPath(listPath, node.path);
   if (fieldPath !== undefined && node.kind === 'field') {
-    target.push({ path: fieldPath, label: node.name });
+    target.push({ path: fieldPath, label: node.name, fieldType: node.fieldType });
   }
-  node.children.forEach((child) => collectFieldChoices(child, listPath, target));
+  // A list nested in an item has no single value per row, so its fields cannot be columns.
+  node.children
+    .filter((child) => child.kind !== 'list')
+    .forEach((child) => collectFieldChoices(child, listPath, target));
 }
 
 function operationSchemaChoices(
@@ -153,7 +177,9 @@ function operationSchemaChoices(
   const listNode = findNode(schema.root, listPath);
   if (listNode?.kind !== 'list') return [];
   const choices: SchemaChoice[] = [];
-  listNode.children.forEach((child) => collectFieldChoices(child, listPath, choices));
+  listNode.children
+    .filter((child) => child.kind !== 'list')
+    .forEach((child) => collectFieldChoices(child, listPath, choices));
   return choices;
 }
 
@@ -264,6 +290,7 @@ export function DataGridConfigurationDialog({
   component,
   availableComponents,
   graphQLOperations = [],
+  restGoSettings,
   onClose,
   onSave,
 }: DataGridConfigurationDialogProps): ReactElement {
@@ -282,6 +309,11 @@ export function DataGridConfigurationDialog({
   const [selectedColumnId, setSelectedColumnId] = useState(() => draft.columns[0]?.id);
   const focusColumnRef = useRef(false);
   const [iconPickerColumnId, setIconPickerColumnId] = useState<string | null>(null);
+  const [fetchedSchemas, setFetchedSchemas] = useState<
+    Readonly<Record<string, ApiClientResponseSchema>>
+  >({});
+  const [fetchState, setFetchState] = useState<FetchState>({ status: 'idle' });
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   const index = draft.columns.findIndex((column) => column.id === selectedColumnId);
   const column = draft.columns[index];
@@ -306,13 +338,19 @@ export function DataGridConfigurationDialog({
   const queries = clientGraphQLOperations.filter((candidate) => candidate.runtime.kind === 'query');
   const query = queries.find((candidate) => candidate.id === draft.operationId);
   const operation = endpoints.find((candidate) => candidate.id === draft.operationId);
+  const schemaOf = (
+    endpoint:
+      { readonly id: string; readonly responseSchema?: ApiClientResponseSchema | null } | undefined,
+  ) =>
+    endpoint === undefined ? undefined : (fetchedSchemas[endpoint.id] ?? endpoint.responseSchema);
+  const operationSchema = schemaOf(operation);
   const listChoices: SchemaChoice[] = [];
-  if (operation?.responseSchema !== null && operation?.responseSchema !== undefined) {
-    collectListChoices(operation.responseSchema.root, listChoices);
+  if (operationSchema !== null && operationSchema !== undefined) {
+    collectListChoices(operationSchema.root, listChoices);
   }
   const fieldChoices =
     graphQL === undefined
-      ? operationSchemaChoices(operation?.responseSchema, draft.listPath)
+      ? operationSchemaChoices(operationSchema, draft.listPath)
       : comboBoxSchemaChoices(query?.responseSchema, '').fields;
   const iconPickerColumn =
     iconPickerColumnId === null
@@ -361,6 +399,67 @@ export function DataGridConfigurationDialog({
     event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[nextIndex]?.focus();
   };
 
+  useEffect(() => () => fetchAbortRef.current?.abort(), []);
+
+  const applyFields = (fields: readonly SchemaChoice[], listPath: string): number => {
+    const columns = columnsFromFields(fields as readonly GridFieldChoice[], draft.columns, () =>
+      createStableId('column'),
+    );
+    setDraft({ ...draft, listPath, columns, columnCount: columns.length });
+    const firstBound = columns.find((candidate) => candidate.fieldPath.length > 0);
+    selectColumn((firstBound ?? columns[0])?.id);
+    return columns.length;
+  };
+
+  const fetchFields = async (): Promise<void> => {
+    if (graphQL !== undefined || client === undefined || operation === undefined) return;
+    if (apiConfiguration === undefined || fetchState.status === 'loading') return;
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      operation.timeoutMs ?? apiConfiguration.timeoutMs,
+    );
+    setFetchState({ status: 'loading' });
+    try {
+      const schema = await fetchOperationResponseSchema({
+        baseUrl: typeof client.props.baseUrl === 'string' ? client.props.baseUrl : '',
+        configuration: apiConfiguration,
+        operation,
+        restGoSettings,
+        signal: controller.signal,
+      });
+      const lists: SchemaChoice[] = [];
+      collectListChoices(schema.root, lists);
+      const chosen =
+        lists.find((choice) => choice.path === draft.listPath) ??
+        lists.find((choice) => choice.path === '') ??
+        lists[0];
+      if (chosen === undefined) {
+        throw new Error('The response has no list of records to show in a grid.');
+      }
+      const fields = operationSchemaChoices(schema, chosen.path);
+      setFetchedSchemas((current) => ({ ...current, [operation.id]: schema }));
+      const total = applyFields(fields, chosen.path);
+      setFetchState({
+        status: 'done',
+        message: `Found ${String(fields.length)} fields in "${chosen.label}"; the grid now has ${String(total)} columns. Review them, then save.`,
+      });
+    } catch (caught) {
+      setFetchState({
+        status: 'error',
+        message: controller.signal.aborted
+          ? 'The request was cancelled or timed out.'
+          : caught instanceof Error
+            ? caught.message
+            : String(caught),
+      });
+    } finally {
+      window.clearTimeout(timeout);
+      if (fetchAbortRef.current === controller) fetchAbortRef.current = null;
+    }
+  };
+
   const selectColumn = (id: string | undefined, focus = false): void => {
     focusColumnRef.current = focus;
     setSelectedColumnId(id);
@@ -402,20 +501,35 @@ export function DataGridConfigurationDialog({
 
   const save = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const { labels, editorFieldLabels, ...configuration } = draft;
+    // Project props are JSON: an absent GraphQL binding must be omitted, never `undefined`.
+    const { labels, editorFieldLabels, graphql, ...configuration } = draft;
     const customLabels = normalizeWebDataGridLabels(labels);
     const customFieldLabels = normalizeWebDataGridEditorFieldLabels(editorFieldLabels);
-    onSave({
-      ...configuration,
-      ...(Object.keys(customLabels).length === 0 ? {} : { labels: customLabels }),
-      ...(Object.keys(customFieldLabels).length === 0
-        ? {}
-        : { editorFieldLabels: customFieldLabels }),
-      columns:
-        graphQL !== undefined && draft.operationId !== null && query === undefined
-          ? draft.columns
-          : reconcileColumnFieldPaths(draft.columns, fieldChoices),
-    });
+    const responseSchemas: DataGridResponseSchemaUpdate[] =
+      graphQL !== undefined || sourceId === null
+        ? []
+        : endpoints
+            .filter((endpoint) => fetchedSchemas[endpoint.id] !== undefined)
+            .map((endpoint) => ({
+              clientId: sourceId,
+              operationId: endpoint.id,
+              responseSchema: fetchedSchemas[endpoint.id] as ApiClientResponseSchema,
+            }));
+    onSave(
+      {
+        ...configuration,
+        ...(graphql === undefined ? {} : { graphql }),
+        ...(Object.keys(customLabels).length === 0 ? {} : { labels: customLabels }),
+        ...(Object.keys(customFieldLabels).length === 0
+          ? {}
+          : { editorFieldLabels: customFieldLabels }),
+        columns:
+          graphQL !== undefined && draft.operationId !== null && query === undefined
+            ? draft.columns
+            : reconcileColumnFieldPaths(draft.columns, fieldChoices),
+      },
+      responseSchemas,
+    );
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -595,7 +709,7 @@ export function DataGridConfigurationDialog({
                       );
                       const fields =
                         graphQL === undefined
-                          ? operationSchemaChoices(nextEndpoint?.responseSchema, '')
+                          ? operationSchemaChoices(schemaOf(nextEndpoint), '')
                           : comboBoxSchemaChoices(nextQuery?.responseSchema, '').fields;
                       updateDraft((current) => ({
                         ...current,
@@ -630,7 +744,7 @@ export function DataGridConfigurationDialog({
                           listPath,
                           columns: reconcileColumnFieldPaths(
                             current.columns,
-                            operationSchemaChoices(operation?.responseSchema, listPath),
+                            operationSchemaChoices(operationSchema, listPath),
                           ),
                         }));
                       }}
@@ -647,6 +761,29 @@ export function DataGridConfigurationDialog({
                   </label>
                 )}
               </div>
+              {graphQL === undefined && client !== undefined && (
+                <div className="wr-data-grid-fetch">
+                  <button
+                    type="button"
+                    disabled={operation === undefined || fetchState.status === 'loading'}
+                    title="Send this request once, read the fields of the response and generate the columns"
+                    onClick={() => {
+                      void fetchFields();
+                    }}
+                  >
+                    <Icon name="refresh" />
+                    {fetchState.status === 'loading' ? 'Fetching…' : 'Fetch fields from endpoint'}
+                  </button>
+                  {(fetchState.status === 'done' || fetchState.status === 'error') && (
+                    <p
+                      role={fetchState.status === 'error' ? 'alert' : 'status'}
+                      className={fetchState.status === 'error' ? 'wr-modal-error' : undefined}
+                    >
+                      {fetchState.message}
+                    </p>
+                  )}
+                </div>
+              )}
               {graphQL !== undefined && client !== undefined && queries.length === 0 && (
                 <p>Attach an endpoint with a saved Query to this GraphQL Client.</p>
               )}
@@ -914,6 +1051,22 @@ export function DataGridConfigurationDialog({
                   >
                     <Icon name="add" />
                     Add column
+                  </button>
+                  <button
+                    className="wr-data-grid-add-column"
+                    type="button"
+                    disabled={fieldChoices.length === 0 || draft.columns.length >= 50}
+                    title={
+                      fieldChoices.length === 0
+                        ? 'Choose a response list with saved fields, or fetch the fields first'
+                        : 'Create a bound column for every field of the response list'
+                    }
+                    onClick={() => {
+                      applyFields(fieldChoices, draft.listPath);
+                    }}
+                  >
+                    <Icon name="columns" />
+                    Add all fields
                   </button>
                   <ul
                     ref={columnListRef}
