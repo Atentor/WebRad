@@ -7,6 +7,13 @@ import {
   type PageParameterDefinition,
   type PageParameterValues,
 } from './page-parameters.js';
+import {
+  EMBEDDED_PARAMETER_PREFIX,
+  navigateInEmbeddingPage,
+  setPageProvider,
+  trackPageInteractions,
+  type RuntimePageInstance,
+} from './page-host.js';
 import type { WebPage, WebReusableElementInstance } from './page.js';
 import {
   mountPage,
@@ -51,6 +58,13 @@ interface ActiveRuntimePage {
 function disposeMountedComponents(mounted: MountedRuntimePage): void {
   mounted.dispose();
   for (const component of mounted.components.values()) component.dispose();
+}
+
+function withoutEmbeddedParameters(search: URLSearchParams): URLSearchParams {
+  const result = new URLSearchParams(search);
+  for (const name of [...result.keys()])
+    if (name.startsWith(EMBEDDED_PARAMETER_PREFIX)) result.delete(name);
+  return result;
 }
 
 function requireRouteField(value: string, field: 'id' | 'name'): void {
@@ -195,6 +209,17 @@ export class WebPageRouter {
       throw new Error(`No WebRAD entry page route matches "${entryDestination}".`);
     }
     this.#entryRoute = entryRoute;
+    setPageProvider(this.#host.ownerDocument, {
+      describe: (destination) => {
+        const route = this.findRoute(destination);
+        return route && { id: route.id, name: route.name };
+      },
+      create: (destination, host, params) => this.#createInstance(destination, host, params),
+      getParameter: (name) =>
+        new URLSearchParams(this.#pageSearch(new URL(this.#window.location.href))).get(name),
+      setParameter: (name, value) => this.#writeParameter(name, value),
+    });
+    trackPageInteractions(this.#host.ownerDocument);
     if (!this.#listeningForHashChanges) {
       this.#host.addEventListener('webrad:menu-navigate', this.#onMenuNavigate);
       this.#window.addEventListener(
@@ -211,6 +236,13 @@ export class WebPageRouter {
    * matches, while preserving normal URL and new-window navigation otherwise.
    */
   public navigateBrowser(destination: string | URL, options: NavigateOptions = {}): void {
+    if (
+      typeof destination === 'string' &&
+      options.newWindow !== true &&
+      options.target === undefined &&
+      navigateInEmbeddingPage(this.#host.ownerDocument, destination, options)
+    )
+      return;
     const currentUrl = new URL(this.#window.location.href);
     const suppliedUrl = new URL(destination, currentUrl);
     const namedDestination = typeof destination === 'string' ? destination.split('?')[0]! : '';
@@ -251,7 +283,11 @@ export class WebPageRouter {
       Navigate(destination, options);
       return;
     }
-    const currentSearch = this.#pageSearch(currentUrl);
+    // Control-owned parameters describe the current page only.
+    const currentSearch =
+      route.id === this.#active?.route.id
+        ? this.#pageSearch(currentUrl)
+        : withoutEmbeddedParameters(new URLSearchParams(this.#pageSearch(currentUrl))).toString();
     const handling =
       options.paramsHandling ??
       (options.params !== undefined || explicitSearch ? 'replace' : 'preserve');
@@ -267,7 +303,11 @@ export class WebPageRouter {
     }
     if (handling !== 'preserve' && options.params !== undefined)
       applyNavigationParameters(search, options.params);
-    const parameters = parsePageParameters(route.parameters ?? [], search, route.name);
+    const parameters = parsePageParameters(
+      route.parameters ?? [],
+      withoutEmbeddedParameters(search),
+      route.name,
+    );
     const url = new URL(currentUrl);
     const query = search.toString();
     if (this.#mode === 'hash') {
@@ -308,7 +348,9 @@ export class WebPageRouter {
     if (route === undefined) throw new Error(`No WebRAD page route matches "${destination}".`);
     const parameters = parsePageParameters(
       route.parameters ?? [],
-      new URLSearchParams(this.#pageSearch(new URL(this.#window.location.href))),
+      withoutEmbeddedParameters(
+        new URLSearchParams(this.#pageSearch(new URL(this.#window.location.href))),
+      ),
       route.name,
     );
     return this.#activate(route, parameters);
@@ -332,20 +374,7 @@ export class WebPageRouter {
     }
 
     this.#disposeActivePage();
-    const mounted = mountPage(route.model, this.#host, { menuFactories: route.menuFactories });
-    mounted.element.dataset.webradRoutePath = this.#routePaths.get(route.id) ?? '';
-    setPageParameters(mounted.element, nextParameters);
-    let page: WebPage;
-    let reusableElements: readonly WebReusableElementInstance[] = [];
-    try {
-      page = route.createPage(mounted.element);
-      reusableElements = route.createReusableElements?.(mounted) ?? [];
-    } catch (error) {
-      mounted.page.close({ remove: true });
-      for (const reusableElement of reusableElements) reusableElement.dispose();
-      disposeMountedComponents(mounted);
-      throw error;
-    }
+    const { mounted, page, reusableElements } = this.#mountRoute(route, this.#host, nextParameters);
 
     this.#active = { mounted, page, reusableElements, route };
     try {
@@ -371,6 +400,21 @@ export class WebPageRouter {
     }
     this.#entryRoute = null;
     this.#disposeActivePage();
+    setPageProvider(this.#host.ownerDocument, null);
+  }
+
+  #writeParameter(name: string, value: string | null): void {
+    const url = new URL(this.#window.location.href);
+    const inHash = this.#mode === 'hash' && url.hash.startsWith('#/');
+    const [hashPath = '', hashQuery = ''] = inHash ? url.hash.split('?') : [];
+    const search = new URLSearchParams(inHash ? hashQuery : url.search);
+    if (value === null) search.delete(name);
+    else search.set(name, value);
+    const query = search.toString();
+    if (inHash) url.hash = hashPath + (query === '' ? '' : '?' + query);
+    else url.search = query;
+    if (url.href !== this.#window.location.href)
+      this.#window.history.replaceState(this.#window.history.state, '', url);
   }
 
   #routeHash(route: RuntimePageRoute): string {
@@ -432,18 +476,60 @@ export class WebPageRouter {
     return this.navigate(notFound.id);
   }
 
+  #mountRoute(
+    route: RuntimePageRoute,
+    host: HTMLElement,
+    parameters: PageParameterValues,
+  ): Omit<ActiveRuntimePage, 'route'> {
+    const mounted = mountPage(route.model, host, { menuFactories: route.menuFactories });
+    mounted.element.dataset.webradRoutePath = this.#routePaths.get(route.id) ?? '';
+    setPageParameters(mounted.element, parameters);
+    let page: WebPage;
+    let reusableElements: readonly WebReusableElementInstance[] = [];
+    try {
+      page = route.createPage(mounted.element);
+      reusableElements = route.createReusableElements?.(mounted) ?? [];
+    } catch (error) {
+      mounted.page.close({ remove: true });
+      for (const reusableElement of reusableElements) reusableElement.dispose();
+      disposeMountedComponents(mounted);
+      throw error;
+    }
+    return { mounted, page, reusableElements };
+  }
+
+  #createInstance(
+    destination: string,
+    host: HTMLElement,
+    params: PageParameterValues,
+  ): RuntimePageInstance {
+    const route = this.findRoute(destination);
+    if (route === undefined) throw new Error(`No WebRAD page route matches "${destination}".`);
+    const search = new URLSearchParams();
+    applyNavigationParameters(search, params);
+    const instance = this.#mountRoute(
+      route,
+      host,
+      parsePageParameters(route.parameters ?? [], search, route.name),
+    );
+    return { page: instance.page, dispose: () => this.#releasePage(instance) };
+  }
+
   #disposeActivePage(): void {
     const active = this.#active;
     this.#active = null;
-    if (active === null) return;
+    if (active !== null) this.#releasePage(active);
+  }
+
+  #releasePage(instance: Omit<ActiveRuntimePage, 'route'>): void {
     try {
-      active.page.close({ remove: true });
+      instance.page.close({ remove: true });
     } finally {
-      for (const reusableElement of active.reusableElements) reusableElement.dispose();
-      active.page.dispose();
-      disposeMountedComponents(active.mounted);
+      for (const reusableElement of instance.reusableElements) reusableElement.dispose();
+      instance.page.dispose();
+      disposeMountedComponents(instance.mounted);
       // A user OnHide handler can throw before close() removes the root.
-      active.page.element.remove();
+      instance.page.element.remove();
     }
   }
 }

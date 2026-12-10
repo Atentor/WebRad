@@ -36,7 +36,10 @@ function documentPageTitle(document: Document): DocumentPageTitle {
 function floatingLayersForPage(element: HTMLElement): readonly HTMLElement[] {
   const pageId = element.dataset.webradPageId;
   if (pageId === undefined) return [];
-  const roots = [element.parentElement, element.ownerDocument].filter(
+  // Embedded pages keep their overlays beside them. Searching the document would
+  // also reach another tab that holds the same page.
+  const embedded = element.parentElement?.dataset.webradPageScope !== undefined;
+  const roots = [element.parentElement, embedded ? null : element.ownerDocument].filter(
     (root): root is HTMLElement | Document => root !== null,
   );
   const seen = new Set<HTMLElement>();

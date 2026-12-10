@@ -38,6 +38,7 @@ export * from './video-player.js';
 export * from './controls.js';
 export * from './page.js';
 export * from './page-router.js';
+export * from './page-tabs.js';
 export { PageParameterError } from './page-parameters.js';
 export type {
   PageParameterDefinition,

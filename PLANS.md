@@ -1,5 +1,15 @@
 # WebRAD delivery plan
 
+## Page Tabs component (2026-12-04)
+
+Implemented `WebPageTabs`: router-backed independent page instances, tab API and
+events, menu capture, Designer representation and typings. Follow-up (2026-12-07):
+static tab configuration dialog (`tabsConfig`), Project Styles (`Default PageTabs`
+plus four tab style properties), configured-tab Designer preview, session
+persistence and `tab_<name>` URL sync, and `Navigate()` interception for pages
+shown in tabs. See [docs/page-tabs.md](docs/page-tabs.md). Validation was not run
+(not requested); existing tests that count default styles may need updating.
+
 ## RestGO SQL syntax in the packaged editor
 
 Register the official PostgreSQL tokenizer before the first SQL model is
