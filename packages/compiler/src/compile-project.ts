@@ -17,6 +17,7 @@ import {
   GraphQLClientConfigurationSchema,
   DataGridConfigurationSchema,
   ComboBoxConfigurationSchema,
+  PageTabsConfigurationSchema,
   ChartsConfigurationSchema,
   CurrentRowBindingsSchema,
   RepeatingGroupConfigurationSchema,
@@ -150,6 +151,7 @@ function validateRegistry(
       for (const [propertyName, value] of Object.entries(component.props)) {
         const property = propertyDefinitions.get(propertyName);
         if (property === undefined) {
+          if (definition.legacyProperties?.includes(propertyName)) continue;
           diagnostics.push({
             category: 'error',
             source: 'registry',
@@ -223,6 +225,28 @@ function validateRegistry(
               source: 'registry',
               message: `The selected GraphQL operation "${id}" is unavailable in the project.`,
               path: [...path, 'components', componentIndex, 'props', propertyName, index],
+            });
+          });
+        }
+      }
+      if (component.type === 'WebPageTabs') {
+        const configuration = PageTabsConfigurationSchema.safeParse(component.props.tabsConfig);
+        if (configuration.success) {
+          configuration.data.tabs.forEach((tab, tabIndex) => {
+            if (project.pages.some((page) => page.id === tab.pageId)) return;
+            diagnostics.push({
+              category: 'error',
+              source: 'registry',
+              message: `Tab "${tab.caption}" references a page that no longer exists.`,
+              path: [
+                ...path,
+                'components',
+                componentIndex,
+                'props',
+                'tabsConfig',
+                'tabs',
+                tabIndex,
+              ],
             });
           });
         }
@@ -849,6 +873,8 @@ function isValidPropertyValue(
       return DataGridConfigurationSchema.safeParse(value).success;
     case 'combo-box-config':
       return value === null || ComboBoxConfigurationSchema.safeParse(value).success;
+    case 'page-tabs-config':
+      return PageTabsConfigurationSchema.safeParse(value).success;
     case 'charts-config':
       return ChartsConfigurationSchema.safeParse(value).success;
     case 'repeating-group-config':

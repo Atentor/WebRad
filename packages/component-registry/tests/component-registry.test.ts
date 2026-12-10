@@ -274,6 +274,7 @@ describe('MVP component metadata', () => {
       'WebPanel',
       'WebGroup',
       'WebReusableElement',
+      'WebPageTabs',
       'WebRepeatingGroup',
     ]);
     expect(registry.listByCategory('Nonvisual').map((item) => item.type)).toEqual([

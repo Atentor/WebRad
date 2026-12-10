@@ -63,6 +63,8 @@ import {
   type ComponentStyleModel,
   type DataGridConfiguration,
   type ComboBoxConfiguration,
+  type PageTabsConfiguration,
+  parseApiClientConfiguration,
   type ChartsConfiguration,
   type RepeatingGroupConfiguration,
   type CurrentRowBinding,
@@ -119,7 +121,10 @@ import {
   type EditorNavigationTarget,
 } from './components/CodeEditor';
 import { AddPageDialog, type AddDocumentKind } from './components/AddPageDialog';
-import { DataGridConfigurationDialog } from './components/DataGridConfigurationDialog';
+import {
+  DataGridConfigurationDialog,
+  type DataGridResponseSchemaUpdate,
+} from './components/DataGridConfigurationDialog';
 import { DeleteComponentsDialog } from './components/DeleteComponentsDialog';
 import { DesignerSurface } from './components/DesignerSurface';
 import { MenuConfigurationDialog } from './components/MenuConfigurationDialog';
@@ -132,6 +137,7 @@ import { ComboBoxConfigurationDialog } from './components/ComboBoxConfigurationD
 import { ChartsConfigurationDialog } from './components/ChartsConfigurationDialog';
 import { PageParametersDialog } from './components/PageParametersDialog';
 import { ComboBoxItemsDialog } from './components/ComboBoxItemsDialog';
+import { PageTabsConfigurationDialog } from './components/PageTabsConfigurationDialog';
 import { RepeatingGroupConfigurationDialog } from './components/RepeatingGroupConfigurationDialog';
 import { ReportBuilderDialog } from './components/ReportBuilderDialog';
 import type { WebReportTemplate } from '@webrad/runtime/report-template';
@@ -354,6 +360,9 @@ export function App(): ReactElement {
   const [loginConfiguratorComponentId, setLoginConfiguratorComponentId] = useState<string | null>(
     null,
   );
+  const [pageTabsConfiguratorComponentId, setPageTabsConfiguratorComponentId] = useState<
+    string | null
+  >(null);
   const [comboBoxEditorMode, setComboBoxEditorMode] = useState<'api' | 'items' | 'values'>('api');
   const [comboBoxConfiguratorComponentId, setComboBoxConfiguratorComponentId] = useState<
     string | null
@@ -519,6 +528,13 @@ export function App(): ReactElement {
       ) ?? null,
     [activePage, comboBoxConfiguratorComponentId],
   );
+  const pageTabsConfiguratorComponent = useMemo(
+    () =>
+      activePage?.components.find(
+        (component) => component.id === pageTabsConfiguratorComponentId,
+      ) ?? null,
+    [activePage, pageTabsConfiguratorComponentId],
+  );
   const chartsConfiguratorComponent = useMemo(
     () =>
       activePage?.components.find((component) => component.id === chartsConfiguratorComponentId) ??
@@ -623,6 +639,7 @@ export function App(): ReactElement {
       setReportBuilderComponentId(null);
       setCurrentRowBindingsComponentId(null);
       setComboBoxConfiguratorComponentId(null);
+      setPageTabsConfiguratorComponentId(null);
       setAddDocumentDialogKind(null);
       setChartsConfiguratorComponentId(null);
       setParametersPageId(null);
@@ -1461,6 +1478,8 @@ export function App(): ReactElement {
       } else if (action === 'combo-box-configurator') {
         setComboBoxEditorMode('api');
         setComboBoxConfiguratorComponentId(component.id);
+      } else if (action === 'page-tabs-configurator') {
+        setPageTabsConfiguratorComponentId(component.id);
       } else if (action === 'charts-configurator') {
         setChartsConfiguratorComponentId(component.id);
       } else if (action === 'combo-box-items' || action === 'combo-box-values') {
@@ -1530,10 +1549,41 @@ export function App(): ReactElement {
   );
 
   const saveDataGridConfiguration = useCallback(
-    (configuration: DataGridConfiguration): void => {
+    (
+      configuration: DataGridConfiguration,
+      responseSchemas: readonly DataGridResponseSchemaUpdate[] = [],
+    ): void => {
       if (!activePage || dataGridConfiguratorComponent === null) return;
       try {
+        // Fields fetched while configuring become the saved response contract of the API Client.
+        const schemaCommands = [
+          ...new Set(responseSchemas.map((update) => update.clientId)),
+        ].flatMap((clientId) => {
+          const client = activePage.components.find((candidate) => candidate.id === clientId);
+          if (client === undefined) return [];
+          const apiConfiguration = parseApiClientConfiguration(client.props.apiClientConfig);
+          const updated = {
+            ...apiConfiguration,
+            operations: apiConfiguration.operations.map((operation) => {
+              const update = responseSchemas.find(
+                (candidate) =>
+                  candidate.clientId === clientId && candidate.operationId === operation.id,
+              );
+              return update === undefined
+                ? operation
+                : { ...operation, responseSchema: update.responseSchema };
+            }),
+          };
+          return [
+            new ChangePropertyCommand(
+              clientId,
+              'apiClientConfig',
+              parseApiClientConfiguration(updated),
+            ),
+          ];
+        });
         const next = designerController.executeMany(activePage, 'Configure Data Grid', [
+          ...schemaCommands,
           new ChangePropertyCommand(
             dataGridConfiguratorComponent.id,
             'dataGridConfig',
@@ -1715,6 +1765,30 @@ export function App(): ReactElement {
     [
       activePage,
       chartsConfiguratorComponent,
+      designerController,
+      updateActivePage,
+      addOutput,
+      reportError,
+    ],
+  );
+
+  const savePageTabsConfiguration = useCallback(
+    (configuration: PageTabsConfiguration): void => {
+      if (activePage === null || pageTabsConfiguratorComponent === null) return;
+      try {
+        const next = designerController.executeMany(activePage, 'Configure Page Tabs', [
+          new ChangePropertyCommand(pageTabsConfiguratorComponent.id, 'tabsConfig', configuration),
+        ]);
+        updateActivePage(next);
+        setPageTabsConfiguratorComponentId(null);
+        addOutput('DESIGNER', `Configured Page Tabs ${pageTabsConfiguratorComponent.name}.`);
+      } catch (error) {
+        reportError(error, 'DESIGNER');
+      }
+    },
+    [
+      activePage,
+      pageTabsConfiguratorComponent,
       designerController,
       updateActivePage,
       addOutput,
@@ -2032,6 +2106,7 @@ export function App(): ReactElement {
       setGraphQLClientComponentId(null);
       setDataGridConfiguratorComponentId(null);
       setComboBoxConfiguratorComponentId(null);
+      setPageTabsConfiguratorComponentId(null);
       setChartsConfiguratorComponentId(null);
       setParametersPageId(null);
       setRepeatingGroupConfiguratorComponentId(null);
@@ -3836,6 +3911,7 @@ export function App(): ReactElement {
           <DataGridConfigurationDialog
             availableComponents={activePage?.components ?? []}
             graphQLOperations={project?.settings.graphQLOperations ?? []}
+            restGoSettings={project?.settings.restGo}
             component={dataGridConfiguratorComponent}
             onClose={() => setDataGridConfiguratorComponentId(null)}
             onSave={saveDataGridConfiguration}
@@ -3941,6 +4017,14 @@ export function App(): ReactElement {
             page={parametersPage}
             onClose={() => setParametersPageId(null)}
             onSave={savePageParameters}
+          />
+        )}
+        {pageTabsConfiguratorComponent !== null && (
+          <PageTabsConfigurationDialog
+            component={pageTabsConfiguratorComponent}
+            pages={(project?.pages ?? []).filter((page) => page.id !== activePage?.id)}
+            onClose={() => setPageTabsConfiguratorComponentId(null)}
+            onSave={savePageTabsConfiguration}
           />
         )}
         {comboBoxConfiguratorComponent !== null && comboBoxEditorMode === 'api' && (

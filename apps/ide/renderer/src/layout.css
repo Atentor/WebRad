@@ -6810,3 +6810,38 @@ kbd {
   width: 14px;
   height: 14px;
 }
+
+.wr-page-tabs-configuration-dialog {
+  width: min(960px, calc(100vw - 48px));
+}
+.wr-page-tabs-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.wr-page-tabs-row {
+  display: grid;
+  grid-template-columns:
+    minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(90px, 0.8fr)
+    auto auto auto auto auto auto;
+  gap: 8px;
+  align-items: center;
+}
+.wr-page-tabs-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+.wr-data-grid-fetch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.wr-data-grid-fetch p {
+  flex: 1 1 240px;
+  margin: 0;
+}

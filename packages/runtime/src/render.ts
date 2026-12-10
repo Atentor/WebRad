@@ -5,6 +5,7 @@ import { normalizeLabelTextWrap } from './visual.js';
 import { projectWebMenuLayout, reusableMenuNode } from './menu-layout.js';
 import { bindReusableMenuLayout } from './reusable-menu-layout.js';
 import { WebProgressBar, projectProgressBar } from './progress-bar.js';
+import { WebPageTabs, type WebPageTabsConfiguration } from './page-tabs.js';
 import { WebIcon, projectIcon } from './icon.js';
 import { WebHtml } from './html.js';
 import { WebDate, configureWebDate } from './date.js';
@@ -327,6 +328,23 @@ function applyCommon(
   component.enabled = visual.enabled;
   if (visual.tabIndex !== undefined) component.tabIndex = visual.tabIndex;
   if (visual.title !== undefined) element.title = visual.title;
+}
+
+function isPageTabsConfiguration(value: unknown): value is WebPageTabsConfiguration {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as { tabs?: unknown }).tabs) &&
+    (value as { tabs: readonly unknown[] }).tabs.every(
+      (tab) =>
+        typeof tab === 'object' &&
+        tab !== null &&
+        typeof (tab as { key?: unknown }).key === 'string' &&
+        typeof (tab as { pageId?: unknown }).pageId === 'string' &&
+        typeof (tab as { caption?: unknown }).caption === 'string' &&
+        typeof (tab as { closable?: unknown }).closable === 'boolean',
+    )
+  );
 }
 
 function elementFactory(tagName: string): RuntimeComponentAdapter['createElement'] {
@@ -669,6 +687,38 @@ runtimeComponentRegistry
       component.value = state.value;
       component.format = state.format;
       component.showValue = state.showValue;
+    },
+  })
+  .register<WebPageTabs>('WebPageTabs', {
+    createElement: elementFactory('div'),
+    createComponent: (element) => new WebPageTabs(element),
+    disposeOnUnmount: true,
+    applyProperties: (component, node) => {
+      applyCommon(component, node);
+      component.closable = readBooleanProperty(node, 'closable', true);
+      component.openMenuInTabs = readBooleanProperty(node, 'openMenuInTabs', true);
+      component.navigateInTabs = readBooleanProperty(node, 'navigateInTabs', true);
+      component.persistTabs = readBooleanProperty(node, 'persistTabs', true);
+      component.syncUrl = readBooleanProperty(node, 'syncUrl', true);
+      const configuration = node.props.tabsConfig;
+      const legacyPage = readStringProperty(node, 'initialPage');
+      // The page is attached and the router registered after mounting returns.
+      queueMicrotask(() => {
+        if (component.element.isConnected)
+          component.applyConfiguration(
+            isPageTabsConfiguration(configuration) && configuration.tabs.length > 0
+              ? configuration
+              : legacyPage === ''
+                ? { tabs: [], activeKey: null }
+                : // Older projects stored one page name, shown as a fixed first tab.
+                  {
+                    tabs: [
+                      { key: legacyPage, pageId: legacyPage, caption: legacyPage, closable: false },
+                    ],
+                    activeKey: legacyPage,
+                  },
+          );
+      });
     },
   })
   .register<WebComboBox>('WebComboBox', {

@@ -1,9 +1,12 @@
 # Project format
 
-## Data Grid GraphQL auto load
+## Data Grid auto load
 
 `WebDataGrid.props.autoLoad` is a per-instance boolean. It defaults to `true`
-when absent. An explicit `false` defers loading for a bound GraphQL query.
+when absent. An explicit `false` defers loading for a bound GraphQL query and
+for a bound API Client request. With an API Client source the grid runs the
+selected request once per binding when that request has no result yet; later
+loads use `Refresh()` or the client's own `execute`.
 
 ## Data Grid labels
 
@@ -752,6 +755,17 @@ Format-v2 project and manifest loading restores a missing protected `Default Vid
 Save, Save All and Save As prune bound event-handler methods whose bodies contain only whitespace from authored page and reusable TypeScript classes. AST ranges identify the declarations; unrelated source bytes are preserved. Every event referencing a removed method in that document is persisted as `null`, so the Inspector returns to its unbound state. Component IDs do not change and the project format remains version 2.
 
 Methods containing statements or comments, unbound helpers, decorated/static methods, overloads and methods with parameter initializers are preserved. Malformed source is left unchanged. Cleanup is prepared in the existing transactional save payload; failed saves and canceled Save As operations retain the in-memory source and bindings. Edits made while saving are reconciled through the existing revision loop before the project is marked saved.
+
+# Page Tabs
+
+`WebPageTabs.props` persists `tabsConfig` (`schemaVersion` 1, a `tabs` list of at
+most 50 items with `key`, stable `pageId`, `caption` and `closable`, and the
+`activeKey`, or `null` for the first tab), plus the booleans `closable`,
+`openMenuInTabs`, `navigateInTabs`, `persistTabs` and `syncUrl`. Keys are unique
+and use letters, digits, `_` and `-`. The compiler rejects a tab whose page no
+longer exists. Styles persist `tabsActiveColor`, `tabsInactiveColor`,
+`tabsLineColor` and `tabsIndicatorThickness`; opening an older project adds the
+protected `Default PageTabs` style. See [page-tabs.md](page-tabs.md).
 
 # ProgressBar
 
