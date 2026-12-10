@@ -24,7 +24,7 @@ export interface WebPageTabsEventDetail {
   readonly pageName: string;
 }
 
-/** Structural copy of the Project Model's static tab list; the runtime never imports it. */
+/** Structural copy of the Project Model's tab configuration. */
 export interface WebPageTabsConfiguration {
   readonly tabs: readonly {
     readonly key: string;
@@ -34,6 +34,11 @@ export interface WebPageTabsConfiguration {
     readonly visible?: boolean;
   }[];
   readonly activeKey: string | null;
+  readonly layout?: {
+    readonly position: 'top' | 'bottom' | 'left' | 'right';
+    readonly alignment: 'start' | 'center' | 'end' | 'stretch';
+    readonly density: 'comfortable' | 'compact';
+  };
 }
 
 interface Tab {
@@ -236,10 +241,19 @@ export class WebPageTabs extends WebComponent<HTMLElement> {
   public applyConfiguration(configuration: WebPageTabsConfiguration): void {
     const state = this.#state;
     if (state.configured || state.disposed) return;
+    const { layout, ...staticTabs } = configuration;
+    const position = layout?.position ?? 'top';
+    this.element.dataset.tabPosition = position;
+    this.element.dataset.tabAlignment = layout?.alignment ?? 'start';
+    this.element.dataset.tabDensity = layout?.density ?? 'comfortable';
+    state.strip.setAttribute(
+      'aria-orientation',
+      position === 'left' || position === 'right' ? 'vertical' : 'horizontal',
+    );
     const provider = getPageProvider(this.element.ownerDocument);
     if (provider === undefined) return;
     state.configured = true;
-    state.signature = JSON.stringify(configuration);
+    state.signature = JSON.stringify(staticTabs);
     state.restoring = true;
     let requested: string;
     try {

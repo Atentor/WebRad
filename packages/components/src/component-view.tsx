@@ -1,6 +1,7 @@
 import { projectLine } from '@webrad/runtime/line';
 import { projectProgressBar } from '@webrad/runtime/progress-bar';
 import { projectIcon } from '@webrad/runtime/icon';
+import { defaultComponentRegistry } from '@webrad/component-registry';
 import { LucideGraphic } from './lucide-graphic.js';
 import { MenuView } from './menu-view.js';
 import { LoginView } from './login-view.js';
@@ -10,6 +11,7 @@ import { PanelProgressGraphic } from './panel-progress-graphic.js';
 import { ChartsPreview } from './charts-preview.js';
 import { ProjectAssetsContext, resolveProjectImageSource } from './project-assets.js';
 import {
+  DEFAULT_PAGE_TABS_LAYOUT,
   normalizeDataGridConfiguration,
   normalizePageTabsConfiguration,
   ChartsConfigurationSchema,
@@ -683,13 +685,24 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
   WebPageTabs: ({ node, designTime, styleClassName }) => {
     const configuration = normalizePageTabsConfiguration(node.props.tabsConfig);
     const visibleTabs = configuration.tabs.filter((tab) => tab.visible !== false);
+    const { position, alignment, density } = configuration.layout ?? DEFAULT_PAGE_TABS_LAYOUT;
     const active =
       visibleTabs.find((tab) => tab.key === configuration.activeKey)?.key ??
       visibleTabs[0]?.key ??
       '';
     return (
-      <div {...sharedAttributes(node, designTime, styleClassName)} data-webrad-page-tabs="">
-        <div className="wr-page-tabs-strip" role="tablist">
+      <div
+        {...sharedAttributes(node, designTime, styleClassName)}
+        data-webrad-page-tabs=""
+        data-tab-position={position}
+        data-tab-alignment={alignment}
+        data-tab-density={density}
+      >
+        <div
+          className="wr-page-tabs-strip"
+          role="tablist"
+          aria-orientation={position === 'left' || position === 'right' ? 'vertical' : 'horizontal'}
+        >
           {configuration.tabs.every((tab) => tab.visible === false) ? (
             <div className="wr-page-tabs-tab" data-webrad-active="true">
               <span className="wr-page-tabs-label">{node.name}</span>
@@ -1053,8 +1066,17 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
 });
 
 export function ComponentView(props: ComponentViewProps): ReactElement {
-  const renderer = renderers[props.node.type];
+  const renderer = Object.hasOwn(renderers, props.node.type) ? renderers[props.node.type] : undefined;
   if (!renderer) {
+    const definition = defaultComponentRegistry.get(props.node.type);
+    if (props.designTime && definition?.packageRuntime !== undefined) {
+      const attributes = sharedAttributes(props.node, true, props.styleClassName);
+      return (
+        <div {...attributes} className={`${attributes.className} wr-designer-packaged-component`}>
+          {definition.displayName}
+        </div>
+      );
+    }
     return (
       <div {...sharedAttributes(props.node, props.designTime, props.styleClassName)} role="alert">
         Unknown component: {props.node.type}

@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import {
+  componentPackageSpecifier,
   defaultComponentRegistry,
   type ComponentEventDefinition,
 } from '@webrad/component-registry';
@@ -8,6 +9,8 @@ export interface EventHandlerRequest {
   readonly className: string;
   readonly componentName: string;
   readonly componentType: string;
+  readonly componentModule?: string;
+  readonly componentExport?: string;
   readonly eventName: string;
   readonly handlerName?: string;
   readonly fileName?: string;
@@ -439,7 +442,7 @@ function needsDetailArgument(
   const detail = type.typeArguments?.[0];
   if (detail === undefined) return false;
   const localName =
-    importedLocalName(sourceFile, request.eventDetailType) ?? request.eventDetailType;
+    importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ?? request.eventDetailType;
   const matchesDetail =
     (ts.isTypeReferenceNode(detail) &&
       ts.isIdentifier(detail.typeName) &&
@@ -447,7 +450,7 @@ function needsDetailArgument(
     (ts.isImportTypeNode(detail) &&
       ts.isLiteralTypeNode(detail.argument) &&
       ts.isStringLiteral(detail.argument.literal) &&
-      detail.argument.literal.text === '@webrad/runtime' &&
+      detail.argument.literal.text === (request.componentModule ?? '@webrad/runtime') &&
       detail.qualifier !== undefined &&
       ts.isIdentifier(detail.qualifier) &&
       detail.qualifier.text === request.eventDetailType);
@@ -487,15 +490,15 @@ function ensureHandlerEventParameter(
   const detailType =
     detailName === undefined
       ? undefined
-      : detailName === 'Error'
+      : detailName === 'Error' && request.componentModule === undefined
         ? ts.factory.createTypeReferenceNode('Error')
-        : importedLocalName(sourceFile, detailName) !== undefined
+        : importedLocalName(sourceFile, detailName, request.componentModule) !== undefined
           ? ts.factory.createTypeReferenceNode(
-              importedLocalName(sourceFile, detailName)!,
+              importedLocalName(sourceFile, detailName, request.componentModule)!,
               typeArguments,
             )
           : ts.factory.createImportTypeNode(
-              ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral('@webrad/runtime')),
+              ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime')),
               undefined,
               ts.factory.createIdentifier(detailName),
               typeArguments,
@@ -516,9 +519,9 @@ function ensureHandlerEventParameter(
           senderName,
           undefined,
           ts.factory.createImportTypeNode(
-            ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral('@webrad/runtime')),
+            ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime')),
             undefined,
-            ts.factory.createIdentifier(request.componentType),
+            ts.factory.createIdentifier(request.componentExport ?? request.componentType),
           ),
         ),
       );
@@ -596,6 +599,8 @@ export function ensureEventHandler(
   );
   request = {
     ...request,
+    componentModule: request.componentModule ?? (definition?.packageRuntime ? componentPackageSpecifier(definition.type) : undefined),
+    componentExport: request.componentExport ?? definition?.packageRuntime?.export,
     eventType: request.eventType ?? metadata?.eventType ?? 'Event',
     eventDetailType: request.eventDetailType ?? metadata?.eventDetailType,
     eventDetailTypeArgument:
@@ -863,11 +868,11 @@ export function ensureEventHandler(
   }
 
   const localTypeName =
-    importedLocalName(sourceFile, request.componentType) ?? request.componentType;
+    importedLocalName(sourceFile, request.componentExport ?? request.componentType, request.componentModule) ?? request.componentType;
   const localEventDetailTypeName =
     request.eventDetailType === undefined
       ? undefined
-      : (importedLocalName(sourceFile, request.eventDetailType) ?? request.eventDetailType);
+      : (importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ?? request.eventDetailType);
   const method = createMethod(
     methodName,
     senderName,
@@ -900,8 +905,8 @@ export function ensureEventHandler(
   const missingImports = [request.componentType, request.eventDetailType].filter(
     (typeName): typeName is string =>
       typeName !== undefined &&
-      typeName !== 'Error' &&
-      importedLocalName(sourceFile, typeName) === undefined,
+      (typeName !== 'Error' || request.componentModule !== undefined) &&
+      importedLocalName(sourceFile, typeName === request.componentType ? (request.componentExport ?? typeName) : typeName, request.componentModule) === undefined,
   );
   if (
     request.currentRowType !== undefined &&
@@ -929,16 +934,21 @@ export function ensureEventHandler(
     });
   }
   for (const typeName of missingImports) {
+    const imported = typeName === request.componentType ? request.componentExport : undefined;
     const importDeclaration = ts.factory.createImportDeclaration(
       undefined,
       ts.factory.createImportClause(
         true,
         undefined,
         ts.factory.createNamedImports([
-          ts.factory.createImportSpecifier(false, undefined, ts.factory.createIdentifier(typeName)),
+          ts.factory.createImportSpecifier(
+            false,
+            imported && imported !== typeName ? ts.factory.createIdentifier(imported) : undefined,
+            ts.factory.createIdentifier(typeName),
+          ),
         ]),
       ),
-      ts.factory.createStringLiteral('@webrad/runtime'),
+      ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime'),
       undefined,
     );
     const printedImport = printer.printNode(ts.EmitHint.Unspecified, importDeclaration, sourceFile);

@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 import {
-  defaultComponentRegistry,
+  createProjectComponentRegistry,
   getComponentInternalProperties,
   type ComponentPropertyDefinition,
   type ComponentRegistry,
@@ -52,6 +52,7 @@ import { assistantEventCheckSources } from './assistant-event-checks.js';
 import { selectApplicationSources, selectedComponentTypes } from './runtime-selection.js';
 import { selectProjectAssets } from './asset-selection.js';
 import { createPwaOutput, createPwaRetirementWorker } from './pwa.js';
+import { resolveComponentPackagePaths } from './package-resolution.js';
 import type {
   CompileDiagnostic,
   CheckProjectTypesOptions,
@@ -981,15 +982,21 @@ export function checkProjectTypes(
     );
   }
   const project = validation.data;
-  const diagnostics = [...validateRegistry(project, defaultComponentRegistry)];
+  let registry: ComponentRegistry;
+  try {
+    registry = createProjectComponentRegistry(project.packages);
+  } catch (error) {
+    return failedResult('', [{ category: 'error', source: 'registry', message: String(error) }]);
+  }
+  const diagnostics = [...validateRegistry(project, registry)];
   if (hasErrors(diagnostics)) return failedResult('', diagnostics);
   const graph = createVirtualSourceGraph(
     project,
     options.userSources,
-    defaultComponentRegistry,
+    registry,
     '',
   );
-  const sources = assistantEventCheckSources(graph.sources, project, options.assistantEvents);
+  const sources = assistantEventCheckSources(graph.sources, project, options.assistantEvents, registry);
   const checked = typecheckSources(
     sources,
     graph.componentScopes,
@@ -1001,6 +1008,7 @@ export function checkProjectTypes(
         names,
       ]),
     ),
+    resolveComponentPackagePaths(registry, options.packageRoot).declarations,
   );
   diagnostics.push(...graph.diagnostics, ...checked.diagnostics);
   return {
@@ -1074,7 +1082,12 @@ export async function compileProject(
         },
       }
     : validation.data;
-  const registry = options.registry ?? defaultComponentRegistry;
+  let registry: ComponentRegistry;
+  try {
+    registry = options.registry ?? createProjectComponentRegistry(project.packages);
+  } catch (error) {
+    return failedResult(outputDirectory, [{ category: 'error', source: 'registry', message: String(error) }]);
+  }
   const registryDiagnostics = validateRegistry(project, registry);
   if (hasErrors(registryDiagnostics)) return failedResult(outputDirectory, registryDiagnostics);
 
@@ -1132,11 +1145,14 @@ export async function compileProject(
     ]);
   }
   options.onProgress?.('typecheck');
+  const componentPaths = resolveComponentPackagePaths(registry, options.packageRoot);
   const checked = typecheckSources(
     graph.sources,
     graph.componentScopes,
     options.packageRoot,
     options.onProgress,
+    undefined,
+    componentPaths.declarations,
   );
   const preBundleDiagnostics = [
     ...registryDiagnostics,
@@ -1156,6 +1172,7 @@ export async function compileProject(
       sourcemap:
         options.debug || (options.sourcemap ?? (publishing && project.settings.build.sourceMaps)),
       componentTypes: graph.componentTypes,
+      componentModules: componentPaths.modules,
       ...(options.packageRoot === undefined ? {} : { packageRoot: options.packageRoot }),
       ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
     };

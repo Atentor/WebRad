@@ -19,7 +19,27 @@ export interface PageTabsConfiguration {
   readonly tabs: readonly PageTabItem[];
   /** Key of the tab shown first; null selects the first tab. */
   readonly activeKey: string | null;
+  readonly layout?: PageTabsLayout;
 }
+
+export const PageTabsPositionSchema = z.enum(['top', 'bottom', 'left', 'right']);
+export const PageTabsAlignmentSchema = z.enum(['start', 'center', 'end', 'stretch']);
+export const PageTabsDensitySchema = z.enum(['comfortable', 'compact']);
+
+const PageTabsLayoutSchema = z
+  .object({
+    position: PageTabsPositionSchema,
+    alignment: PageTabsAlignmentSchema,
+    density: PageTabsDensitySchema,
+  })
+  .strict();
+
+export type PageTabsLayout = z.infer<typeof PageTabsLayoutSchema>;
+export const DEFAULT_PAGE_TABS_LAYOUT: Readonly<PageTabsLayout> = {
+  position: 'top',
+  alignment: 'start',
+  density: 'comfortable',
+};
 
 const keySchema = z
   .string()
@@ -42,6 +62,7 @@ export const PageTabsConfigurationSchema: z.ZodType<PageTabsConfiguration> = z
     schemaVersion: z.literal(PAGE_TABS_CONFIGURATION_VERSION),
     tabs: z.array(PageTabItemSchema).max(50),
     activeKey: keySchema.nullable(),
+    layout: PageTabsLayoutSchema.optional(),
   })
   .strict()
   .superRefine((value, context) => {

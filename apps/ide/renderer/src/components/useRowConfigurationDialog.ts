@@ -1,18 +1,21 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 /** Shared modal focus containment and draft cancellation for row editors. */
-export function useRowConfigurationDialog(onClose: () => void) {
+export function useRowConfigurationDialog(
+  onClose: () => void,
+  initialFocusSelector = 'form select, form input, form button',
+) {
   const dialogRef = useRef<HTMLElement>(null);
   const returnFocusRef = useRef(
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>('form select, form input, form button')?.focus();
+    dialogRef.current?.querySelector<HTMLElement>(initialFocusSelector)?.focus();
     const returnFocus = returnFocusRef.current;
     return () => {
       if (returnFocus?.isConnected) returnFocus.focus();
     };
-  }, []);
+  }, [initialFocusSelector]);
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     event.stopPropagation();
     if (event.key === 'Escape') {

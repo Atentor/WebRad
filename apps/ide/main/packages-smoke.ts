@@ -7,7 +7,7 @@ import { BrowserWindow, Menu, type KeyboardInputEvent, type WebFrameMain } from 
 import type { DebugEvaluation, DebugStartResponse, DebugState } from '../shared/debugger-contracts';
 import { compileProject } from './compiler-service';
 import { getDebugPreviewWindow } from './debugger-ipc';
-import { loadProjectFiles } from './project-files';
+import { loadProjectFiles, saveProjectFiles } from './project-files';
 import { projectExplorerRowExpression } from './project-explorer-smoke';
 import { stopPreviewSmoke } from './preview-workspace-smoke';
 import { capturePresentedSmokePage } from './smoke-capture';
@@ -31,6 +31,57 @@ export class index extends indexGenerated {
   }
 }
 `;
+
+async function writeComponentPackageFixture(projectPath: string): Promise<void> {
+  const session = await loadProjectFiles(projectPath);
+  const name = 'webrad-smoke-rating';
+  const version = '1.0.0';
+  const target = path.join(session.rootPath, 'node_modules', name);
+  await fs.mkdir(target, { recursive: true });
+  await fs.writeFile(path.join(target, 'package.json'), JSON.stringify({
+    name, version, type: 'module', exports: { '.': './rating.js' },
+    webrad: { components: 'webrad.component.json' },
+  }));
+  await fs.writeFile(path.join(target, 'webrad.component.json'), JSON.stringify({
+    schemaVersion: 1,
+    components: [{
+      type: 'SmokeRating', displayName: 'Package Rating', visual: true,
+      properties: [{ name: 'value', label: 'Rating value', type: 'number', defaultValue: 3 }],
+      events: [],
+      runtime: { module: 'rating.js', export: 'Rating', types: 'rating.d.ts' },
+    }],
+  }));
+  await fs.writeFile(path.join(target, 'rating.js'), `import { WebComponent } from '@webrad/runtime';
+export class Rating extends WebComponent {
+  constructor(element) { super(element); this.value = 0; }
+  get value() { return Number(this.element.textContent); }
+  set value(value) { this.element.textContent = String(value); }
+  doubled() { return this.value * 2; }
+}
+`);
+  await fs.writeFile(path.join(target, 'rating.d.ts'), `import { WebComponent } from '@webrad/runtime';
+export declare class Rating extends WebComponent {
+  constructor(element: HTMLElement);
+  value: number;
+  doubled(): number;
+}
+`);
+  const dependencies = { [name]: version };
+  await saveProjectFiles({
+    rootPath: session.rootPath,
+    userSources: session.userSources,
+    project: {
+      ...session.project,
+      packages: {
+        version: 1,
+        dependencies,
+        lockfile: JSON.stringify({ lockfileVersion: 3, packages: {
+          '': { dependencies }, [`node_modules/${name}`]: { version },
+        } }),
+      },
+    },
+  });
+}
 
 function canonicalUnitSource(source: string): string {
   const fileName = 'PackageDates.ts';
@@ -772,6 +823,63 @@ export async function runPackagesSmoke(
     log(
       'renderer Packages lifecycle passed: save reopen, missing dependency detection, locked restore, actual update and removal diagnostics',
     );
+
+    await writeComponentPackageFixture(projectPath);
+    await new Promise<void>((resolve) => {
+      window.webContents.once('did-finish-load', resolve);
+      window.webContents.reload();
+    });
+    const ratingTool = `document.querySelector('[data-palette-component-type="SmokeRating"]')`;
+    await ready(`${ratingTool} instanceof HTMLButtonElement`, 'component package in the palette');
+    await evaluate(`${ratingTool}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    await ready(
+      `document.querySelector('[data-component-type="SmokeRating"].wr-designer-packaged-component')?.textContent === 'Package Rating'`,
+      'packaged component in Designer',
+    );
+    await save();
+    const withRating = await loadProjectFiles(projectPath);
+    const rating = withRating.project.pages.flatMap((page) => page.components).find((node) => node.type === 'SmokeRating');
+    if (rating?.props.value !== 3 || !withRating.project.packages?.components?.['webrad-smoke-rating'])
+      throw new Error('The component instance and package metadata were not saved.');
+    await click('button[aria-label="Code"]');
+    const ratingCode = `import { indexGenerated } from './index.generated';
+export class index extends indexGenerated {
+  public constructor(element: HTMLElement) {
+    super(element);
+    element.dataset.ratingDoubled = String(${rating.name}.doubled());
+    this.${rating.name}.value = 4;
+  }
+}
+`;
+    await replaceEditor(ratingCode.slice(0, ratingCode.indexOf('    element.dataset')) + `    ${rating.name}.`);
+    sendKey('Space', ['control']);
+    await ready(`document.querySelector('.suggest-widget.visible')?.textContent?.includes('doubled') === true`, 'native packaged component member completion');
+    sendKey('Escape');
+    await replaceEditor(ratingCode.replace('value = 4', 'value = "invalid"'));
+    if (!(await evaluate<boolean>(`document.querySelector('#wr-bottom-tab-problems') !== null`)))
+      window.webContents.send('webrad:menu-command', 'view.output');
+    await click('#wr-bottom-tab-problems');
+    await ready(`document.querySelector('.wr-problem-list')?.textContent?.includes('2322') === true`, 'packaged component property type diagnostic');
+    await replaceEditor(ratingCode);
+    await save();
+    await click('button[aria-label="Build and run (F9)"]');
+    await ready(`document.querySelector('iframe[title="WebRAD application preview"]')?.src?.startsWith('http') === true`, 'component package F9 Preview');
+    const ratingUrl = await evaluate<string>(`document.querySelector('iframe[title="WebRAD application preview"]').src`);
+    const ratingDeadline = Date.now() + 20_000;
+    let ratingPassed = false;
+    while (Date.now() < ratingDeadline) {
+      const frame = findFrame(window.webContents.mainFrame, ratingUrl);
+      if (frame && (await frame.executeJavaScript(
+        `document.querySelector('[data-rating-doubled]')?.dataset.ratingDoubled === '6' && document.querySelector('[data-webrad-type="SmokeRating"]')?.textContent === '4'`,
+      )) === true) {
+        ratingPassed = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!ratingPassed) throw new Error('F9 did not render the same package instance used from page code.');
+    await stopPreviewSmoke(window);
+    log('renderer Component packages passed: locked package discovery, palette insertion, saved instance, Monaco completion and diagnostics, and typed F9 runtime');
   } finally {
     if (
       !window.isDestroyed() &&

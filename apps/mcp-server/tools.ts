@@ -1,14 +1,16 @@
 import path from 'node:path';
-import { componentRegistry, getComponentInternalProperties } from '@webrad/component-registry';
+import { componentRegistry, createProjectComponentRegistry, getComponentInternalProperties } from '@webrad/component-registry';
 import { checkProjectTypes, type CompileDiagnostic } from '@webrad/compiler';
-import {
-  AddComponentCommand,
-  ChangePropertyCommand,
-  RemoveComponentCommand,
-} from '@webrad/designer';
+import { RemoveComponentCommand } from '@webrad/designer';
 import type { ComponentNode, PageModel, WebRadProject } from '@webrad/project-model';
 import type { ProjectSession } from '../ide/shared/contracts';
-import { loadProjectFiles, saveProjectFiles } from '../ide/main/project-files';
+import { loadProjectFiles, updateProjectComponentDocument } from '../ide/main/project-files';
+import {
+  addDocumentComponent,
+  isWritableDocumentProperty,
+  resolveDocumentProperty,
+  setDocumentProperty,
+} from '../ide/shared/component-edits';
 import { ToolInputError, type ToolDefinition } from './protocol';
 
 type Args = Readonly<Record<string, unknown>>;
@@ -27,33 +29,31 @@ function optionalText(args: Args, key: string): string | undefined {
 
 function projectFileArg(args: Args): string {
   const file = text(args, 'projectFile');
-  if (!path.isAbsolute(file) || !file.endsWith('.wrproj')) {
+  if (!path.isAbsolute(file) || path.extname(file).toLowerCase() !== '.wrproj') {
     throw new ToolInputError('"projectFile" must be an absolute path to a .wrproj file.');
   }
   return file;
 }
 
-function findDocument(project: WebRadProject, key: string): PageModel {
-  const documents = [...project.pages, ...project.reusableElements];
-  const match =
-    documents.find((document) => document.id === key) ??
-    documents.find((document) => document.name === key);
-  if (match === undefined) {
+const documentCollections = ['pages', 'reusableElements', 'menus'] as const;
+
+function findDocument(project: WebRadProject, key: string) {
+  const documents = documentCollections.flatMap((collection) =>
+    (project[collection] ?? []).map((page) => ({ collection, page })),
+  );
+  const exact = documents.find(({ page }) => page.id === key);
+  if (exact) return exact;
+  const matches = documents.filter(({ page }) => page.name === key);
+  if (matches.length > 1) {
+    throw new ToolInputError(`More than one document is named "${key}". Use its ID.`);
+  }
+  const match = matches[0];
+  if (!match) {
     throw new ToolInputError(
-      `Document "${key}" not found. Available: ${documents.map((d) => d.name).join(', ')}.`,
+      `Document "${key}" not found. Available: ${documents.map(({ page }) => page.name).join(', ')}.`,
     );
   }
   return match;
-}
-
-function replaceDocument(project: WebRadProject, updated: PageModel): WebRadProject {
-  const swap = (document: PageModel): PageModel =>
-    document.id === updated.id ? updated : document;
-  return {
-    ...project,
-    pages: project.pages.map(swap),
-    reusableElements: project.reusableElements.map(swap),
-  };
 }
 
 function diagnosticLines(diagnostics: readonly CompileDiagnostic[]): readonly string[] {
@@ -65,30 +65,42 @@ function diagnosticLines(diagnostics: readonly CompileDiagnostic[]): readonly st
 }
 
 function check(session: ProjectSession, project: WebRadProject) {
-  return checkProjectTypes(project, { userSources: session.userSources });
+  return checkProjectTypes(project, { userSources: session.userSources, packageRoot: session.rootPath });
 }
 
-function countErrors(diagnostics: readonly CompileDiagnostic[]): number {
-  return diagnostics.filter((d) => d.category === 'error').length;
+function diagnosticKey(diagnostic: CompileDiagnostic, project: WebRadProject): string {
+  // Use model IDs at array positions so removing a preceding sibling does not rename an error.
+  let cursor: unknown = project;
+  const stablePath = diagnostic.path?.map((segment) => {
+    const enteredArray = Array.isArray(cursor);
+    cursor =
+      cursor !== null && typeof cursor === 'object' && Object.hasOwn(cursor, segment)
+        ? Reflect.get(cursor, segment)
+        : undefined;
+    if (enteredArray && cursor !== null && typeof cursor === 'object' && 'id' in cursor) {
+      return cursor.id;
+    }
+    return segment;
+  });
+  return JSON.stringify([
+    diagnostic.source,
+    diagnostic.code,
+    diagnostic.message,
+    diagnostic.file,
+    diagnostic.line,
+    diagnostic.column,
+    stablePath,
+  ]);
 }
 
-function publicProperties(type: string) {
-  const definition = componentRegistry.require(type);
+function publicProperties(type: string, registry = componentRegistry) {
+  const definition = registry.require(type);
   const internal = new Set(getComponentInternalProperties(definition).map((p) => p.name));
-  return definition.properties
-    .filter((property) => !internal.has(property.name))
-    .map((property) => ({
-      name: property.name,
-      type: property.type,
-      options: property.options,
-      description: property.description,
-      readOnly: property.readOnly === true,
-      default: definition.defaults[property.name] ?? property.defaultValue,
-    }));
+  return definition.properties.filter((property) => !internal.has(property.name));
 }
 
-function describeComponent(type: string) {
-  const definition = componentRegistry.require(type);
+function describeComponent(type: string, registry = componentRegistry) {
+  const definition = registry.require(type);
   return {
     type: definition.type,
     displayName: definition.displayName,
@@ -96,7 +108,18 @@ function describeComponent(type: string) {
     visual: definition.visual,
     canHaveChildren: definition.canHaveChildren,
     defaultEvent: definition.defaultEvent,
-    properties: publicProperties(type),
+    properties: publicProperties(type, registry).map((property) => ({
+      name: property.name,
+      type: property.type,
+      source: property.source ?? 'props',
+      options: property.options,
+      description: property.description,
+      readOnly: !isWritableDocumentProperty(property),
+      nullable: property.nullable,
+      default: Object.hasOwn(definition.defaults, property.name)
+        ? definition.defaults[property.name]
+        : property.defaultValue,
+    })),
     events: definition.events.map((event) => ({
       name: event.name,
       description: event.description,
@@ -105,36 +128,56 @@ function describeComponent(type: string) {
   };
 }
 
-/** Run a Designer command, then save only if it adds no new project diagnostics. */
-async function applyToDocument(
+/** Apply an edit only when the resulting project can be checked and introduces no new errors. */
+function applyToDocument(
   args: Args,
-  edit: (page: PageModel, project: WebRadProject) => PageModel,
-  summarize: (updated: PageModel) => unknown,
+  edit: (page: PageModel, project: WebRadProject) => { page: PageModel; result: unknown },
 ): Promise<unknown> {
-  const session = await loadProjectFiles(projectFileArg(args));
-  const page = findDocument(session.project, text(args, 'document'));
-  const updated = edit(page, session.project);
-  const project = replaceDocument(session.project, updated);
-  const before = countErrors(check(session, session.project).diagnostics);
-  const after = check(session, project);
-  const afterErrors = countErrors(after.diagnostics);
-  if (afterErrors > before) {
-    throw new ToolInputError(
-      `Not saved: the change adds ${String(afterErrors - before)} error(s).\n${diagnosticLines(
-        after.diagnostics.filter((d) => d.category === 'error'),
-      ).join('\n')}`,
-    );
-  }
-  await saveProjectFiles({
-    rootPath: session.rootPath,
-    project,
-    userSources: session.userSources,
+  return updateProjectComponentDocument(projectFileArg(args), (session) => {
+    const { page, collection } = findDocument(session.project, text(args, 'document'));
+    const updated = edit(page, session.project);
+    const project = {
+      ...session.project,
+      [collection]: session.project[collection]?.map((item) =>
+        item.id === page.id ? updated.page : item,
+      ),
+    };
+    const after = check(session, project);
+    const errors = after.diagnostics.filter((item) => item.category === 'error');
+    if (errors.length > 0) {
+      const cannotTypeCheck = errors.some(
+        (item) => item.source === 'model' || item.source === 'registry',
+      );
+      const before = new Map<string, number>();
+      for (const diagnostic of check(session, session.project).diagnostics) {
+        if (diagnostic.category !== 'error') continue;
+        const key = diagnosticKey(diagnostic, session.project);
+        before.set(key, (before.get(key) ?? 0) + 1);
+      }
+      const newErrors = errors.filter((diagnostic) => {
+        const key = diagnosticKey(diagnostic, project);
+        const previous = before.get(key) ?? 0;
+        if (previous === 0) return true;
+        before.set(key, previous - 1);
+        return false;
+      });
+      if (newErrors.length > 0 || cannotTypeCheck) {
+        const reported = cannotTypeCheck ? errors : newErrors;
+        throw new ToolInputError(
+          `Not saved. Resolve these errors before applying the change:\n${diagnosticLines(reported).join('\n')}`,
+        );
+      }
+    }
+    return {
+      project,
+      documentId: page.id,
+      result: {
+        saved: true,
+        result: updated.result,
+        diagnostics: diagnosticLines(after.diagnostics),
+      },
+    };
   });
-  return {
-    saved: true,
-    result: summarize(updated),
-    diagnostics: diagnosticLines(after.diagnostics),
-  };
 }
 
 function findNode(page: PageModel, id: string): ComponentNode {
@@ -149,8 +192,19 @@ const projectFileProperty = {
 } as const;
 const documentProperty = {
   type: 'string',
-  description: 'Page or reusable component, by name or stable ID.',
+  description: 'Page, reusable component or menu, by name or stable ID.',
 } as const;
+
+function readProject(args: Args) {
+  return loadProjectFiles(projectFileArg(args), { recoverPendingCleanup: false });
+}
+
+function setProperty(page: PageModel, node: ComponentNode, name: string, value: unknown, registry = componentRegistry) {
+  const registered = publicProperties(node.type, registry).find((property) => property.name === name);
+  if (!registered) throw new ToolInputError(`Unknown property "${name}" for ${node.type}.`);
+  const property = resolveDocumentProperty(page, node, registered);
+  return setDocumentProperty(page, node, property, value);
+}
 
 export const tools: readonly ToolDefinition[] = [
   {
@@ -159,16 +213,15 @@ export const tools: readonly ToolDefinition[] = [
     readOnly: true,
     inputSchema: {
       type: 'object',
-      properties: { category: { type: 'string' } },
+      properties: { category: { type: 'string' }, projectFile: projectFileProperty },
     },
-    handler: (args) => {
+    handler: async (args) => {
       const category = optionalText(args, 'category');
-      return Promise.resolve(
-        componentRegistry
+      const registry = args.projectFile === undefined ? componentRegistry : createProjectComponentRegistry((await readProject(args)).project.packages);
+      return registry
           .list()
           .filter((d) => category === undefined || d.palette.category === category)
-          .map((d) => ({ type: d.type, displayName: d.displayName, category: d.palette.category })),
-      );
+          .map((d) => ({ type: d.type, displayName: d.displayName, category: d.palette.category }));
     },
   },
   {
@@ -178,20 +231,21 @@ export const tools: readonly ToolDefinition[] = [
     readOnly: true,
     inputSchema: {
       type: 'object',
-      properties: { type: { type: 'string', description: 'For example WebButton.' } },
+      properties: { type: { type: 'string', description: 'For example WebButton.' }, projectFile: projectFileProperty },
       required: ['type'],
     },
-    handler: (args) => {
+    handler: async (args) => {
       const type = text(args, 'type');
-      if (!componentRegistry.has(type))
+      const registry = args.projectFile === undefined ? componentRegistry : createProjectComponentRegistry((await readProject(args)).project.packages);
+      if (!registry.has(type))
         throw new ToolInputError(`Unknown component type "${type}".`);
-      return Promise.resolve(describeComponent(type));
+      return describeComponent(type, registry);
     },
   },
   {
     name: 'webrad_get_project',
     description:
-      'Summarize a project: pages, reusable components, styles and the authored source files.',
+      'Summarize a project: pages, reusable components, menus, styles and authored source files.',
     readOnly: true,
     inputSchema: {
       type: 'object',
@@ -199,7 +253,7 @@ export const tools: readonly ToolDefinition[] = [
       required: ['projectFile'],
     },
     handler: async (args) => {
-      const { project, userSources } = await loadProjectFiles(projectFileArg(args));
+      const { project, userSources } = await readProject(args);
       return {
         name: project.name,
         entryPage: project.entryPage,
@@ -209,6 +263,7 @@ export const tools: readonly ToolDefinition[] = [
           components: p.components.length,
         })),
         reusableElements: project.reusableElements.map((r) => ({ id: r.id, name: r.name })),
+        menus: (project.menus ?? []).map((menu) => ({ id: menu.id, name: menu.name })),
         styles: project.styles.map((s) => s.name),
         sourceFiles: Object.keys(userSources),
       };
@@ -216,7 +271,7 @@ export const tools: readonly ToolDefinition[] = [
   },
   {
     name: 'webrad_get_document',
-    description: 'Read the component tree of a page or reusable component.',
+    description: 'Read the component tree of a page, reusable component or menu.',
     readOnly: true,
     inputSchema: {
       type: 'object',
@@ -224,8 +279,8 @@ export const tools: readonly ToolDefinition[] = [
       required: ['projectFile', 'document'],
     },
     handler: async (args) => {
-      const { project } = await loadProjectFiles(projectFileArg(args));
-      return findDocument(project, text(args, 'document'));
+      const { project } = await readProject(args);
+      return findDocument(project, text(args, 'document')).page;
     },
   },
   {
@@ -242,11 +297,10 @@ export const tools: readonly ToolDefinition[] = [
       required: ['projectFile', 'file'],
     },
     handler: async (args) => {
-      const { userSources } = await loadProjectFiles(projectFileArg(args));
+      const { userSources } = await readProject(args);
       const file = text(args, 'file');
-      const content = userSources[file];
-      if (content === undefined) throw new ToolInputError(`Source "${file}" not found.`);
-      return content;
+      if (!Object.hasOwn(userSources, file)) throw new ToolInputError(`Source "${file}" not found.`);
+      return userSources[file];
     },
   },
   {
@@ -260,7 +314,7 @@ export const tools: readonly ToolDefinition[] = [
       required: ['projectFile'],
     },
     handler: async (args) => {
-      const session = await loadProjectFiles(projectFileArg(args));
+      const session = await readProject(args);
       const result = check(session, session.project);
       return { success: result.success, diagnostics: diagnosticLines(result.diagnostics) };
     },
@@ -268,7 +322,7 @@ export const tools: readonly ToolDefinition[] = [
   {
     name: 'webrad_add_component',
     description:
-      'Add a registered component to a page or reusable component. Unknown properties are rejected. Saves the project.',
+      'Add a registered component to a page, reusable component or menu. Saves the project.',
     readOnly: false,
     inputSchema: {
       type: 'object',
@@ -278,44 +332,68 @@ export const tools: readonly ToolDefinition[] = [
         type: { type: 'string', description: 'Registered type, for example WebButton.' },
         name: { type: 'string', description: 'TypeScript identifier. Generated when omitted.' },
         parentId: { type: 'string', description: 'Container ID. Defaults to the document root.' },
-        props: { type: 'object', description: 'Initial property values.' },
+        props: {
+          type: 'object',
+          description: 'Initial editable values, including x, y, width, height and layout.',
+        },
       },
       required: ['projectFile', 'document', 'type'],
     },
     handler: (args) =>
-      applyToDocument(
-        args,
-        (page) => {
-          const type = text(args, 'type');
-          const definition = componentRegistry.get(type);
-          if (definition === undefined)
-            throw new ToolInputError(`Unknown component type "${type}".`);
-          const parentId = optionalText(args, 'parentId') ?? page.rootComponentId;
-          const parent = findNode(page, parentId);
-          if (!componentRegistry.require(parent.type).canHaveChildren) {
-            throw new ToolInputError(`Component "${parentId}" cannot contain children.`);
+      applyToDocument(args, (page, project) => {
+        const type = text(args, 'type');
+        const registry = createProjectComponentRegistry(project.packages);
+        if (!registry.has(type)) {
+          throw new ToolInputError(`Unknown component type "${type}".`);
+        }
+        const parentId = optionalText(args, 'parentId') ?? page.rootComponentId;
+        const parent = findNode(page, parentId);
+        const props = args.props;
+        if (
+          props !== undefined &&
+          (typeof props !== 'object' || props === null || Array.isArray(props))
+        ) {
+          throw new ToolInputError('"props" must be an object.');
+        }
+        const values = new Map<string, unknown>(Object.entries(props ?? {}));
+        const properties = publicProperties(type, registry);
+        const byName = new Map(properties.map((property) => [property.name, property]));
+        for (const key of values.keys()) {
+          const property = byName.get(key);
+          if (!property || !isWritableDocumentProperty(property)) {
+            throw new ToolInputError(`"${key}" is not an editable property of ${type}.`);
           }
-          const props = args.props;
-          if (
-            props !== undefined &&
-            (typeof props !== 'object' || props === null || Array.isArray(props))
-          ) {
-            throw new ToolInputError('"props" must be an object.');
-          }
-          const known = new Set(publicProperties(type).map((p) => p.name));
-          for (const key of Object.keys(props ?? {})) {
-            if (!known.has(key)) throw new ToolInputError(`Unknown property "${key}" for ${type}.`);
-          }
-          const node = componentRegistry.createComponent(type, {
-            parentId,
-            name: optionalText(args, 'name'),
-            existingNames: page.components.map((component) => component.name),
-            props: props as Record<string, unknown> | undefined,
-          });
-          return new AddComponentCommand(node, { parentId }).execute(page);
-        },
-        (updated) => ({ components: updated.components.map((c) => ({ id: c.id, name: c.name })) }),
-      ),
+        }
+        // Resolve contextual restrictions against the requested initial property values.
+        const added = addDocumentComponent(page, project.styles, type, parent, {
+          name: optionalText(args, 'name'),
+          props: Object.fromEntries(
+            properties
+              .filter(
+                (property) => (property.source ?? 'props') === 'props' && values.has(property.name),
+              )
+              .map(({ name }) => [name, values.get(name)]),
+          ),
+        }, registry);
+        let updated = added.page;
+        for (const property of properties) {
+          if (!values.has(property.name)) continue;
+          const node = findNode(updated, added.node.id);
+          updated = setDocumentProperty(
+            updated,
+            node,
+            resolveDocumentProperty(updated, node, property),
+            values.get(property.name),
+          );
+        }
+        return {
+          page: updated,
+          result: {
+            component: { id: added.node.id, name: added.node.name },
+            components: updated.components.map(({ id, name }) => ({ id, name })),
+          },
+        };
+      }),
   },
   {
     name: 'webrad_set_property',
@@ -334,29 +412,15 @@ export const tools: readonly ToolDefinition[] = [
       required: ['projectFile', 'document', 'componentId', 'property', 'value'],
     },
     handler: (args) =>
-      applyToDocument(
-        args,
-        (page) => {
-          const node = findNode(page, text(args, 'componentId'));
-          const property = text(args, 'property');
-          const definition = componentRegistry
-            .require(node.type)
-            .properties.find((p) => p.name === property);
-          const publicNames = new Set(publicProperties(node.type).map((p) => p.name));
-          if (
-            definition === undefined ||
-            !publicNames.has(property) ||
-            definition.readOnly === true
-          ) {
-            throw new ToolInputError(`"${property}" is not a writable property of ${node.type}.`);
-          }
-          if (definition.validateValue?.(args.value) === false) {
-            throw new ToolInputError(`Invalid value for "${property}".`);
-          }
-          return new ChangePropertyCommand(node.id, property, args.value).execute(page);
-        },
-        (updated) => ({ document: updated.name }),
-      ),
+      applyToDocument(args, (page, project) => {
+        if (!Object.hasOwn(args, 'value')) throw new ToolInputError('"value" is required.');
+        const node = findNode(page, text(args, 'componentId'));
+        const updated = setProperty(page, node, text(args, 'property'), args.value, createProjectComponentRegistry(project.packages));
+        return {
+          page: updated,
+          result: { document: updated.name, componentId: node.id },
+        };
+      }),
   },
   {
     name: 'webrad_remove_component',
@@ -372,10 +436,13 @@ export const tools: readonly ToolDefinition[] = [
       required: ['projectFile', 'document', 'componentId'],
     },
     handler: (args) =>
-      applyToDocument(
-        args,
-        (page) => new RemoveComponentCommand(text(args, 'componentId')).execute(page),
-        (updated) => ({ components: updated.components.length }),
-      ),
+      applyToDocument(args, (page) => {
+        const node = findNode(page, text(args, 'componentId'));
+        if (node.id === page.rootComponentId) {
+          throw new ToolInputError('The document root cannot be removed.');
+        }
+        const updated = new RemoveComponentCommand(node.id).execute(page);
+        return { page: updated, result: { components: updated.components.length } };
+      }),
   },
 ];

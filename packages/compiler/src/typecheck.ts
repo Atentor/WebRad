@@ -75,6 +75,7 @@ export function typecheckSources(
   packageRoot?: string,
   onProgress?: (phase: CompileProjectPhase) => void,
   assistantMethods: ReadonlyMap<string, readonly string[]> = new Map(),
+  componentDeclarations: ReadonlyMap<string, string> = new Map(),
 ): {
   readonly diagnostics: readonly CompileDiagnostic[];
   readonly sources: ReadonlyMap<string, string>;
@@ -242,6 +243,18 @@ export function typecheckSources(
     containingFile: string,
   ): ts.ResolvedModuleWithFailedLookupLocations => {
     if (isNodeBuiltin(specifier)) return { resolvedModule: undefined };
+    const declaration = componentDeclarations.get(specifier);
+    if (declaration !== undefined && packageBoundary.contains(declaration)) {
+      const extension = declaration.endsWith('.d.mts') ? ts.Extension.Dmts
+        : declaration.endsWith('.d.cts') ? ts.Extension.Dcts : ts.Extension.Dts;
+      return {
+        resolvedModule: {
+          resolvedFileName: declaration.replaceAll('\\', '/'),
+          extension,
+          isExternalLibraryImport: true,
+        },
+      };
+    }
     const isVirtual = virtualSources.has(canonicalPath(containingFile));
     const packageImport = !specifier.startsWith('.') && !path.isAbsolute(specifier);
     const resolutionFile =

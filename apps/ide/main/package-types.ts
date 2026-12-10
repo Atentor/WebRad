@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import type { WebRadProject } from '@webrad/project-model';
+import { componentPackageDeclarationPath, componentPackageSpecifier } from '@webrad/component-registry';
 import type { PackageTypesSnapshot } from '../shared/package-contracts';
 
 const cache = new Map<string, PackageTypesSnapshot>();
@@ -98,6 +99,34 @@ export function readPackageTypes(
   for (const name of Object.keys(project.packages?.dependencies ?? {}))
     capture(path.join(modules, name, 'package.json'));
   const queue: string[] = [];
+  for (const [name, { version, manifest }] of Object.entries(project.packages?.components ?? {})) {
+    const installed = files[`file:///node_modules/${name}/package.json`];
+    const metadata = installed === undefined ? undefined : JSON.parse(installed) as { name?: string; version?: string } | null;
+    if (metadata?.name !== name || metadata.version !== version) {
+      warnings.push(`Restore ${name}@${version} to load the component declarations.`);
+      continue;
+    }
+    for (const component of manifest.components) {
+      const declaration = componentPackageDeclarationPath(component.runtime);
+      const file = path.join(modules, name, declaration);
+      if (!permitted(file)) {
+        warnings.push(`Restore ${name} to load the declarations for ${component.type}.`);
+        continue;
+      }
+      const relative = path.relative(realpathSync(path.join(modules, name)), realpathSync(file));
+      if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        warnings.push(`Restore ${name} to load the declarations for ${component.type}.`);
+        continue;
+      }
+      const target = declaration.replace(/\.d\.([cm]?)ts$/u, '.$1js');
+      files[`file:///node_modules/${componentPackageSpecifier(component.type)}.d.ts`] =
+        `export * from ${JSON.stringify(`../../${name}/${target}`)};\n` +
+        (component.runtime.export === 'default'
+          ? `export { default } from ${JSON.stringify(`../../${name}/${target}`)};\n`
+          : '');
+      queue.push(file);
+    }
+  }
   const resolve = (name: string, containingFile: string): void => {
     const result = ts.resolveModuleName(
       name,
@@ -113,7 +142,10 @@ export function readPackageTypes(
         `No TypeScript declarations found for ${name}. Install its @types package when available; strict TypeScript reports untyped JavaScript imports.`,
       );
   };
-  for (const name of seeds) resolve(name, path.join(root, '__webrad_packages__.ts'));
+  for (const name of seeds) {
+    if (!Object.hasOwn(files, `file:///node_modules/${name}.d.ts`))
+      resolve(name, path.join(root, '__webrad_packages__.ts'));
+  }
   while (queue.length > 0) {
     const file = queue.shift();
     if (file === undefined || visited.has(file)) continue;

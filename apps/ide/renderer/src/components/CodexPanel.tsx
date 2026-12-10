@@ -550,7 +550,7 @@ export function CodexPanel(props: CodexPanelProps): ReactElement {
           status.models.length > 0 &&
           !assistant.selectedModel && (
             <p className="wr-codex-feedback" role="status">
-              The saved model is unavailable. Choose an available Terra or Sol model below.
+              The saved model is unavailable. Choose an available model below.
             </p>
           )}
         <div

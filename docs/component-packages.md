@@ -5,17 +5,13 @@ Inspector, code completion and generated applications. It is installed with the
 existing project packages (see [packages.md](packages.md)); the project keeps its
 version and lockfile in the `.wrproj`, so another machine restores it the same way.
 
-## Status
+## Install and use
 
-| Phase | Scope                                                                      | State |
-| ----- | -------------------------------------------------------------------------- | ----- |
-| 1     | Manifest schema, conversion to a registry definition, dynamic registration | Done  |
-| 2     | Discover, validate and register packages when a project opens or installs  | Open  |
-| 3     | Generic runtime adapter and typed instances for packaged components        | Open  |
-| 4     | Components tab, npm keyword search and a curated index with licensing      | Open  |
-| 5     | Designer code in a sandbox                                                 | Open  |
+1. Open **Project > Packages** and install the npm package by name and version.
+2. Find the component in the Designer palette and insert it. The Inspector shows the manifest's properties and events.
+3. Use the component by name in page or reusable code. Run **F9** to interact with it in the compiled application.
 
-Phase 1 adds no user interface. It is the data contract the later phases build on.
+On another machine, open the project and use **Restore dependencies** to install the locked browser modules and type declarations. The Designer can display saved components while dependencies are missing. To uninstall a component package, first delete its instances from the project.
 
 ## Manifest
 
@@ -66,7 +62,7 @@ strict: unknown keys are errors, and every error reports its path.
   margins, `visible`, `enabled`, layout item properties and so on) are rejected;
   the host adds them to every component.
 - **Events** are `OnPascalCase` and may declare a typed `detail`.
-- **Paths** in `runtime` are relative POSIX paths that cannot leave the package.
+- **Paths** in `runtime` are relative POSIX paths inside the package. Use a browser JavaScript module and a TypeScript declaration file. If `types` is omitted, WebRAD uses the adjacent `.d.ts`, `.d.mts` or `.d.cts` matching the module extension. The runtime and declaration files can be private files of the npm package.
 - **Visual only.** Version 1 does not accept nonvisual services.
 
 ## Registration
@@ -75,12 +71,43 @@ strict: unknown keys are errors, and every error reports its path.
 definition per component with `definitionFromComponentPackage` and registers all
 of them, or none: a collision or invalid definition leaves the registry unchanged.
 `unregisterComponentPackage(registry, packageName)` removes what a package
-provided, using the `origin` recorded on each definition. The registry stays a
-single shared instance; a project registers its packages when it opens and removes
-them when it closes, which is enough while the IDE edits one project at a time.
+provided, using the `origin` recorded on each definition. The Designer registers
+the catalog of the current project. Compilation and MCP use a registry scoped to
+the project being processed.
 
 Packaged components get no Project Styles entry yet (`supportsStyles: false`) and
 the generic Designer icon.
+
+## Runtime class
+
+The runtime export extends `WebComponent` from `@webrad/runtime`, accepts the `HTMLElement` supplied by WebRAD, and provides writable properties for the manifest fields. WebRAD applies saved properties after construction. Use `emit('OnRate', detail)` to dispatch the declared event. Export the event detail type from the same declaration module as the class.
+
+```ts
+import { WebComponent } from '@webrad/runtime';
+
+export interface AcmeRatingDetail {
+  readonly value: number;
+}
+
+export class AcmeRating extends WebComponent {
+  public mode: 'stars' | 'hearts' = 'stars';
+
+  public get value(): number {
+    return Number(this.element.textContent);
+  }
+
+  public set value(value: number) {
+    this.element.textContent = String(value);
+  }
+
+  public rate(value: number): void {
+    this.value = value;
+    this.emit('OnRate', { value } satisfies AcmeRatingDetail);
+  }
+}
+```
+
+Keep `@webrad/runtime` as an import in the published JavaScript. The application supplies that module and reuses the mounted object when authored code accesses `AcmeRating1` or `this.AcmeRating1`.
 
 ## Security
 
@@ -91,17 +118,13 @@ privileges:
 - install with `--ignore-scripts`; the lockfile pins every version;
 - read and validate the manifest in the main process and send only validated data to
   the renderer;
-- show publisher, version and license before installing;
-- run Designer code only in a sandbox (phase 5).
+- render a generic component box in the Designer using manifest metadata.
 
 ## Distribution
 
-Both channels are planned. Public npm packages are discovered by the
-`webrad-component` keyword through the existing Packages dialog. A curated index, a
-JSON catalog hosted by WebRAD, lists compatible versions and carries commercial or
-licensed components; its license check happens at install time. The manifest should
-gain an `engines.webrad` range before either channel ships, so the IDE can refuse an
-incompatible package.
+Publish component packages through npm and install them through the existing
+Packages dialog. A dedicated catalog and a compatibility range for WebRAD versions
+are future work.
 
 ## Phase 5: Designer code in a sandbox
 

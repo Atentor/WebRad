@@ -1,4 +1,5 @@
-import { createProjectFromTemplate, type ProjectTemplateId } from '@webrad/component-registry';
+import { createProjectComponentRegistry, createProjectFromTemplate, type ProjectTemplateId } from '@webrad/component-registry';
+import { discoverComponentPackages } from './component-packages';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -488,6 +489,7 @@ async function saveProjectFilesUnlocked(
   rootPath: string,
 ): Promise<ProjectSession> {
   const project = parseProject(request.project);
+  const registry = project.packages?.components ? createProjectComponentRegistry(project.packages) : undefined;
   const manifest = projectToManifest(project);
   const projectFilePath = await resolveInsideProjectSecure(
     rootPath,
@@ -550,6 +552,7 @@ async function saveProjectFilesUnlocked(
       relativePath: descriptor.generatedFile,
       targetPath: await resolveInsideProjectSecure(rootPath, descriptor.generatedFile),
       content: generatePageSource(page, {
+        registry,
         menus: project.menus,
         graphQLOperations: project.settings.graphQLOperations,
       }),
@@ -623,6 +626,7 @@ async function saveProjectFilesUnlocked(
       relativePath: generatedPath,
       targetPath: await resolveInsideProjectSecure(rootPath, generatedPath),
       content: generateReusableElementSource(reusableElement, {
+        registry,
         menus: project.menus,
         graphQLOperations: project.settings.graphQLOperations,
       }),
@@ -785,19 +789,28 @@ export async function saveProjectFiles(request: SaveProjectRequest): Promise<Pro
   return withRootOperation(rootPath, () => saveProjectFilesUnlocked(request, rootPath));
 }
 
-async function loadProjectFilesUnlocked(projectFilePath: string): Promise<ProjectSession> {
+async function loadProjectFilesUnlocked(
+  projectFilePath: string,
+  recoverPendingCleanup: boolean,
+  manifestContents?: string,
+  pageSnapshots?: Map<string, string>,
+): Promise<ProjectSession> {
   const absoluteProjectFile = path.resolve(projectFilePath);
   const rootPath = path.dirname(absoluteProjectFile);
-  const manifest = deserializeProjectManifest(await fs.readFile(absoluteProjectFile, 'utf8'));
+  const manifest = deserializeProjectManifest(
+    manifestContents ?? (await fs.readFile(absoluteProjectFile, 'utf8')),
+  );
   validateManifestProjectName(manifest, absoluteProjectFile);
   validateCanonicalDescriptors(manifest);
-  await tryApplyPendingCleanup(rootPath, manifest);
+  if (recoverPendingCleanup) await tryApplyPendingCleanup(rootPath, manifest);
   const pages: PageModel[] = [];
   const userSources: Record<string, string> = {};
 
   for (const descriptor of manifest.pages) {
     const pagePath = await resolveInsideProjectSecure(rootPath, descriptor.pageFile);
-    const page = deserializePage(await fs.readFile(pagePath, 'utf8'));
+    const pageContents = await fs.readFile(pagePath, 'utf8');
+    pageSnapshots?.set(descriptor.id, pageContents);
+    const page = deserializePage(pageContents);
     pages.push(page);
     const sourceKey = sourcePathFor(page);
     try {
@@ -842,6 +855,9 @@ async function loadProjectFilesUnlocked(projectFilePath: string): Promise<Projec
     );
   }
   let project = assembleProject(manifest, pages);
+  if (project.packages !== undefined) {
+    project = { ...project, packages: await discoverComponentPackages(rootPath, project.packages, false) };
+  }
   const previousEntry = pages.find((page) => page.id === project.entryPage);
   if (previousEntry !== undefined && previousEntry.name !== 'index') {
     const oldKey = sourcePathFor(previousEntry);
@@ -875,11 +891,188 @@ async function loadProjectFilesUnlocked(projectFilePath: string): Promise<Projec
   return { rootPath, projectFilePath: absoluteProjectFile, project, userSources };
 }
 
-export async function loadProjectFiles(projectFilePath: string): Promise<ProjectSession> {
+export async function loadProjectFiles(
+  projectFilePath: string,
+  { recoverPendingCleanup = true }: { readonly recoverPendingCleanup?: boolean } = {},
+): Promise<ProjectSession> {
   const absoluteProjectFile = path.resolve(projectFilePath);
   return withRootOperation(path.dirname(absoluteProjectFile), () =>
-    loadProjectFilesUnlocked(absoluteProjectFile),
+    loadProjectFilesUnlocked(absoluteProjectFile, recoverPendingCleanup),
   );
+}
+
+interface ComponentDocumentWrite {
+  readonly modelPath: string;
+  readonly modelContents: string;
+  readonly previousModel: string;
+  readonly generatedPath: string;
+  readonly generatedContents: string;
+}
+
+async function resolveComponentDocumentOutput(rootPath: string, relativePath: string): Promise<string> {
+  const target = await resolveInsideProjectSecure(rootPath, relativePath);
+  const expected = path.resolve(await fs.realpath(rootPath), relativePath);
+  if (pathKey(target) !== pathKey(expected)) {
+    throw new Error(`Component edits cannot replace the linked file "${relativePath}".`);
+  }
+  return target;
+}
+
+async function componentDocumentWrite(
+  session: ProjectSession,
+  manifestContents: string,
+  pageSnapshots: ReadonlyMap<string, string>,
+  project: WebRadProject,
+  documentId: string,
+): Promise<ComponentDocumentWrite> {
+  const manifest = deserializeProjectManifest(manifestContents);
+  const options = {
+    menus: project.menus,
+    graphQLOperations: project.settings.graphQLOperations,
+    registry: project.packages?.components ? createProjectComponentRegistry(project.packages) : undefined,
+  };
+  const page = project.pages.find((item) => item.id === documentId);
+  const descriptor = manifest.pages.find((item) => item.id === documentId);
+  const previousModel = pageSnapshots.get(documentId);
+  if (page && descriptor && previousModel !== undefined) {
+    const modelPath = await resolveComponentDocumentOutput(session.rootPath, descriptor.pageFile);
+    const original = deserializePage(previousModel);
+    // Keep legacy entry-page names paired with their existing authored class and file.
+    const persisted =
+      page.name === original.name
+        ? page
+        : {
+            ...page,
+            name: original.name,
+            components: page.components.map((node) =>
+              node.id === page.rootComponentId ? { ...node, name: original.name } : node,
+            ),
+          };
+    return {
+      modelPath,
+      modelContents: serializePage(persisted),
+      previousModel,
+      generatedPath: await resolveComponentDocumentOutput(
+        session.rootPath,
+        descriptor.generatedFile,
+      ),
+      generatedContents: generatePageSource(persisted, options),
+    };
+  }
+
+  const reusable = project.reusableElements.find((item) => item.id === documentId);
+  const originalReusable = manifest.reusableElements.find((item) => item.id === documentId);
+  if (reusable && originalReusable) {
+    return {
+      modelPath: session.projectFilePath,
+      modelContents: serializeProjectManifest({
+        ...manifest,
+        reusableElements: manifest.reusableElements.map((item) =>
+          item.id === documentId ? reusable : item,
+        ),
+      }),
+      previousModel: manifestContents,
+      generatedPath: await resolveComponentDocumentOutput(
+        session.rootPath,
+        reusableGeneratedSourcePathFor(originalReusable),
+      ),
+      generatedContents: generateReusableElementSource(reusable, options),
+    };
+  }
+
+  const menu = project.menus?.find((item) => item.id === documentId);
+  const originalMenu = manifest.menus?.find((item) => item.id === documentId);
+  if (menu && originalMenu) {
+    return {
+      modelPath: session.projectFilePath,
+      modelContents: serializeProjectManifest({
+        ...manifest,
+        menus: manifest.menus?.map((item) => (item.id === documentId ? menu : item)),
+      }),
+      previousModel: manifestContents,
+      generatedPath: await resolveComponentDocumentOutput(
+        session.rootPath,
+        `menus/${originalMenu.name}.generated.ts`,
+      ),
+      generatedContents: generateMenuSource(menu),
+    };
+  }
+  throw new Error('The edited document is not owned by this project.');
+}
+
+/** Keep the read, edit and write in the same project queue and preserve authored files. */
+export async function updateProjectComponentDocument<T>(
+  projectFilePath: string,
+  edit: (
+    session: ProjectSession,
+  ) => { readonly project: WebRadProject; readonly documentId: string; readonly result: T },
+): Promise<T> {
+  const absoluteProjectFile = path.resolve(projectFilePath);
+  const rootPath = path.dirname(absoluteProjectFile);
+  return withRootOperation(rootPath, async () => {
+    const manifestPath = await resolveComponentDocumentOutput(
+      rootPath,
+      path.basename(absoluteProjectFile),
+    );
+    const manifestContents = await fs.readFile(manifestPath, 'utf8');
+    const pageSnapshots = new Map<string, string>();
+    const session = await loadProjectFilesUnlocked(
+      absoluteProjectFile,
+      false,
+      manifestContents,
+      pageSnapshots,
+    );
+    const { project, documentId, result } = edit(session);
+    const validatedProject = parseProject(project);
+    const write = await componentDocumentWrite(
+      { ...session, projectFilePath: manifestPath },
+      manifestContents,
+      pageSnapshots,
+      validatedProject,
+      documentId,
+    );
+    const previousGenerated = (await exists(write.generatedPath))
+      ? await fs.readFile(write.generatedPath)
+      : null;
+    if (
+      (await fs.readFile(manifestPath, 'utf8')) !== manifestContents ||
+      (write.modelPath !== manifestPath &&
+        (await fs.readFile(write.modelPath, 'utf8')) !== write.previousModel)
+    ) {
+      throw new Error('The project changed during editing. Retry with the saved project.');
+    }
+    const manifest = deserializeProjectManifest(manifestContents);
+    const componentPackages = validatedProject.packages?.components;
+    const catalogChanged = componentPackages !== undefined &&
+      JSON.stringify(componentPackages) !== JSON.stringify(manifest.packages?.components);
+    const modelIsManifest = write.modelPath === manifestPath;
+    const updatedManifest = catalogChanged
+      ? serializeProjectManifest({
+          ...(modelIsManifest ? deserializeProjectManifest(write.modelContents) : manifest),
+          packages: validatedProject.packages,
+        })
+      : undefined;
+    const rollback: RollbackEntry[] = [
+      { targetPath: write.generatedPath, previousContent: previousGenerated },
+    ];
+    await writeUtf8(write.generatedPath, write.generatedContents);
+    try {
+      if (updatedManifest !== undefined && !modelIsManifest) {
+        await writeUtf8(manifestPath, updatedManifest);
+        rollback.push({ targetPath: manifestPath, previousContent: Buffer.from(manifestContents) });
+      }
+      await writeUtf8(write.modelPath, modelIsManifest ? (updatedManifest ?? write.modelContents) : write.modelContents);
+    } catch (error) {
+      const rollbackErrors = await restoreWrites(rollback);
+      if (rollbackErrors.length > 0) {
+        throw new AggregateError([error, ...rollbackErrors], 'Could not restore the previous project files.', {
+          cause: error,
+        });
+      }
+      throw error;
+    }
+    return result;
+  });
 }
 
 export async function createProjectFiles(

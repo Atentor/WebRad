@@ -5,7 +5,10 @@ import type { Plugin } from 'esbuild';
 import { browserPackageError, createPackageBoundary, isNodeBuiltin } from './package-resolution.js';
 
 /** Delegate package semantics to esbuild, then enforce the authorized filesystem boundary. */
-export function projectPackagesPlugin(packageRoot: string | undefined): Plugin {
+export function projectPackagesPlugin(
+  packageRoot: string | undefined,
+  componentModules: ReadonlyMap<string, string> = new Map(),
+): Plugin {
   const boundary = createPackageBoundary(packageRoot);
   const resolving = {};
   return {
@@ -14,6 +17,9 @@ export function projectPackagesPlugin(packageRoot: string | undefined): Plugin {
       build.onResolve({ filter: /.*/ }, async (args) => {
         if (args.pluginData === resolving || args.kind === 'entry-point') return undefined;
         if (args.namespace !== 'webrad' && args.namespace !== 'file') return undefined;
+        const componentModule = componentModules.get(args.path);
+        if (componentModule !== undefined && boundary.contains(componentModule))
+          return { path: componentModule, namespace: 'file' };
         if (
           (args.kind === 'url-token' || args.kind === 'import-rule') &&
           /^(?:data:|https?:|#)/.test(args.path)

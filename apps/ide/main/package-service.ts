@@ -9,6 +9,8 @@ import {
   type WebRadProject,
 } from '@webrad/project-model';
 import { z } from 'zod';
+import { createProjectComponentRegistry } from '@webrad/component-registry';
+import { discoverComponentPackages } from './component-packages';
 import type {
   InstalledPackage,
   PackageOperationRequest,
@@ -177,6 +179,12 @@ export async function runPackageOperation(
     project.packages?.dependencies[request.name ?? ''] === undefined
   )
     throw new Error('Only direct installed project dependencies can be updated or removed.');
+  const previousRegistry = createProjectComponentRegistry(project.packages);
+  const packageInstances = [...project.pages, ...project.reusableElements, ...(project.menus ?? [])]
+    .flatMap((document) => document.components)
+    .filter((node) => previousRegistry.get(node.type)?.origin !== undefined);
+  if (request.action === 'remove' && packageInstances.some((node) => previousRegistry.get(node.type)?.origin?.package === request.name))
+    throw new Error(`Remove the components from ${request.name} in Designer before uninstalling it.`);
   const toolchain = await detectNpmToolchain(true);
   if (!toolchain.available) throw new Error(toolchain.message);
   signal.throwIfAborted();
@@ -201,6 +209,7 @@ export async function runPackageOperation(
   const originalManifest = await fs.readFile(packagePath, 'utf8');
   const originalLock = originalPackages?.lockfile ?? null;
   let logTail = '';
+  let npmSucceeded = false;
   try {
     if (originalLock === null) await fs.rm(lockPath, { force: true });
     const result = await executeNpm(
@@ -219,6 +228,7 @@ export async function runPackageOperation(
       throw new Error(
         `NPM exited with code ${String(result.code)}${result.signal === null ? '' : ` (${result.signal})`}.\n${logTail}`,
       );
+    npmSucceeded = true;
     const manifest = z
       .object({ dependencies: z.record(NpmPackageNameSchema, NpmPackageVersionSchema).optional() })
       .parse(JSON.parse(await fs.readFile(packagePath, 'utf8')) as unknown);
@@ -227,7 +237,25 @@ export async function runPackageOperation(
       dependencies: manifest.dependencies ?? {},
       lockfile: await fs.readFile(lockPath, 'utf8'),
     });
-    const updated = parseProject({ ...project, packages });
+    const discovered = await discoverComponentPackages(request.rootPath, packages);
+    const registry = createProjectComponentRegistry(discovered);
+    for (const node of packageInstances) {
+      const definition = registry.get(node.type);
+      if (definition === undefined || definition.origin?.package !== previousRegistry.get(node.type)?.origin?.package)
+        throw new Error(`The new package version no longer provides ${node.type}, which is used in this project.`);
+      const properties = new Map(definition.properties.map((property) => [property.name, property]));
+      for (const name of previousRegistry.get(node.type)?.packageRuntime?.properties ?? []) {
+        if (!Object.hasOwn(node.props, name)) continue;
+        const property = properties.get(name);
+        if (property === undefined || property.validateValue?.(node.props[name]) === false)
+          throw new Error(`The new package version cannot use the saved value of ${node.name}.${name}.`);
+      }
+      for (const event of Object.keys(node.events)) {
+        if (!definition.events.some(({ name }) => name === event))
+          throw new Error(`The new package version no longer provides ${node.name}.${event}.`);
+      }
+    }
+    const updated = parseProject({ ...project, packages: discovered });
     const state = await packageStatus(request.rootPath, updated, false);
     if (
       request.action !== 'remove' &&
@@ -252,11 +280,25 @@ export async function runPackageOperation(
     if (originalLock === null) await fs.rm(lockPath, { force: true });
     else await fs.writeFile(lockPath, originalLock, 'utf8');
     await saveProjectFiles({ ...request, project: originalProject });
-    invalidatePackageTypes(request.rootPath);
     const cancelled = signal.aborted;
-    const message = cancelled
+    let message = cancelled
       ? 'Package operation cancelled. The manifest was preserved; restore dependencies before the next build if installation was interrupted.'
       : redactPackageLog(error instanceof Error ? error.message : String(error));
+    if (npmSucceeded && originalLock !== null && !cancelled) {
+      try {
+        const restored = await executeNpm(
+          toolchain,
+          npmOperationArguments({ action: 'restore' }, request.rootPath, true),
+          request.rootPath,
+          AbortSignal.timeout(60_000),
+          (stream, raw) => progress({ requestId: request.requestId, phase: 'running', stream, message: redactPackageLog(raw) }),
+        );
+        if (restored.code !== 0) throw new Error('NPM could not restore the previous dependency tree.');
+      } catch {
+        message += '\nThe previous lockfile was saved. Use Restore dependencies to recover the installed files.';
+      }
+    }
+    invalidatePackageTypes(request.rootPath);
     progress({ requestId: request.requestId, phase: 'complete', message });
     return {
       success: false,

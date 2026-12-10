@@ -55,7 +55,7 @@ export async function runCodexPanelSmoke(
       const aligned = header instanceof HTMLElement && tabs instanceof HTMLElement &&
         Math.abs(header.getBoundingClientRect().bottom - tabs.getBoundingClientRect().bottom) <= 1;
       const allowedModels = [...model.options].every((option) =>
-        !option.value || /^gpt-6\\.1-(terra|sol)(?:$|-)/.test(option.value));
+        !option.value || /^gpt-6\\.(?:1-(?:terra|sol)|2-(?:sol|astra))(?:$|-)/i.test(option.value));
       return button.getAttribute('aria-pressed') === 'true' && send.disabled &&
         allowedModels && aligned && usageVisible && inUpperGroup && minimalChrome &&
         button.querySelector('svg')?.getAttribute('data-brand-icon') === 'openai' &&

@@ -31,26 +31,57 @@ claude mcp add webrad -- node out/mcp-server/webrad-mcp.mjs --allow-writes
 | `webrad_list_components`  | read   | Registered component types, optionally by palette category |
 | `webrad_get_component`    | read   | Public properties, defaults, options and events of a type  |
 | `webrad_get_project`      | read   | Pages, reusable components, styles and authored sources    |
-| `webrad_get_document`     | read   | Component tree of a page or reusable component             |
+| `webrad_get_document`     | read   | Component tree of a page, reusable component or menu       |
 | `webrad_read_source`      | read   | An authored TypeScript file                                |
 | `webrad_check_project`    | read   | Model, registry and strict TypeScript diagnostics          |
 | `webrad_add_component`    | write  | Add a registered component                                 |
 | `webrad_set_property`     | write  | Set one public, writable property                          |
 | `webrad_remove_component` | write  | Remove a component and its children                        |
 
+Pass `projectFile` to `webrad_list_components` or `webrad_get_component` to
+include the component types declared by that project's installed packages.
+
 Projects are addressed by the absolute path of their `.wrproj` file. Documents
-are addressed by name or stable ID.
+are addressed by name or stable ID. Use the ID returned by `webrad_get_project`
+when more than one document uses the same name.
+
+To add a button, call `webrad_add_component` with these arguments:
+
+```json
+{
+  "projectFile": "C:/Projects/Orders/Orders.wrproj",
+  "document": "index",
+  "type": "WebButton",
+  "name": "SaveButton",
+  "props": { "caption": "Save", "x": 24, "y": 32, "width": 140 }
+}
+```
+
+The result includes the added component's ID. Pass that ID as `componentId`
+to `webrad_set_property` with `property` and `value`, or to
+`webrad_remove_component` to remove the component and its children. Use
+`webrad_get_component` to discover editable values. The active layout can
+make some position and layout fields read-only.
 
 ## Safety model
 
-- Edits run the same reversible Designer commands as the IDE, so component IDs,
-  layout and defaults follow the Registry. Unknown, internal and read-only
-  properties are rejected.
-- A write is checked before saving with the compiler's `checkProjectTypes`. It is
-  refused if it adds errors; the response lists them.
-- Saving uses the IDE's atomic project writer, which only touches files owned by
-  the project and keeps authored TypeScript intact.
+- The standalone server and the IDE's Codex assistant share component
+  insertion and property editing rules. Bounds, responsive layout and property
+  values are stored in their respective Project Model fields. The root is
+  protected against removal.
+- The server checks the candidate before saving. It rejects new errors,
+  including when the total error count stays the same, and rejects candidates
+  with model or registry errors that prevent TypeScript checking.
+- Component edits use the IDE's project file handling and update the edited
+  document's model and generated source. For reusable components and menus,
+  the model is stored in the project manifest. Authored TypeScript stays on
+  disk as it was.
 - Stdout carries only the protocol. Writes are opt-in per server process.
+
+Inside the IDE, use **Codex assistant** to add, edit or remove components in the
+active document. It uses the open project's current state and presents a
+proposal for review. Applying the proposal puts the changes in Designer
+history so they can be undone. Save normally to persist them.
 
 ## Limitations
 
@@ -59,6 +90,6 @@ are addressed by name or stable ID.
   Save or close the project in the IDE first, then reopen it to see the edit.
 - Renaming components and editing authored TypeScript are not supported yet. They
   need the AST-based edits in `@webrad/language`.
-- Styles, menus, assets and packages are read-only.
-- There is no project locking against concurrent IDE saves beyond the file-level
-  serialization inside one process.
+- Styles, assets, packages and menu definitions themselves are read-only.
+- Reads and saves are serialized within a server process. Avoid editing the
+  same project concurrently through another server instance or the IDE.

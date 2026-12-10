@@ -198,6 +198,9 @@ export interface ComponentDefinition {
   readonly legacyProperties?: readonly string[];
   /** Set for components that were installed from a package; built-in types omit it. */
   readonly origin?: { readonly package: string; readonly version: string };
+  readonly packageRuntime?: import('@webrad/project-model').ComponentPackageComponent['runtime'] & {
+    readonly properties: readonly string[];
+  };
   /** Project integrations required by this component, shown in the Inspector when inactive. */
   readonly inspectorIntegrationRequirements?: readonly {
     readonly integration: 'restgo';

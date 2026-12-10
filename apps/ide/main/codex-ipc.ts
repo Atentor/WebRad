@@ -238,7 +238,7 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
           ? {
               message:
                 modelError ??
-                'GPT-6.1 Terra and Sol are not in this Codex model catalog. Update Codex or check your account access.',
+                'This Codex catalog has no supported models. Update Codex or check your account access.',
             }
           : {}),
       };

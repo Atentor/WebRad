@@ -21,6 +21,13 @@ tab whose page was deleted.
 
 Keys use letters, digits, `_` and `-` and must be unique in the control.
 
+In **Configure Tabs**, use **Tab layout** to place the tab strip at the top,
+bottom, left or right of the page area. Alignment controls where tabs sit along
+the strip and can make them fill the available space. Compact density reduces
+tab height and padding. For example, choose **Left**, **Start**, and **Compact**
+for a vertical navigation rail. The layout applies to static tabs and tabs
+opened at runtime.
+
 ## Properties
 
 | Property         | Default | Meaning                                                             |
@@ -86,7 +93,10 @@ and they are not exposed through `page.params`.
 
 The default style `Default PageTabs` adds `tabsActiveColor`, `tabsInactiveColor`,
 `tabsLineColor` and `tabsIndicatorThickness` to the usual text, background and
-border properties. Existing projects receive the style when they are opened.
+border properties. The default frame uses the project theme's surface and
+border. The selected tab uses the theme's primary color and a tinted background.
+Projects receive the current default when their style library has no Page Tabs
+default. Previously saved styles retain their project values.
 
 ## Limits
 

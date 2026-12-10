@@ -19,7 +19,7 @@ import {
 import { WebLogin } from './login.js';
 import { createDefaultWebLoginConfiguration, parseWebLoginConfiguration } from './login-model.js';
 import { createDefaultWebMenuConfiguration, parseWebMenuConfiguration } from './menu-model.js';
-import type { WebComponent } from './component.js';
+import { WebComponent } from './component.js';
 import {
   WebToggle,
   WebButton,
@@ -358,6 +358,43 @@ function popupChildrenHost(component: WebPopup): HTMLElement {
 }
 
 export const runtimeComponentRegistry = new RuntimeComponentRegistry();
+
+const mountedPackageComponents = new WeakMap<HTMLElement, WebComponent>();
+
+/** Registers a browser component supplied by an installed package. */
+export function registerPackageComponent<T extends WebComponent>(
+  type: string,
+  Component: new (element: HTMLElement) => T,
+  properties: readonly Extract<keyof T, string>[],
+  defaults: Readonly<Record<string, unknown>>,
+): void {
+  runtimeComponentRegistry.register<T>(type, {
+    createElement: elementFactory('div'),
+    createComponent: (element) => {
+      const component = new Component(element);
+      if (!(component instanceof WebComponent) || component.element !== element)
+        throw new TypeError(`${type} must extend WebComponent and use the supplied element.`);
+      mountedPackageComponents.set(element, component);
+      return component;
+    },
+    applyProperties: (component, node) => {
+      applyCommon(component, node);
+      for (const property of properties) {
+        const value = Object.hasOwn(node.props, property) ? node.props[property] : defaults[property];
+        if (!(property in component) || !Reflect.set(component, property, structuredClone(value)))
+          throw new TypeError(`Cannot set ${type}.${property}.`);
+      }
+    },
+    disposeOnUnmount: true,
+  });
+}
+
+/** Returns the package instance already mounted for this element. */
+export function getMountedPackageComponent<T extends WebComponent>(element: HTMLElement): T {
+  const component = mountedPackageComponents.get(element);
+  if (component === undefined) throw new Error('The packaged component has not been mounted.');
+  return component as T;
+}
 
 runtimeComponentRegistry
   .register<WebLogin>('WebLogin', {
@@ -700,23 +737,25 @@ runtimeComponentRegistry
       component.navigateInTabs = readBooleanProperty(node, 'navigateInTabs', true);
       component.persistTabs = readBooleanProperty(node, 'persistTabs', true);
       component.syncUrl = readBooleanProperty(node, 'syncUrl', true);
-      const configuration = node.props.tabsConfig;
+      const configuration = isPageTabsConfiguration(node.props.tabsConfig)
+        ? node.props.tabsConfig
+        : undefined;
       const legacyPage = readStringProperty(node, 'initialPage');
+      const layout = configuration?.layout;
       // The page is attached and the router registered after mounting returns.
       queueMicrotask(() => {
         if (component.element.isConnected)
           component.applyConfiguration(
-            isPageTabsConfiguration(configuration) && configuration.tabs.length > 0
+            configuration !== undefined && configuration.tabs.length > 0
               ? configuration
-              : legacyPage === ''
-                ? { tabs: [], activeKey: null }
-                : // Older projects stored one page name, shown as a fixed first tab.
-                  {
-                    tabs: [
-                      { key: legacyPage, pageId: legacyPage, caption: legacyPage, closable: false },
-                    ],
-                    activeKey: legacyPage,
-                  },
+              : {
+                  // Older projects stored one page name, shown as a fixed first tab.
+                  tabs: legacyPage === ''
+                    ? []
+                    : [{ key: legacyPage, pageId: legacyPage, caption: legacyPage, closable: false }],
+                  activeKey: legacyPage || null,
+                  ...(layout === undefined ? {} : { layout }),
+                },
           );
       });
     },

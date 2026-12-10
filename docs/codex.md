@@ -5,6 +5,10 @@ page, reusable component or menu. Codex proposes native WebRAD components,
 responsive layout, structured visual styles and typed event methods. Inspect
 the proposal before applying it to the project.
 
+Component proposals use the same insertion and property rules as the standalone
+MCP server, including position, size and responsive layout. The IDE applies
+proposals to the open document and records them in Designer history.
+
 The assistant's instructions identify [the official WebRAD documentation](https://webrad.atentor.com/docs)
 as the reference for documentation and examples. This supplies the reference URL;
 it does not fetch the website or add its contents to the request. Registered
@@ -20,10 +24,11 @@ components and generated public API declarations remain the implementation contr
 2. Select **Sign in with ChatGPT** and complete the browser flow. WebRAD uses
    a separate Codex profile; it does not read authentication tokens from another
    editor or ask you to paste credentials into the project.
-3. Choose **GPT-6.1 Terra** or **GPT-6.1 Sol** and **Reasoning effort** in the composer.
-   Choices come from Codex `model/list`; unavailable models or effort levels are
-   not silently replaced. The catalog describes client capabilities; successful
-   inference is required to establish account access to a selected model.
+3. In the composer, choose an available model and its **Reasoning effort**.
+   WebRAD supports **GPT-6.2 Sol**, **GPT-6.2 Astra**, **GPT-6.1 Terra** and
+   **GPT-6.1 Sol**. The model list and each model's reasoning options come from
+   the connected Codex catalog. If a saved model is unavailable, choose
+   another model in the composer. Successful inference confirms account access.
 4. Open a visual document and enter a request. **Enter** sends it;
    **Shift+Enter** inserts a newline. **Stop** cancels generation or review.
 

@@ -527,6 +527,32 @@ export async function runStylesWorkspaceSmoke(
   options.log(
     'renderer Message Dialog Styles preview passed: icon, message, actions, close control and variant-specific color',
   );
+  await selectStyle(window, 'Default PageTabs');
+  await ready(
+    window,
+    `(() => {
+      const tabs = document.querySelector('.wr-style-preview-frame .wr-webpagetabs');
+      const strip = tabs?.querySelector('.wr-page-tabs-strip');
+      const active = strip?.querySelector('[data-webrad-active="true"]');
+      const inactive = strip?.querySelector('[data-webrad-active="false"]');
+      const close = inactive?.querySelector('.wr-page-tabs-close');
+      if (!tabs || !strip || !active || !inactive || !close) return false;
+      const activePaint = getComputedStyle(active);
+      const inactivePaint = getComputedStyle(inactive);
+      const framePaint = getComputedStyle(tabs);
+      return active.querySelector('[role="tab"]')?.textContent === 'Home' &&
+        inactive.querySelector('[role="tab"]')?.textContent === 'Details' &&
+        getComputedStyle(strip).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        activePaint.backgroundColor !== inactivePaint.backgroundColor &&
+        activePaint.borderBottomColor === activePaint.color &&
+        framePaint.borderTopStyle === 'solid' && parseFloat(framePaint.borderTopLeftRadius) > 0 &&
+        close.getBoundingClientRect().width === 24 && close.getBoundingClientRect().height === 24 &&
+        strip.scrollWidth <= strip.clientWidth;
+    })()`,
+  );
+  options.log(
+    'renderer Page Tabs style preview passed: themed frame, transparent strip, active background and indicator, close size and fitted captions',
+  );
   await selectStyle(window, 'Default Popup');
   await assertDefaultFilters(window);
   const essentialCount = await propertyCount(window);

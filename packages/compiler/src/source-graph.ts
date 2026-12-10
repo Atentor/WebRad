@@ -2,7 +2,7 @@ import pdfSources from './pdf-lib-sources.generated.json';
 import shakaSources from './shaka-sources.generated.json';
 import path from 'node:path';
 
-import { embeddedComponentStyleCatalog, type ComponentRegistry } from '@webrad/component-registry';
+import { componentPackageSpecifier, embeddedComponentStyleCatalog, type ComponentRegistry } from '@webrad/component-registry';
 import {
   pageClassName,
   resolveMenuDocument,
@@ -243,12 +243,16 @@ function createEntrySource(
   );
   const confirm = usesRuntimeGlobal(userSources, 'Confirm');
   const message = usesRuntimeGlobal(userSources, 'Message');
+  const packaged = registry.list().flatMap(({ type, packageRuntime, defaults }) =>
+    packageRuntime !== undefined && componentTypes.has(type) ? [{ type, runtime: packageRuntime, defaults }] : [],
+  );
   return `import './theme-bootstrap';
 import {
   ${confirm ? 'Confirm,' : ''}
   ${restGo ? 'configureRestGo,' : ''}
   ${message ? 'Message,' : ''}
   Navigate as RuntimeNavigate,
+  ${packaged.length ? 'registerPackageComponent,' : ''}
   ${restGo ? 'RestGO,' : ''}
   WebPageRouter,
   ${repeatingGroups ? 'setRepeatingGroupReusableFactory,' : ''}
@@ -264,6 +268,7 @@ import type {
 } from '@webrad/runtime';
 ${pageImports}
 ${reusableImports}
+${packaged.map(({ type, runtime }, index) => `import { ${runtime.export} as WebRadPackageComponent${index} } from ${JSON.stringify(componentPackageSpecifier(type))};`).join('\n')}
 ${(project.menus ?? []).map((menu, index) => `import { ${pageClassName(menu.name)} as WebRadMenu${String(index)} } from './menus/${menu.name}';`).join('\n')}
 import './app.css';
 ${componentTypes.has('WebVideoPlayer') ? "import 'shaka-player/dist/controls.css';" : ''}
@@ -282,6 +287,8 @@ ${reusableFactories}
 const menuFactories: ReadonlyMap<string, RuntimeMenuFactory> = new Map<string, RuntimeMenuFactory>([
 ${(project.menus ?? []).map((menu, index) => `  [${JSON.stringify(menu.id)}, (element: HTMLElement) => new WebRadMenu${String(index)}(element)],`).join('\n')}
 ]);
+
+${packaged.map(({ type, runtime, defaults }, index) => `registerPackageComponent(${JSON.stringify(type)}, WebRadPackageComponent${index}, ${JSON.stringify(runtime.properties)}, ${JSON.stringify(defaults)});`).join('\n')}
 
 ${
   repeatingGroups

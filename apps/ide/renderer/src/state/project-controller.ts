@@ -1,4 +1,4 @@
-import { type ProjectTemplateId } from '@webrad/component-registry';
+import { componentRegistry, createProjectComponentRegistry, type ProjectTemplateId } from '@webrad/component-registry';
 import {
   addComponentStyle,
   applyDefaultComponentStyle,
@@ -124,6 +124,7 @@ export class ProjectController {
   #projectOperationRevision = 0;
   #restoreTask: Promise<ProjectSession | null> | null = null;
   #editRevision = 0;
+  #componentPackages = '{}';
 
   public constructor(bridge: WebRadBridge) {
     this.#bridge = bridge;
@@ -900,6 +901,16 @@ export class ProjectController {
   }
 
   #emit(): void {
+    const packages = this.#snapshot.project?.packages;
+    const componentPackages = JSON.stringify(packages?.components ?? {});
+    if (this.#componentPackages !== componentPackages) {
+      const definitions = createProjectComponentRegistry(packages).list().filter((definition) => definition.origin !== undefined);
+      for (const definition of componentRegistry.list()) {
+        if (definition.origin !== undefined) componentRegistry.unregister(definition.type);
+      }
+      componentRegistry.registerMany(definitions);
+      this.#componentPackages = componentPackages;
+    }
     for (const listener of this.#listeners) listener();
   }
 }

@@ -1,6 +1,7 @@
 import { codexProjectIdentity } from './codex-context-session';
 import ts from 'typescript';
-import { componentRegistry, resolveInspectorLayoutProperty } from '@webrad/component-registry';
+import { createProjectComponentRegistry } from '@webrad/component-registry';
+import { isWritableDocumentProperty, resolveDocumentProperty } from '../shared/component-edits';
 import {
   generateMenuTypings,
   generateNavigationTypings,
@@ -73,6 +74,7 @@ function runtimeContext(): NonNullable<typeof runtimeApi> {
 
 export function createCodexContext(request: CodexGenerateRequest, project: WebRadProject) {
   const { page, kind } = codexDocument(project, request.documentId);
+  const componentRegistry = createProjectComponentRegistry(project.packages);
   const catalog = componentRegistry
     .list()
     .filter((definition) => definition.type !== 'WebHtml')
@@ -83,7 +85,7 @@ export function createCodexContext(request: CodexGenerateRequest, project: WebRa
       canHaveChildren: definition.canHaveChildren,
       defaults: redactCodexData(definition.defaults),
       properties: definition.properties
-        .filter((property) => !property.readOnly)
+        .filter(isWritableDocumentProperty)
         .map((property) => ({
           name: property.name,
           type: property.type,
@@ -103,6 +105,7 @@ export function createCodexContext(request: CodexGenerateRequest, project: WebRa
     }));
   const menu = project.menus?.find((item) => item.id === page.id);
   const generationOptions = {
+    registry: componentRegistry,
     menus: project.menus,
     graphQLOperations: project.settings.graphQLOperations,
   };
@@ -117,11 +120,9 @@ export function createCodexContext(request: CodexGenerateRequest, project: WebRa
     activePropertyRestrictions: page.components.flatMap((node) => {
       const definition = componentRegistry.get(node.type);
       if (!definition) return [];
-      const parentMode = page.components.find((parent) => parent.id === node.parentId)?.layout
-        .container.mode;
       const properties = definition.properties.flatMap((property) => {
-        if (property.readOnly) return [];
-        const resolved = resolveInspectorLayoutProperty(property, node, parentMode);
+        if (!isWritableDocumentProperty(property)) return [];
+        const resolved = resolveDocumentProperty(page, node, property);
         if (!resolved.readOnly && !property.readOnlyWhen?.(node.props)) return [];
         return [
           {

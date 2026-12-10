@@ -658,6 +658,11 @@ ${WEB_BUTTON_ICON_TYPINGS};
       readonly visible?: boolean;
     }[];
     readonly activeKey: string | null;
+    readonly layout?: {
+      readonly position: 'top' | 'bottom' | 'left' | 'right';
+      readonly alignment: 'start' | 'center' | 'end' | 'stretch';
+      readonly density: 'comfortable' | 'compact';
+    };
   }
   export interface WebPageTabsEventDetail {
     readonly key: string;
@@ -873,6 +878,13 @@ ${WEB_BUTTON_ICON_TYPINGS};
   }
 
   export const runtimeComponentRegistry: RuntimeComponentRegistry;
+  export function registerPackageComponent<T extends WebComponent>(
+    type: string,
+    component: new (element: HTMLElement) => T,
+    properties: readonly Extract<keyof T, string>[],
+    defaults: Readonly<Record<string, unknown>>,
+  ): void;
+  export function getMountedPackageComponent<T extends WebComponent>(element: HTMLElement): T;
 
   export function expandReusableElements(model: RuntimePageModel): RuntimePageModel;
 

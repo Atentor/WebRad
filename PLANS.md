@@ -1,5 +1,19 @@
 # WebRAD delivery plan
 
+## Codex GPT-6.2
+
+Accept GPT-6.2 Sol and Astra from the connected Codex catalog alongside
+GPT-6.1 Terra and Sol. The composer uses each catalog entry's reasoning options
+and keeps saved model selections. Updated the Codex panel smoke's accepted
+model options. Validation was not requested.
+
+## Main branch integration
+
+Restore the renderer stylesheet boundary between Page Tabs and Data Grid.
+Materialize the protected Page Tabs and Message Dialog styles independently
+when loading projects and preserve the existing style IDs. Synchronize the
+embedded runtime sources and declarations from the merged source tree.
+
 ## Floating Menu
 
 The registered tray component shares the Menu item editor and browser panel.
@@ -43,18 +57,37 @@ static tab configuration dialog (`tabsConfig`), Project Styles (`Default PageTab
 plus four tab style properties), configured-tab Designer preview, session
 persistence and `tab_<name>` URL sync, and `Navigate()` interception for pages
 shown in tabs. See [docs/page-tabs.md](docs/page-tabs.md). Validation was not run
-(not requested); existing tests that count default styles may need updating.
+(not requested).
+
+The static-tab dialog uses the same list and detail layout as the Data Grid
+editor. It groups startup options, stacks the panes on narrow windows, and
+keeps Save and Cancel visible while the editor scrolls. Both Electron runners
+require the Page Tabs configuration smoke result. Validation was not requested.
+
+Configure Tabs stores the strip position, alignment, and density for Designer
+and runtime. The editor smoke checks the saved controls and canvas rail.
+
+Page Tabs shares a compact, transparent strip across Designer, Styles, and the browser.
+The default preset uses theme colors and a rounded frame. The Styles smoke
+checks the frame, active treatment, close control, and caption fit.
+
 ## Component packages (2026-12-07)
 
-Design in [docs/component-packages.md](docs/component-packages.md). Phase 1 is
-implemented: the `webrad.component.json` schema in `@webrad/project-model`,
-`definitionFromComponentPackage`, `registerComponentPackage` and
-`unregisterComponentPackage` in `@webrad/component-registry`, and an optional
-`origin` on component definitions. Phases 2 to 5 (discovery on project open, generic
-runtime adapter and typed instances, the Components tab with npm and an index, and a
-sandboxed Designer view) are open. Validation was not run beyond a throwaway check of
-the schema and registration; no automated tests exist for this module yet.
+Visual component packages are available through Project > Packages. The package
+manager discovers manifests and stores their metadata with the locked versions.
+The Designer palette and Inspector use the current project's definitions. Monaco
+and compiled applications use the package class and TypeScript declarations.
+The dedicated catalog and sandboxed custom Designer rendering remain open.
+The native Packages smoke covers discovery, insertion, Monaco and F9. It was
+updated without running validation. See [Component packages](docs/component-packages.md).
 
+## MCP component editing
+
+Share component insertion and property editing between the stdio server and
+Codex proposals. Persist geometry and responsive layout in their Project Model
+fields. Reject newly introduced diagnostics by identity and preserve authored
+TypeScript during standalone saves. Keep IDE proposals in the existing review
+and undo workflow. Validation was not run.
 
 ## RestGO SQL syntax in the packaged editor
 

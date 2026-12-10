@@ -1,4 +1,4 @@
-import { defaultComponentRegistry } from '@webrad/component-registry';
+import { componentPackageSpecifier, defaultComponentRegistry } from '@webrad/component-registry';
 import { currentRowHandlerType, ensureEventHandler } from '@webrad/language';
 import { menuSourcePath, pageClassName, type WebRadProject } from '@webrad/project-model';
 import { virtualAbsolutePath } from './source-graph.js';
@@ -9,6 +9,7 @@ export function assistantEventCheckSources(
   input: ReadonlyMap<string, string>,
   project: WebRadProject,
   bindingsByFile: CheckProjectTypesOptions['assistantEvents'],
+  registry = defaultComponentRegistry,
 ): ReadonlyMap<string, string> {
   const sources = new Map(input);
   for (const [fileName, bindings] of Object.entries(bindingsByFile ?? {})) {
@@ -26,7 +27,7 @@ export function assistantEventCheckSources(
     for (const [index, binding] of bindings.entries()) {
       const node = document.components.find((item) => item.id === binding.componentId);
       if (!node) throw new Error('The event component was removed from this proposal.');
-      const definition = defaultComponentRegistry.require(node.type);
+      const definition = registry.require(node.type);
       const events =
         definition.eventsForNode?.(node, {
           document,
@@ -42,6 +43,8 @@ export function assistantEventCheckSources(
         fileName,
         componentName: node.name,
         componentType: node.type,
+        componentModule: definition.packageRuntime ? componentPackageSpecifier(node.type) : undefined,
+        componentExport: definition.packageRuntime?.export,
         eventName: event.name,
         handlerName: expected,
         eventType: event.eventType,

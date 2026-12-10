@@ -79,9 +79,10 @@ export function ToolPalette({
     () => new Set(),
   );
   const normalizedSearch = normalizeSearchValue(search);
+  const definitions = registry.list();
   const categories = useMemo(
-    () => groupByCategory(registry.list(), normalizedSearch, allowNonvisual),
-    [allowNonvisual, normalizedSearch, registry],
+    () => groupByCategory(definitions, normalizedSearch, allowNonvisual),
+    [allowNonvisual, definitions, normalizedSearch],
   );
   const toggleCategory = (category: string): void => {
     setCollapsedCategories((current) => {

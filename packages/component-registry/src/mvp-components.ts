@@ -2081,8 +2081,8 @@ const webPageTabs: ComponentDefinition = {
       tabsConfig: {
         schemaVersion: 1,
         tabs: [
-          { key: 'first', pageId: 'preview', caption: 'First', closable: false },
-          { key: 'second', pageId: 'preview', caption: 'Second', closable: true },
+          { key: 'first', pageId: 'preview', caption: 'Home', closable: false },
+          { key: 'second', pageId: 'preview', caption: 'Details', closable: true },
         ],
         activeKey: 'first',
       },

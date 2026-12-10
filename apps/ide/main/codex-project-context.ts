@@ -1,6 +1,6 @@
 import path from 'node:path';
 import ts from 'typescript';
-import { componentRegistry, getComponentInternalProperties } from '@webrad/component-registry';
+import { createProjectComponentRegistry, getComponentInternalProperties, type ComponentRegistry } from '@webrad/component-registry';
 import { menuSourcePath, type PageModel, type WebRadProject } from '@webrad/project-model';
 import type { CodexContextSummary, CodexGenerateRequest } from '../shared/codex-contracts';
 import { codexDocument } from '../shared/codex-project-edits';
@@ -8,7 +8,7 @@ import { codexSourceOutline, codexSourceSnapshot, redactCodexData } from './code
 
 const CONTEXT_LIMIT = 1_200_000;
 
-function publicDocument(document: PageModel): unknown {
+function publicDocument(document: PageModel, componentRegistry: ComponentRegistry): unknown {
   return redactCodexData({
     ...document,
     components: document.components.map((node) => {
@@ -79,6 +79,7 @@ export function buildProjectContext(
   foundation: Readonly<Record<string, unknown>>,
 ): { readonly data: Readonly<Record<string, unknown>>; readonly summary: CodexContextSummary } {
   const active = codexDocument(project, request.documentId);
+  const componentRegistry = createProjectComponentRegistry(project.packages);
   const source = request.userSources[active.sourcePath];
   if (source === undefined)
     throw new Error(
@@ -120,7 +121,7 @@ export function buildProjectContext(
   const data = {
     ...foundation,
     ide: { name: 'WebRAD', role: 'development-environment' },
-    activeDocument: publicDocument(active.page),
+    activeDocument: publicDocument(active.page, componentRegistry),
     documentKind: active.kind,
     sourcePath: active.sourcePath,
     authoredSource: codexSourceSnapshot(active.sourcePath, source),
@@ -230,7 +231,7 @@ export function buildProjectContext(
       return rank(left.page.id) - rank(right.page.id);
     });
   for (const { page, kind } of supplemental) {
-    if (append(documentDetails, { kind, coverage: 'full', document: publicDocument(page) }))
+    if (append(documentDetails, { kind, coverage: 'full', document: publicDocument(page, componentRegistry) }))
       continue;
     const structure = {
       id: page.id,

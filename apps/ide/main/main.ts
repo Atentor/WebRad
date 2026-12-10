@@ -64,6 +64,7 @@ import {
   runRestGoSettingsSmoke,
 } from './restgo-smoke';
 import { runChartsConfigurationSmoke, runDataGridConfigurationSmoke } from './data-grid-smoke';
+import { runPageTabsConfigurationSmoke } from './page-tabs-smoke';
 import { runRepeatingGroupCalculationSmoke } from './repeating-group-smoke';
 import { runTimerSmoke } from './timer-smoke';
 import { runIconSmoke, runLineSmoke } from './icon-smoke';
@@ -2445,6 +2446,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   await captureDesignerSmokeScreenshot(window);
   await runRestGoPageEventsSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runDataGridConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
+  await runPageTabsConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runRepeatingGroupCalculationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runChartsConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runTimerSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });

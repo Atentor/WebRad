@@ -27,7 +27,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isRequest(value: unknown): value is JsonRpcRequest {
-  return isRecord(value) && value.jsonrpc === '2.0' && typeof value.method === 'string';
+  if (!isRecord(value) || value.jsonrpc !== '2.0' || typeof value.method !== 'string') return false;
+  const id = value.id;
+  return (
+    id === undefined ||
+    id === null ||
+    typeof id === 'string' ||
+    (typeof id === 'number' && Number.isFinite(id))
+  );
 }
 
 function send(message: unknown): void {
@@ -44,7 +51,9 @@ function fail(id: string | number | null | undefined, code: number, message: str
 
 function toolResult(value: unknown, isError: boolean): unknown {
   return {
-    content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }],
+    content: [
+      { type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value ?? null) },
+    ],
     isError,
   };
 }
@@ -61,6 +70,7 @@ export function serve(
 
   async function handle(request: JsonRpcRequest): Promise<void> {
     const { id, method } = request;
+    if (id === undefined) return;
     switch (method) {
       case 'initialize': {
         const requested = isRecord(request.params) ? request.params.protocolVersion : undefined;
@@ -88,15 +98,23 @@ export function serve(
         });
         return;
       case 'tools/call': {
-        const params = isRecord(request.params) ? request.params : {};
-        const tool = typeof params.name === 'string' ? byName.get(params.name) : undefined;
+        const params = request.params;
+        if (!isRecord(params) || typeof params.name !== 'string') {
+          fail(id, -32602, 'Expected a tool name.');
+          return;
+        }
+        const tool = byName.get(params.name);
         if (tool === undefined) {
           fail(id, -32602, 'Unknown tool.');
           return;
         }
-        const args = isRecord(params.arguments) ? params.arguments : {};
+        const args = params.arguments;
+        if (args !== undefined && !isRecord(args)) {
+          fail(id, -32602, 'Tool arguments must be an object.');
+          return;
+        }
         try {
-          reply(id, toolResult(await tool.handler(args), false));
+          reply(id, toolResult(await tool.handler(args ?? {}), false));
         } catch (error) {
           // Tool failures are results the model can read and correct, not protocol errors.
           const message = error instanceof Error ? error.message : String(error);
@@ -108,8 +126,7 @@ export function serve(
         return;
       }
       default:
-        // Notifications (no id) are ignored; unknown requests are rejected.
-        if (id !== undefined) fail(id, -32601, `Method not found: ${method}`);
+        fail(id, -32601, `Method not found: ${method}`);
     }
   }
 
@@ -123,10 +140,14 @@ export function serve(
       fail(null, -32700, 'Parse error');
       return;
     }
-    if (!isRequest(message)) return;
-    queue = queue.then(() => handle(message)).catch(() => undefined);
+    if (!isRequest(message)) {
+      fail(null, -32600, 'Invalid request.');
+      return;
+    }
+    const request = message;
+    queue = queue
+      .then(() => handle(request))
+      .catch(() => fail(request.id, -32603, 'Internal error.'));
   });
-  lines.on('close', () => {
-    void queue.then(() => process.exit(0));
-  });
+  // Let Node drain queued requests and stdout on EOF.
 }

@@ -385,6 +385,7 @@ function createDefaultLayout(definition: ComponentDefinition): RegisteredCompone
 
 export class ComponentRegistry {
   readonly #definitions = new Map<string, ComponentDefinition>();
+  #snapshot: readonly ComponentDefinition[] | undefined;
 
   public constructor(definitions: Iterable<ComponentDefinition> = []) {
     this.registerMany(definitions);
@@ -397,6 +398,7 @@ export class ComponentRegistry {
       throw new DuplicateComponentTypeError(registered.type);
     }
     this.#definitions.set(registered.type, deepFreeze(copyDefinition(registered)));
+    this.#snapshot = undefined;
     return this;
   }
 
@@ -406,11 +408,14 @@ export class ComponentRegistry {
   }
 
   public unregister(type: string): boolean {
-    return this.#definitions.delete(type);
+    const removed = this.#definitions.delete(type);
+    if (removed) this.#snapshot = undefined;
+    return removed;
   }
 
   public clear(): void {
     this.#definitions.clear();
+    this.#snapshot = undefined;
   }
 
   public has(type: string): boolean {
@@ -428,7 +433,7 @@ export class ComponentRegistry {
   }
 
   public list(): readonly ComponentDefinition[] {
-    return [...this.#definitions.values()];
+    return (this.#snapshot ??= Object.freeze([...this.#definitions.values()]));
   }
 
   public listByCategory(category: string): readonly ComponentDefinition[] {

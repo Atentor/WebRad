@@ -446,12 +446,17 @@ function materializeProjectDefaults(input: unknown): unknown {
       ['WebPopup'],
       palette.success ? palette.data : [],
     ).styles;
+    const messageDialogStyles = materializeComponentDefaultStyle(
+      candidate.id,
+      toastStyles,
+      'WebMessageDialog',
+      ['WebToast'],
+      palette.success ? palette.data : [],
+    ).styles;
     styles = normalizeDefaultStyleFonts(
       materializeComponentDefaultStyle(
         candidate.id,
-        toastStyles,
-        'WebMessageDialog',
-        ['WebToast'],
+        messageDialogStyles,
         'WebPageTabs',
         ['WebProgressBar'],
         palette.success ? palette.data : [],

@@ -1,0 +1,74 @@
+.wr-modal.wr-page-tabs-configuration-dialog {
+  width: min(780px, 100%);
+  max-height: min(720px, calc(100vh - 48px));
+}
+
+.wr-page-tabs-configuration-dialog .wr-modal-header {
+  align-items: center;
+}
+
+.wr-page-tabs-configuration-dialog .wr-modal-eyebrow {
+  overflow-wrap: anywhere;
+}
+
+.wr-page-tabs-configuration-dialog .wr-data-grid-column-option {
+  align-content: center;
+}
+
+.wr-page-tabs-configuration-dialog .wr-data-grid-column-option > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-page-tabs-configuration-dialog .wr-data-grid-column-card > header h3 {
+  max-width: 100%;
+  flex: 1;
+}
+
+.wr-page-tabs-configuration-dialog .wr-data-grid-column-card > header > div {
+  flex: none;
+  max-width: 100%;
+}
+
+.wr-page-tabs-configuration-dialog :is(input, select)[aria-invalid='true'] {
+  border-color: var(--wr-danger);
+}
+
+.wr-page-tabs-configuration-dialog .wr-page-tabs-key-hint,
+.wr-page-tabs-configuration-dialog .wr-modal-error {
+  margin: 0;
+}
+
+.wr-page-tabs-configuration-dialog .wr-page-tabs-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+  gap: 8px;
+}
+
+.wr-page-tabs-configuration-dialog .wr-page-tabs-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wr-page-tabs-empty .wr-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--wr-muted-text);
+}
+
+.wr-page-tabs-empty .wr-modal-description {
+  margin: 0;
+}
+
+.wr-page-tabs-configuration-dialog .wr-modal-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+@media (max-width: 760px) {
+  .wr-modal.wr-page-tabs-configuration-dialog {
+    max-height: min(720px, calc(100vh - 24px));
+  }
+}

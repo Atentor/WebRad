@@ -25,6 +25,7 @@ export interface BundleOptions {
   readonly sources: ReadonlyMap<string, string>;
   readonly entryPath: string;
   readonly packageRoot?: string;
+  readonly componentModules?: ReadonlyMap<string, string>;
   readonly outputDirectory: string;
   readonly minify: boolean;
   readonly sourcemap: boolean;
@@ -77,7 +78,7 @@ function runtimeCandidatePaths(importer: string, specifier: string): readonly st
 }
 
 function virtualPlugin(options: BundleOptions): Plugin {
-  const selectedRuntimeEntry = selectRuntimeExports(
+  const selectedRuntimeEntry = options.componentModules?.size ? runtimeSources['index.ts'] : selectRuntimeExports(
     options.sources,
     options.entryPath,
     runtimeSources,
@@ -246,7 +247,7 @@ export async function bundleSources(options: BundleOptions): Promise<BundleResul
     minify: options.minify,
     outdir: path.join(options.outputDirectory, 'assets'),
     platform: 'browser',
-    plugins: [projectPlugin, projectPackagesPlugin(options.packageRoot)],
+    plugins: [projectPlugin, projectPackagesPlugin(options.packageRoot, options.componentModules)],
     nodePaths: [],
     conditions: ['browser'],
     sourcemap: options.sourcemap ? 'external' : false,

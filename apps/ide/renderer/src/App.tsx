@@ -393,6 +393,19 @@ export function App(): ReactElement {
     output: false,
   });
   const project = projectState.project;
+  const packageCatalog = JSON.stringify(project?.packages?.components ?? {});
+  const previousPackageCatalog = useRef({ projectId: project?.id, catalog: packageCatalog });
+  useEffect(() => {
+    const previous = previousPackageCatalog.current;
+    previousPackageCatalog.current = { projectId: project?.id, catalog: packageCatalog };
+    if (previous.projectId !== project?.id || previous.catalog === packageCatalog) return;
+    const previousEntries = Object.entries(JSON.parse(previous.catalog) as Record<string, unknown>);
+    const currentEntries = JSON.parse(packageCatalog) as Record<string, unknown>;
+    if (previousEntries.some(([name, entry]) => JSON.stringify(entry) !== JSON.stringify(currentEntries[name]))) {
+      designerController.clear();
+      setSelectedPaletteType(null);
+    }
+  }, [designerController, packageCatalog, project?.id]);
   const menuPrivilegeBaseUrl = project?.settings.restGo.enabled
     ? project.settings.restGo.baseUrl.trim()
     : '';
@@ -2489,6 +2502,7 @@ export function App(): ReactElement {
     menuConfiguratorComponent !== null ||
     loginConfiguratorComponent !== null ||
     dataGridConfiguratorComponent !== null ||
+    pageTabsConfiguratorComponent !== null ||
     repeatingGroupConfiguratorComponent !== null ||
     reportBuilderComponent !== null ||
     (currentRowBindingsComponent !== null && currentRowBindingsGroup !== undefined) ||

@@ -1,17 +1,6 @@
+import { componentPackageSpecifier, createProjectComponentRegistry, resetComponentStyleOverrides } from '@webrad/component-registry';
+import { RemoveComponentCommand } from '@webrad/designer';
 import {
-  componentRegistry,
-  resetComponentStyleOverrides,
-  resolveInspectorLayoutProperty,
-  type ComponentPropertyDefinition,
-} from '@webrad/component-registry';
-import {
-  AddComponentCommand,
-  ChangeLayoutPropertyCommand,
-  ChangePropertyCommand,
-  RemoveComponentCommand,
-} from '@webrad/designer';
-import {
-  applyDefaultComponentStyle,
   bindComponentEvent,
   createComponentStyle,
   menuSourcePath,
@@ -27,7 +16,12 @@ import {
 } from '@webrad/project-model';
 import { applyAssistantMethods } from '@webrad/language';
 import type { CodexPlan, CodexProposal } from './codex-contracts';
-import { responsiveLayoutPropertyReference } from './layout-property';
+import {
+  addDocumentComponent,
+  assertDocumentPropertyValue,
+  resolveDocumentProperty,
+  setDocumentProperty,
+} from './component-edits';
 import {
   assertNoCodexPrivatePlaceholder,
   readCodexJsonValue,
@@ -68,24 +62,6 @@ export function replaceCodexDocument(
   });
 }
 
-function checkedValue(
-  property: ComponentPropertyDefinition,
-  value: unknown,
-  props: Readonly<Record<string, unknown>>,
-): void {
-  if (
-    property.readOnly ||
-    property.readOnlyWhen?.(props) ||
-    property.type === 'designer-action' ||
-    property.type === 'page-parameters'
-  ) {
-    throw new Error(`"${property.name}" is not an editable component property.`);
-  }
-  if (property.validateValue && !property.validateValue(value)) {
-    throw new Error(`Invalid value for "${property.name}".`);
-  }
-}
-
 export function prepareCodexEdits(
   project: WebRadProject,
   documentId: string,
@@ -95,6 +71,7 @@ export function prepareCodexEdits(
   candidate: WebRadProject;
 } {
   const document = codexDocument(project, documentId);
+  const componentRegistry = createProjectComponentRegistry(project.packages);
   let page = document.page;
   const styles = [...project.styles];
   const createdStyles: ComponentStyleModel[] = [];
@@ -159,52 +136,21 @@ export function prepareCodexEdits(
       components: page.components.map((item) => (item.id === node.id ? node : item)),
     };
   };
-  const changeLayout = (
-    node: ComponentNode,
-    property: ComponentPropertyDefinition,
-    value: unknown,
-  ): void => {
-    const resolved = resolveInspectorLayoutProperty(
-      property,
-      node,
-      page.components.find((item) => item.id === node.parentId)?.layout.container.mode,
-    );
-    if (resolved.readOnly)
-      throw new Error(resolved.description ?? 'This layout property is read-only.');
-    const reference = responsiveLayoutPropertyReference(resolved);
-    if (!reference) throw new Error('The registered layout property has no persisted field.');
-    if (reference.target === 'bounds') {
-      replaceNode({ ...node, bounds: { ...node.bounds, [reference.field]: value } });
-    } else {
-      page = new ChangeLayoutPropertyCommand(
-        node.id,
-        reference.target,
-        reference.field,
-        value,
-      ).execute(page);
-    }
-  };
   for (const operation of plan.operations) {
     if (operation.kind === 'add') {
       const definition = componentRegistry.require(operation.componentType);
       if (['WebPage', 'WebHtml'].includes(definition.type))
         throw new Error(`Codex cannot insert ${definition.type}.`);
       const parent = resolve(operation.parent);
-      if (!componentRegistry.require(parent.type).canHaveChildren)
-        throw new Error(`${parent.name} cannot contain components.`);
-      const node = applyDefaultComponentStyle(
-        componentRegistry.createComponent(operation.componentType, {
-          name: operation.name,
-          existingNames: page.components,
-          parentId: parent.id,
-          x: operation.x,
-          y: operation.y,
-          width: operation.width,
-          height: operation.height,
-        }),
-        styles,
-      );
-      page = new AddComponentCommand(node, { parentId: parent.id }).execute(page);
+      const added = addDocumentComponent(page, styles, operation.componentType, parent, {
+        name: operation.name,
+        x: operation.x,
+        y: operation.y,
+        width: operation.width,
+        height: operation.height,
+      }, componentRegistry);
+      page = added.page;
+      const { node } = added;
       changes.push(`Add ${definition.displayName} “${node.name}” to ${parent.name}`);
       continue;
     }
@@ -214,53 +160,13 @@ export function prepareCodexEdits(
       case 'property': {
         const registered = definition.properties.find((item) => item.name === operation.property);
         if (!registered) throw new Error(`${node.type}.${operation.property} is not registered.`);
-        const property = resolveInspectorLayoutProperty(
-          registered,
-          node,
-          page.components.find((item) => item.id === node.parentId)?.layout.container.mode,
-        );
+        const property = resolveDocumentProperty(page, node, registered);
         const value = readCodexPropertyValue(
           property,
           operation.valueJson,
           `${node.name}.${operation.property}`,
         );
-        checkedValue(property, value, node.props);
-        const source = property.source ?? 'props';
-        if (
-          node.id === page.rootComponentId &&
-          ['width', 'height', 'caption'].includes(property.name)
-        ) {
-          if (property.name === 'caption') {
-            if (typeof value !== 'string') throw new Error('A document caption must be text.');
-            page = { ...page, caption: value };
-            replaceNode({ ...node, props: { ...node.props, caption: value } });
-          } else {
-            if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
-              throw new Error('Document dimensions must be positive numbers.');
-            page = { ...page, [property.name]: value };
-            replaceNode({ ...node, bounds: { ...node.bounds, [property.name]: value } });
-          }
-        } else if (source === 'layout-container' || source === 'layout-item') {
-          changeLayout(node, property, value);
-        } else if (source === 'bounds') {
-          replaceNode({ ...node, bounds: { ...node.bounds, [property.name]: value } });
-        } else if (source === 'props') {
-          page = new ChangePropertyCommand(node.id, property.name, value).execute(page);
-          if (
-            property.type === 'color' &&
-            ['backgroundColor', 'borderColor', 'color'].includes(property.name)
-          ) {
-            const previous = node.props.webradPaintOverrides;
-            const overrides = Array.isArray(previous)
-              ? previous.filter((item): item is string => typeof item === 'string')
-              : [];
-            page = new ChangePropertyCommand(node.id, 'webradPaintOverrides', [
-              ...new Set([...overrides, property.name]),
-            ]).execute(page);
-          }
-        } else {
-          throw new Error('Codex cannot change document identities or names.');
-        }
+        page = setDocumentProperty(page, node, property, value);
         changes.push(`Set ${node.name}.${operation.property}`);
         break;
       }
@@ -278,8 +184,7 @@ export function prepareCodexEdits(
           operation.valueJson,
           `${node.name}.${operation.property}`,
         );
-        checkedValue(property, value, node.props);
-        changeLayout(node, property, value);
+        page = setDocumentProperty(page, node, resolveDocumentProperty(page, node, property), value);
         changes.push(`Adjust ${node.name} layout: ${operation.property}`);
         break;
       }
@@ -292,12 +197,11 @@ export function prepareCodexEdits(
           if (!property) {
             throw new Error(`The active layout controls ${node.name}.${coordinate}.`);
           }
-          const resolved = resolveInspectorLayoutProperty(
-            property,
+          assertDocumentPropertyValue(
             node,
-            page.components.find((item) => item.id === node.parentId)?.layout.container.mode,
+            resolveDocumentProperty(page, node, property),
+            operation[coordinate],
           );
-          checkedValue(resolved, operation[coordinate], node.props);
         }
         replaceNode({
           ...node,
@@ -359,6 +263,8 @@ export function prepareCodexEdits(
     throw new Error('Save or reopen the document to restore its authored TypeScript source.');
   const allowedTypeImports = new Set([
     `./${page.name}.generated`,
+    ...componentRegistry.list().filter((definition) => definition.packageRuntime !== undefined)
+      .map((definition) => componentPackageSpecifier(definition.type)),
     ...(project.sourceFiles ?? []).map((file) => `../${projectSourceFilePath(file).slice(0, -3)}`),
   ]);
   const sourceAfter = applyAssistantMethods(sourceBefore, pageClassName(page.name), plan.methods, {

@@ -109,6 +109,25 @@ and stretch the Label with start alignment. Both runners require
 `renderer Designer nested responsive layout passed:` with the minimum Group
 width and equal content host and Label widths.
 
+## Page Tabs configuration
+
+Both Electron runners require `renderer Page Tabs configuration passed:`.
+Open Configure Tabs from the Inspector and add two tabs. Check the list and
+selected tab editor side by side at desktop width and stacked at 390 px, with
+visible Save and Cancel actions and no horizontal overflow. Select tabs with
+the keyboard, edit a caption and key, change the options, and reorder them. Verify
+the saved order and initial tab in the project, then remove a tab and cancel.
+Reopening must show both saved tabs. Remove the temporary component and save
+the isolated fixture before continuing.
+
+Save a right-side strip with End alignment and Compact density. Verify the
+rail geometry and density in Designer and the three values after reopening.
+
+Both runners also require `renderer Page Tabs style preview passed:`. Open
+Default PageTabs in Styles and check the rounded frame, transparent strip,
+active background and indicator, close control size, and both captions fitting
+in the preview.
+
 ## Data Grid configuration tabs
 
 The Data Grid configuration smoke opens on Data source, edits Appearance
@@ -682,7 +701,8 @@ including alignment of the chat header divider with the editor view tabs,
 two visible account quota tracks in the footer,
 and reopening an archived conversation through the history control,
 with registered conversation and trash SVGs instead of fallback stars,
-empty-prompt send protection, both selectors, allowed Terra/Sol catalog choices,
+empty-prompt send protection, both selectors, and catalog options restricted to
+GPT-6.1 Terra/Sol and GPT-6.2 Sol/Astra when populated,
 suggestion insertion, the project-context disclosure, draft retention across
 close/reopen, clearing, connection settings and closing. When screenshot output is enabled it retains
 `webrad-codex-panel.png` through the existing presented-frame capture helper.
@@ -1249,7 +1269,12 @@ and independently scrolling lists),
 720px layout and native Monaco menu captured from actual marker-free frames),
 `renderer Packages Monaco passed`,
 `renderer Packages Preview passed`, `renderer Packages Debug passed`,
-`renderer Packages Web PWA passed` and `renderer Packages lifecycle passed`.
+`renderer Packages Web PWA passed`, `renderer Packages lifecycle passed` and
+`renderer Component packages passed`. The component package smoke opens an
+isolated project with a locked npm fixture, inserts the component through the
+palette, saves its default property, checks Monaco completion and an invalid
+assignment, and runs F9. The browser checks that the page calls the typed
+component method and that assignment updates the mounted instance.
 Keep uncaught renderer errors fatal. This scoped flow does not certify native
 Tauri execution on other platforms or replace exact-commit release gates.
 

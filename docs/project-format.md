@@ -82,6 +82,14 @@ without `packages` keep the existing behavior and format version. Neither
 installed files, registry credentials nor process state are serialized.
 See [Packages / NPM](packages.md).
 
+The optional `packages.components` object maps direct npm dependency names to
+`{ version, manifest }`. The version matches the corresponding lockfile entry.
+Each manifest contains the validated component metadata and package-relative paths
+to the browser module and its declarations. These snapshots let the Designer
+open existing component instances before dependency restoration. Installation,
+update and restoration validate the files against the installed package. See
+[Component packages](component-packages.md).
+
 ## Login template configuration
 
 `WebLogin` stores a version-1 `props.configuration` object in format-v2 component
@@ -766,6 +774,12 @@ and use letters, digits, `_` and `-`. The compiler rejects a tab whose page no
 longer exists. Styles persist `tabsActiveColor`, `tabsInactiveColor`,
 `tabsLineColor` and `tabsIndicatorThickness`; opening an older project adds the
 protected `Default PageTabs` style. See [page-tabs.md](page-tabs.md).
+
+`tabsConfig.layout` is optional in schema version 1. It stores `position`
+(`top`, `bottom`, `left`, `right`), `alignment` (`start`, `center`, `end`,
+`stretch`), and `density` (`comfortable`, `compact`). An omitted layout uses
+`top`, `start`, and `comfortable`. Layout changes preserve the runtime session's
+saved tab list and active tab.
 
 # ProgressBar
 

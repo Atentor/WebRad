@@ -77,6 +77,7 @@ const requiredEvidence = {
     'renderer Data Grid configuration passed: table palette icon;',
     'renderer Data Grid responsive columns passed:',
     'renderer Data Grid calculation Interaction passed:',
+    'renderer Page Tabs configuration passed:',
     'renderer Repeating Group calculation Interaction passed:',
     'renderer Charts configuration passed: chart-no-axes-combined palette icon;',
     'renderer Charts typography and title icon passed: native color input/change;',
@@ -130,6 +131,7 @@ const requiredEvidence = {
     'renderer Line style preview passed:',
     'renderer Toast style preview passed:',
     'renderer Message Dialog Styles preview passed:',
+    'renderer Page Tabs style preview passed:',
     'renderer Edit label style preview passed:',
     'renderer UX Styles editing passed:',
     'renderer UX Designer editing passed:',
@@ -212,6 +214,7 @@ const requiredEvidence = {
     'renderer Packages Debug passed',
     'renderer Packages Web PWA passed',
     'renderer Packages lifecycle passed',
+    'renderer Component packages passed',
   ],
   updates: [
     'renderer update availability without download passed',

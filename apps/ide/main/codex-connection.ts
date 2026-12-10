@@ -247,7 +247,7 @@ export class CodexConnection {
         const parsed = modelSchema.safeParse(entry);
         if (!parsed.success) continue;
         const model = parsed.data;
-        if (!/^gpt-6\.1-(?:terra|sol)(?:$|-)/i.test(model.model)) continue;
+        if (!/^gpt-6\.(?:1-(?:terra|sol)|2-(?:sol|astra))(?:$|-)/i.test(model.model)) continue;
         if (models.has(model.model)) continue;
         const efforts = [
           ...new Map(
