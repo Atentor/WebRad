@@ -1,5 +1,16 @@
 # WebRAD delivery plan
 
+## Component packages (2026-12-07)
+
+Design in [docs/component-packages.md](docs/component-packages.md). Phase 1 is
+implemented: the `webrad.component.json` schema in `@webrad/project-model`,
+`definitionFromComponentPackage`, `registerComponentPackage` and
+`unregisterComponentPackage` in `@webrad/component-registry`, and an optional
+`origin` on component definitions. Phases 2 to 5 (discovery on project open, generic
+runtime adapter and typed instances, the Components tab with npm and an index, and a
+sandboxed Designer view) are open. Validation was not run beyond a throwaway check of
+the schema and registration; no automated tests exist for this module yet.
+
 ## RestGO SQL syntax in the packaged editor
 
 Register the official PostgreSQL tokenizer before the first SQL model is

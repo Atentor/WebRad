@@ -78,7 +78,7 @@ const marginSideProperties: readonly ComponentPropertyDefinition[] = [
   defaultValueWhen: (props) => props.margin ?? 0,
 }));
 
-function geometryProperties(
+export function geometryProperties(
   bounds: DefaultComponentBounds,
 ): readonly ComponentPropertyDefinition[] {
   return [

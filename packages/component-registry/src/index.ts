@@ -11,3 +11,4 @@ export * from './current-row-bindings.js';
 export * from './row-calculation.js';
 export * from './reusable-templates.js';
 export * from './project-templates.js';
+export * from './component-package.js';
