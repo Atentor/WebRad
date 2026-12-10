@@ -850,6 +850,7 @@ function PropertyEditor({
     case 'page-parameters':
     case 'graphql-client-config':
     case 'combo-box-config':
+    case 'page-tabs-config':
     case 'charts-config':
     case 'menu-config':
     case 'login-config':
@@ -862,6 +863,7 @@ function PropertyEditor({
         'page-parameters': 'Configure Parameters',
         'graphql-client-config': 'Configure GraphQL Client',
         'combo-box-config': 'Configure ComboBox',
+        'page-tabs-config': 'Configure Tabs',
         'charts-config': 'Configure Charts',
         'menu-config': 'Configure Menu',
         'login-config': 'Configure Login',

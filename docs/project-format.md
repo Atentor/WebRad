@@ -723,6 +723,17 @@ Save, Save All and Save As prune bound event-handler methods whose bodies contai
 
 Methods containing statements or comments, unbound helpers, decorated/static methods, overloads and methods with parameter initializers are preserved. Malformed source is left unchanged. Cleanup is prepared in the existing transactional save payload; failed saves and canceled Save As operations retain the in-memory source and bindings. Edits made while saving are reconciled through the existing revision loop before the project is marked saved.
 
+# Page Tabs
+
+`WebPageTabs.props` persists `tabsConfig` (`schemaVersion` 1, a `tabs` list of at
+most 50 items with `key`, stable `pageId`, `caption` and `closable`, and the
+`activeKey`, or `null` for the first tab), plus the booleans `closable`,
+`openMenuInTabs`, `navigateInTabs`, `persistTabs` and `syncUrl`. Keys are unique
+and use letters, digits, `_` and `-`. The compiler rejects a tab whose page no
+longer exists. Styles persist `tabsActiveColor`, `tabsInactiveColor`,
+`tabsLineColor` and `tabsIndicatorThickness`; opening an older project adds the
+protected `Default PageTabs` style. See [page-tabs.md](page-tabs.md).
+
 # ProgressBar
 
 `WebProgressBar.props` persists `format` (`bars`, `dunnet`, or `circus`), finite `min`, `max` and `value`, and boolean `showValue`, alongside shared visual/layout properties. Display values are clamped to valid ranges; invalid saved ranges project to 0–100 without rewriting the model. Geometry and computed percentages are derived values. Styles persist `progressColor`, `progressTrackColor` and `progressThickness` (1–20 SVG units), with the regular visual states. Format-v2 projects and manifests restore the protected, palette-linked `Default ProgressBar` style using collision-safe identities while preserving custom styles and component bindings. See [ProgressBar](progress-bar.md) for the public runtime API.

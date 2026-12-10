@@ -430,6 +430,30 @@ function formControls(): readonly DemoNode[] {
   ];
 }
 
+function pageTabsPanel(pages: readonly { readonly id: string; readonly name: string }[]): DemoNode {
+  return panel('PageTabsPanel', [
+    text('PageTabsHeading', 'PAGE TABS', 48),
+    paragraph('PageTabsIntro', 'Page Tabs shows project pages as independent, closable tabs.'),
+    {
+      type: 'WebPageTabs',
+      name: 'DemoPageTabs',
+      height: 320,
+      props: {
+        tabsConfig: {
+          schemaVersion: 1,
+          activeKey: null,
+          tabs: pages.map((page) => ({
+            key: page.name,
+            pageId: page.id,
+            caption: page.name,
+            closable: true,
+          })),
+        },
+      },
+    },
+  ]);
+}
+
 function dataControls(): readonly DemoNode[] {
   const clientId = defaultIdFactory();
   const operationId = defaultIdFactory();
@@ -690,6 +714,11 @@ export function createAuroraWorkspace(name: string): {
   ];
   const reusable = featureCard(base.styles);
   const menu = sharedNavigation(name, pages, base.styles);
+  const tabPages = ['Forms', 'Media'].map((pageName) => {
+    const page = pages.find((candidate) => candidate.name === pageName);
+    if (page === undefined) throw new Error(`Demo page ${pageName} is missing.`);
+    return page;
+  });
   const contents = [
     overview(
       reusable.id,
@@ -697,7 +726,7 @@ export function createAuroraWorkspace(name: string): {
       defaultComponentRegistry.list().filter((definition) => !definition.visual).length,
     ),
     formControls(),
-    dataControls(),
+    [...dataControls(), pageTabsPanel(tabPages)],
     mediaControls(),
     pokemonControls(),
     timerControls(),

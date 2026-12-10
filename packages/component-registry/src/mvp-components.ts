@@ -1,3 +1,4 @@
+import { createDefaultPageTabsConfiguration } from '@webrad/project-model';
 import { webToast } from './toast.js';
 import {
   automaticMenuLayout,
@@ -2050,6 +2051,125 @@ const webProgressBar: ComponentDefinition = {
   events: [event('OnChange'), event('OnClick')],
 };
 
+const webPageTabs: ComponentDefinition = {
+  type: 'WebPageTabs',
+  displayName: 'Page Tabs',
+  namePrefix: 'PageTabs',
+  palette: { category: containersCategory, caption: 'Page Tabs' },
+  icon: 'group',
+  visual: true,
+  canHaveChildren: false,
+  defaultEvent: 'OnTabChange',
+  designerAction: 'page-tabs-configurator',
+  // Projects saved before the Tabs dialog stored a single page name here.
+  legacyProperties: ['initialPage'],
+  defaultBounds: { width: 640, height: 400 },
+  defaults: {
+    tabsConfig: createDefaultPageTabsConfiguration(),
+    closable: true,
+    openMenuInTabs: true,
+    navigateInTabs: true,
+    persistTabs: true,
+    syncUrl: true,
+    visible: true,
+    collapseWhenHidden: true,
+    enabled: true,
+  },
+  styleEditor: {
+    previewProps: {
+      tabsConfig: {
+        schemaVersion: 1,
+        tabs: [
+          { key: 'first', pageId: 'preview', caption: 'First', closable: false },
+          { key: 'second', pageId: 'preview', caption: 'Second', closable: true },
+        ],
+        activeKey: 'first',
+      },
+    },
+    essentialProperties: [
+      'tabsActiveColor',
+      'tabsInactiveColor',
+      'tabsLineColor',
+      'tabsIndicatorThickness',
+      ...typographyStyleProperties,
+      'backgroundColor',
+      'borderRadius',
+      'borderWidth',
+      'borderColor',
+      'borderStyle',
+      'opacity',
+    ],
+  },
+  properties: [
+    ...geometryProperties({ width: 640, height: 400 }),
+    {
+      name: 'tabsConfig',
+      label: 'Tabs',
+      type: 'page-tabs-config',
+      category: 'Tabs',
+      source: 'props',
+      defaultValue: createDefaultPageTabsConfiguration(),
+      designerAction: 'page-tabs-configurator',
+      description: 'Static tabs: the page, caption and close button of each tab.',
+    },
+    {
+      name: 'closable',
+      label: 'Closable tabs',
+      type: 'boolean',
+      category: 'Tabs',
+      source: 'props',
+      defaultValue: true,
+      description: 'Default close button for tabs opened by code, the menu or Navigate().',
+    },
+    {
+      name: 'openMenuInTabs',
+      label: 'Open menu pages in tabs',
+      type: 'boolean',
+      category: 'Tabs',
+      source: 'props',
+      defaultValue: true,
+    },
+    {
+      name: 'navigateInTabs',
+      label: 'Navigate() inside tabs',
+      type: 'boolean',
+      category: 'Tabs',
+      source: 'props',
+      defaultValue: true,
+      description:
+        'Navigate() called by a page shown in these tabs opens the destination as a tab.',
+    },
+    {
+      name: 'persistTabs',
+      label: 'Keep tabs after reload',
+      type: 'boolean',
+      category: 'State',
+      source: 'props',
+      defaultValue: true,
+      description: 'Restores the open tabs after a browser reload, for the current browser tab.',
+    },
+    {
+      name: 'syncUrl',
+      label: 'Show active tab in URL',
+      type: 'boolean',
+      category: 'State',
+      source: 'props',
+      defaultValue: true,
+      description: 'Adds a "tab_<name>" query parameter that selects the tab on load.',
+    },
+  ],
+  events: [
+    ...(['OnTabChange', 'OnBeforeTabClose', 'OnTabClose'] as const).map((name) =>
+      event(name, 'Behavior', {
+        eventDetailType: 'WebPageTabsEventDetail',
+        eventDetailProperties: ['key', 'pageName'],
+        // preventDefault() only cancels a close when it runs synchronously.
+        ...(name === 'OnBeforeTabClose' ? { async: false } : {}),
+      }),
+    ),
+  ],
+};
+
 const webComboBox: ComponentDefinition = {
   type: 'WebComboBox',
   displayName: 'Combo Box',
@@ -2658,6 +2778,7 @@ export const MVP_COMPONENT_TYPES = [
   'WebToggle',
   'WebLine',
   'WebProgressBar',
+  'WebPageTabs',
   'WebIcon',
   'WebMenu',
   'WebLogin',
@@ -2697,6 +2818,7 @@ const mvpComponentDefinitions: readonly ComponentDefinition[] = [
   webToggle,
   webLine,
   webProgressBar,
+  webPageTabs,
   webIcon,
   createWebMenuDefinition(geometryProperties({ width: 288, height: 640 })),
   createWebLoginDefinition(geometryProperties({ width: 420, height: 400 })),

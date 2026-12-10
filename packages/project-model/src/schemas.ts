@@ -32,6 +32,7 @@ import { GraphQLClientConfigurationSchema, ProjectGraphQLOperationsSchema } from
 import { DataGridConfigurationSchema } from './data-grid.js';
 import { CurrentRowBindingsSchema, RepeatingGroupConfigurationSchema } from './repeating-group.js';
 import { ComboBoxConfigurationSchema } from './combo-box.js';
+import { PageTabsConfigurationSchema } from './page-tabs.js';
 import { ChartsConfigurationSchema } from './charts.js';
 import { VideoUploadPropertiesSchema } from './video-upload.js';
 import { VideoPlayerPropertiesSchema } from './video-player.js';
@@ -437,12 +438,19 @@ function materializeProjectDefaults(input: unknown): unknown {
       palette.success ? palette.data : [],
       'WebEdit',
     ).styles;
+    const toastStyles = materializeComponentDefaultStyle(
+      candidate.id,
+      dateStyles,
+      'WebToast',
+      ['WebPopup'],
+      palette.success ? palette.data : [],
+    ).styles;
     styles = normalizeDefaultStyleFonts(
       materializeComponentDefaultStyle(
         candidate.id,
-        dateStyles,
-        'WebToast',
-        ['WebPopup'],
+        toastStyles,
+        'WebPageTabs',
+        ['WebProgressBar'],
         palette.success ? palette.data : [],
       ).styles,
     );
@@ -811,7 +819,9 @@ export const ComponentNodeSchema: z.ZodType<ComponentNode> = z.preprocess(
               ? 'repeatingGroupConfig'
               : component.type === 'WebComboBox'
                 ? 'comboBoxConfig'
-                : undefined;
+                : component.type === 'WebPageTabs'
+                  ? 'tabsConfig'
+                  : undefined;
       if (propertyName === undefined || component.props[propertyName] === undefined) return;
       const schema =
         component.type === 'WebApiClient'
@@ -820,13 +830,15 @@ export const ComponentNodeSchema: z.ZodType<ComponentNode> = z.preprocess(
             ? DataGridConfigurationSchema
             : component.type === 'WebRepeatingGroup'
               ? RepeatingGroupConfigurationSchema
-              : ComboBoxConfigurationSchema.nullable();
+              : component.type === 'WebPageTabs'
+                ? PageTabsConfigurationSchema
+                : ComboBoxConfigurationSchema.nullable();
       const result = schema.safeParse(component.props[propertyName]);
       if (result.success) return;
       for (const issue of result.error.issues) {
         context.addIssue({
           code: 'custom',
-          message: `Invalid ${component.type === 'WebApiClient' ? 'API Client' : component.type === 'WebDataGrid' ? 'Data Grid' : component.type === 'WebRepeatingGroup' ? 'Repeating Group' : 'ComboBox'} configuration: ${issue.message}`,
+          message: `Invalid ${component.type === 'WebApiClient' ? 'API Client' : component.type === 'WebDataGrid' ? 'Data Grid' : component.type === 'WebRepeatingGroup' ? 'Repeating Group' : component.type === 'WebPageTabs' ? 'Page Tabs' : 'ComboBox'} configuration: ${issue.message}`,
           path: ['props', propertyName, ...issue.path],
         });
       }

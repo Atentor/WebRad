@@ -15,6 +15,7 @@ export type ComponentPropertyType =
   | 'api-client-config'
   | 'graphql-client-config'
   | 'combo-box-config'
+  | 'page-tabs-config'
   | 'charts-config'
   | 'menu-config'
   | 'login-config'
@@ -33,6 +34,7 @@ export type ComponentDesignerAction =
   | 'repeating-group-configurator'
   | 'current-row-bindings'
   | 'combo-box-configurator'
+  | 'page-tabs-configurator'
   | 'charts-configurator'
   | 'menu-configurator'
   | 'login-configurator'
@@ -174,6 +176,11 @@ export interface ComponentLayoutContext {
   readonly document?: RegisteredVisualDocument;
 }
 export interface ComponentDefinition {
+  /**
+   * Saved property names from earlier versions. The compiler accepts them and the
+   * Inspector hides them; the runtime decides whether they still have an effect.
+   */
+  readonly legacyProperties?: readonly string[];
   /** Set for components that were installed from a package; built-in types omit it. */
   readonly origin?: { readonly package: string; readonly version: string };
   /** Project integrations required by this component, shown in the Inspector when inactive. */

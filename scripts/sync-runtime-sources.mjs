@@ -267,6 +267,8 @@ const sourceFiles = [
   'page.ts',
   'page-event-hooks.ts',
   'page-router.ts',
+  'page-host.ts',
+  'page-tabs.ts',
   'globals.ts',
   'icons.ts',
   'image-display.ts',

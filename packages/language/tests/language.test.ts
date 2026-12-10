@@ -52,6 +52,7 @@ const MVP_COMPONENT_FIXTURES = [
   { id: 'stable-toggle', type: 'WebToggle', name: 'Toggle1' },
   { id: 'stable-line', type: 'WebLine', name: 'Line1' },
   { id: 'stable-progress-bar', type: 'WebProgressBar', name: 'ProgressBar1' },
+  { id: 'stable-page-tabs', type: 'WebPageTabs', name: 'PageTabs1' },
   { id: 'stable-icon', type: 'WebIcon', name: 'Icon1' },
   { id: 'stable-menu', type: 'WebMenu', name: 'Menu1' },
   { id: 'stable-login', type: 'WebLogin', name: 'Login1' },

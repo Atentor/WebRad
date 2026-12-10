@@ -558,6 +558,7 @@ void source; void unsupportedBody; void unsupportedConnection;
   WebToggle,
   WebLine,
   WebProgressBar,
+  WebPageTabs,
   WebIcon,
   WebHtml,
   WebMenu,
@@ -606,6 +607,7 @@ class EditorPage extends WebPage {
     toggle: WebToggle,
     line: WebLine,
     progressBar: WebProgressBar,
+    pageTabs: WebPageTabs,
     icon: WebIcon,
     html: WebHtml,
     menu: WebMenu,
@@ -622,6 +624,7 @@ class EditorPage extends WebPage {
     reusableInstance: WebReusableElementInstance, reportBuilder: WebReportBuilder,
   ): void {
     reportBuilder./*@reportBuilder*/Generate;
+    pageTabs./*@pageTabs*/closable;
 panel./*@panel*/caption;
     group./*@group*/caption;
     reusable./*@reusable*/placement;
@@ -812,6 +815,7 @@ panel./*@panel*/caption;
     const completionMarkerByType: Readonly<Record<string, string>> = {
       WebLine: 'line',
       WebProgressBar: 'progressBar',
+      WebPageTabs: 'pageTabs',
       WebIcon: 'icon',
       WebHtml: 'html',
       WebMenu: 'menu',
@@ -857,6 +861,7 @@ panel./*@panel*/caption;
               property.type !== 'designer-action' &&
               property.type !== 'menu-definition' &&
               property.type !== 'graphql-client-config' &&
+              property.type !== 'page-tabs-config' &&
               (source === 'props' || source === 'node' || source === 'bounds')
             );
           })

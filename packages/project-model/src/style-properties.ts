@@ -779,6 +779,24 @@ export const COMPONENT_STYLE_PROPERTY_DEFINITIONS: readonly ComponentStyleProper
     description:
       'Donut stroke width in the 100-unit graphic. Scales with the component dimensions.',
   },
+  colorProperty('tabsActiveColor', 'Active tab color', 'Colors', {
+    componentTypes: ['WebPageTabs'],
+    defaultValue: '#2563eb',
+  }),
+  colorProperty('tabsInactiveColor', 'Inactive tab color', 'Colors', {
+    componentTypes: ['WebPageTabs'],
+    defaultValue: '#475569',
+  }),
+  colorProperty('tabsLineColor', 'Tab line color', 'Border', {
+    componentTypes: ['WebPageTabs'],
+    defaultValue: '#cbd5e1',
+  }),
+  {
+    ...numberProperty('tabsIndicatorThickness', 'Indicator thickness', 'Border', 0, 8, 1, 'px'),
+    defaultValue: 2,
+    componentTypes: ['WebPageTabs'],
+    description: 'Height of the line under the active tab.',
+  },
   colorProperty('panelProgressColor', 'Progress color', 'Panel progress', {
     componentTypes: ['WebPanel'],
     defaultValue: '#2563eb',

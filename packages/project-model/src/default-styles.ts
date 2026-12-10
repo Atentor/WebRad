@@ -530,6 +530,24 @@ export const DEFAULT_COMPONENT_STYLE_DEFINITIONS = [
     },
   },
   {
+    name: 'Default PageTabs',
+    componentType: 'WebPageTabs',
+    states: {
+      base: {
+        backgroundColor: '#ffffff',
+        textColor: '#0f172a',
+        fontFamily: 'roboto',
+        fontSize: px(14),
+        lineHeight: px(20),
+        tabsActiveColor: '#2563eb',
+        tabsInactiveColor: '#475569',
+        tabsLineColor: '#cbd5e1',
+        tabsIndicatorThickness: 2,
+      },
+      disabled: { opacity: 60 },
+    },
+  },
+  {
     name: 'Default Charts',
     componentType: 'WebCharts',
     states: {

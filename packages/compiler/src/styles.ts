@@ -53,6 +53,7 @@ const CONTROL_CLASS_PREFIXES: Readonly<Record<string, string>> = {
   'wr-panel-progress': 'WebPanel',
   'wr-line-': 'WebLine',
   'wr-progress-': 'WebProgressBar',
+  'wr-page-tabs-': 'WebPageTabs',
   'wr-button-': 'WebButton',
   'wr-edit-': 'WebEdit',
   'wr-date-': 'WebDate',

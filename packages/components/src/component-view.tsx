@@ -10,6 +10,7 @@ import { ChartsPreview } from './charts-preview.js';
 import { ProjectAssetsContext, resolveProjectImageSource } from './project-assets.js';
 import {
   normalizeDataGridConfiguration,
+  normalizePageTabsConfiguration,
   ChartsConfigurationSchema,
   createDefaultChartsConfiguration,
   normalizeRepeatingGroupConfiguration,
@@ -671,6 +672,49 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
           )}
           <span className="wr-line-segment" />
         </span>
+      </div>
+    );
+  },
+  WebPageTabs: ({ node, designTime, styleClassName }) => {
+    const configuration = normalizePageTabsConfiguration(node.props.tabsConfig);
+    const visibleTabs = configuration.tabs.filter((tab) => tab.visible !== false);
+    const active =
+      visibleTabs.find((tab) => tab.key === configuration.activeKey)?.key ??
+      visibleTabs[0]?.key ??
+      '';
+    return (
+      <div {...sharedAttributes(node, designTime, styleClassName)} data-webrad-page-tabs="">
+        <div className="wr-page-tabs-strip" role="tablist">
+          {configuration.tabs.every((tab) => tab.visible === false) ? (
+            <div className="wr-page-tabs-tab" data-webrad-active="true">
+              <span className="wr-page-tabs-label">{node.name}</span>
+            </div>
+          ) : (
+            configuration.tabs
+              .filter((tab) => tab.visible !== false)
+              .map((tab) => (
+                <div
+                  key={tab.key}
+                  className="wr-page-tabs-tab"
+                  data-webrad-active={String(tab.key === active)}
+                >
+                  <span
+                    className="wr-page-tabs-label"
+                    role="tab"
+                    aria-selected={tab.key === active}
+                  >
+                    {tab.caption}
+                  </span>
+                  {tab.closable && (
+                    <span className="wr-page-tabs-close" aria-hidden="true">
+                      ×
+                    </span>
+                  )}
+                </div>
+              ))
+          )}
+        </div>
+        <div className="wr-page-tabs-body" />
       </div>
     );
   },
