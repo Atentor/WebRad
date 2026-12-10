@@ -695,7 +695,7 @@ async function runDesignerOverflowSmoke(window: BrowserWindow): Promise<void> {
       const bounds = surface?.getBoundingClientRect();
       const scroll = surface?.closest('.wr-designer-scroll');
       return { ...${position}, width: bounds?.width, height: bounds?.height,
-        scrollLeft: scroll?.scrollLeft, scrollTop: scroll?.scrollTop };
+        hostWidth: scroll?.clientWidth, scrollLeft: scroll?.scrollLeft, scrollTop: scroll?.scrollTop };
     })()`,
     'the Label position fields and original canvas dimensions',
     (value) =>
@@ -710,10 +710,15 @@ async function runDesignerOverflowSmoke(window: BrowserWindow): Promise<void> {
     top: string;
     width: number;
     height: number;
+    hostWidth: number;
     scrollLeft: number;
     scrollTop: number;
   };
-  const outsideLeft = String(Math.ceil(original.width) + 32);
+  // A fixed-width root keeps its own width, so the page can be narrower than the scroll host.
+  // The Label must sit past both the page and the visible host to need horizontal scrolling.
+  const outsideLeft = String(
+    Math.ceil(Math.max(original.width, Number(original.hostWidth) || 0)) + 32,
+  );
   const outsideTop = String(Math.ceil(original.height) + 32);
   await setPosition(outsideLeft, outsideTop);
   await clickRendererControl(
@@ -1243,6 +1248,19 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   const originalHeight = originalSize[1];
   if (originalWidth === undefined || originalHeight === undefined)
     throw new Error('Missing window size.');
+  // A fixed-width page root (the default, Delphi-style) owns the Default canvas width, so the
+  // canvas keeps the page width while the window and Designer host resize.
+  const fixedFrameWidth = (await waitForRendererResult(
+    window,
+    `(() => {
+      const surface = document.querySelector('.wr-page-surface');
+      const frame = document.querySelector('.wr-page-zoom-frame');
+      if (!(surface instanceof HTMLElement) || !(frame instanceof HTMLElement)) return null;
+      return surface.dataset.viewport === 'desktop' ? parseFloat(frame.style.width) : null;
+    })()`,
+    'the Default canvas page width',
+    (value) => typeof value === 'number' && value > 0,
+  )) as number;
   for (const width of [originalWidth - 120, originalWidth]) {
     window.setSize(width, originalHeight);
     await waitForRendererResult(
@@ -1252,15 +1270,13 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
         const surface = document.querySelector('.wr-page-surface');
         const frame = document.querySelector('.wr-page-zoom-frame');
         if (!(host instanceof HTMLElement) || !(surface instanceof HTMLElement) || !(frame instanceof HTMLElement)) return false;
-        const style = getComputedStyle(host);
-        const available = host.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        return surface.dataset.viewport === 'desktop' && available > 0 && Math.abs(parseFloat(frame.style.width) - available) < 1;
+        return surface.dataset.viewport === 'desktop' && host.clientWidth > 0 && Math.abs(parseFloat(frame.style.width) - ${String(fixedFrameWidth)}) < 1;
       })()`,
-      'the Default canvas filling the resized Designer host',
+      'the Default canvas keeping the fixed page width while the Designer host resizes',
       (value) => value === true,
     );
   }
-  viewportEvidence.push('Default:available width (window resize verified)');
+  viewportEvidence.push('Default:fixed page width (window resize verified)');
   smokeLog(`renderer responsive viewport passed: ${viewportEvidence.join(', ')}`);
   const toolbarEvidence = await waitForRendererResult(
     window,
