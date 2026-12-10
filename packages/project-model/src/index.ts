@@ -3,6 +3,7 @@ export * from './graphql.js';
 export * from './graphql-builder.js';
 export * from './combo-box.js';
 export * from './page-tabs.js';
+export * from './component-package.js';
 export * from './charts.js';
 export * from './color-palette.js';
 export * from './project-themes.js';

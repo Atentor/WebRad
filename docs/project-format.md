@@ -1,9 +1,12 @@
 # Project format
 
-## Data Grid GraphQL auto load
+## Data Grid auto load
 
 `WebDataGrid.props.autoLoad` is a per-instance boolean. It defaults to `true`
-when absent. An explicit `false` defers loading for a bound GraphQL query.
+when absent. An explicit `false` defers loading for a bound GraphQL query and
+for a bound API Client request. With an API Client source the grid runs the
+selected request once per binding when that request has no result yet; later
+loads use `Refresh()` or the client's own `execute`.
 
 ## Data Grid labels
 

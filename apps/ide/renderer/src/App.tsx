@@ -64,6 +64,7 @@ import {
   type DataGridConfiguration,
   type ComboBoxConfiguration,
   type PageTabsConfiguration,
+  parseApiClientConfiguration,
   type ChartsConfiguration,
   type RepeatingGroupConfiguration,
   type CurrentRowBinding,
@@ -120,7 +121,10 @@ import {
   type EditorNavigationTarget,
 } from './components/CodeEditor';
 import { AddPageDialog, type AddDocumentKind } from './components/AddPageDialog';
-import { DataGridConfigurationDialog } from './components/DataGridConfigurationDialog';
+import {
+  DataGridConfigurationDialog,
+  type DataGridResponseSchemaUpdate,
+} from './components/DataGridConfigurationDialog';
 import { DeleteComponentsDialog } from './components/DeleteComponentsDialog';
 import { DesignerSurface } from './components/DesignerSurface';
 import { MenuConfigurationDialog } from './components/MenuConfigurationDialog';
@@ -1543,10 +1547,41 @@ export function App(): ReactElement {
   );
 
   const saveDataGridConfiguration = useCallback(
-    (configuration: DataGridConfiguration): void => {
+    (
+      configuration: DataGridConfiguration,
+      responseSchemas: readonly DataGridResponseSchemaUpdate[] = [],
+    ): void => {
       if (!activePage || dataGridConfiguratorComponent === null) return;
       try {
+        // Fields fetched while configuring become the saved response contract of the API Client.
+        const schemaCommands = [
+          ...new Set(responseSchemas.map((update) => update.clientId)),
+        ].flatMap((clientId) => {
+          const client = activePage.components.find((candidate) => candidate.id === clientId);
+          if (client === undefined) return [];
+          const apiConfiguration = parseApiClientConfiguration(client.props.apiClientConfig);
+          const updated = {
+            ...apiConfiguration,
+            operations: apiConfiguration.operations.map((operation) => {
+              const update = responseSchemas.find(
+                (candidate) =>
+                  candidate.clientId === clientId && candidate.operationId === operation.id,
+              );
+              return update === undefined
+                ? operation
+                : { ...operation, responseSchema: update.responseSchema };
+            }),
+          };
+          return [
+            new ChangePropertyCommand(
+              clientId,
+              'apiClientConfig',
+              parseApiClientConfiguration(updated),
+            ),
+          ];
+        });
         const next = designerController.executeMany(activePage, 'Configure Data Grid', [
+          ...schemaCommands,
           new ChangePropertyCommand(
             dataGridConfiguratorComponent.id,
             'dataGridConfig',
@@ -3872,6 +3907,7 @@ export function App(): ReactElement {
           <DataGridConfigurationDialog
             availableComponents={activePage?.components ?? []}
             graphQLOperations={project?.settings.graphQLOperations ?? []}
+            restGoSettings={project?.settings.restGo}
             component={dataGridConfiguratorComponent}
             onClose={() => setDataGridConfiguratorComponentId(null)}
             onSave={saveDataGridConfiguration}

@@ -6816,4 +6816,14 @@ kbd {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+.wr-data-grid-fetch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.wr-data-grid-fetch p {
+  flex: 1 1 240px;
+  margin: 0;
 }
