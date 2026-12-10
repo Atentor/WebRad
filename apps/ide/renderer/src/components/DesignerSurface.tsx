@@ -1475,14 +1475,20 @@ export function DesignerSurface({
   const scale = zoom / 100;
   const viewport = VIEWPORTS[viewportName];
   const root = byId.get(page.rootComponentId);
-  const responsiveWidth =
-    viewport.width ?? (availableWidth === undefined ? page.width : availableWidth / scale);
   const rootSurface =
     root === undefined
       ? undefined
       : componentRegistry
           .get(root.type)
           ?.designSurface?.(root, { document: page, reusableElements });
+  // Delphi-style form: a fixed-width root owns the page width in the Default viewport.
+  const fixedPageWidth =
+    viewport.width === null &&
+    rootSurface?.width === undefined &&
+    root?.layout.item.width === 'fixed';
+  const responsiveWidth =
+    viewport.width ??
+    (fixedPageWidth || availableWidth === undefined ? page.width : availableWidth / scale);
   const previewWidth = Number(viewport.width ?? rootSurface?.width ?? responsiveWidth);
 
   const rootFitContentSize = root === undefined ? undefined : fitContentSizes.get(root.id);
@@ -2694,6 +2700,7 @@ export function DesignerSurface({
           data-workbench-fluid-width={
             viewport.width === null &&
             rootSurface?.width === undefined &&
+            !fixedPageWidth &&
             root?.layout.item.width !== 'fit-content'
               ? ''
               : undefined
