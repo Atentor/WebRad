@@ -661,6 +661,8 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
   #apiClient: WebApiClient | null = null;
   #graphQLClient: WebGraphQLSource | null = null;
   #unsubscribe: (() => void) | null = null;
+  #autoLoadApiClient = true;
+  #autoLoadedKey: string | null = null;
   #resizeObserver: ResizeObserver | null = null;
   #renderGeneration = 0;
   #disposed = false;
@@ -699,13 +701,15 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     this.configuration = value;
   }
 
-  /** Controls automatic queries for the bound GraphQL source. */
+  /** Controls automatic loading of the bound API Client operation or GraphQL query. */
   public get autoLoad(): boolean {
-    return this.#graphql.autoLoad;
+    return this.#autoLoadApiClient;
   }
 
   public set autoLoad(value: boolean) {
+    this.#autoLoadApiClient = value;
     this.#graphql.autoLoad = value;
+    this.#autoLoadApiOperation();
   }
 
   public set onCalcCell(handler: WebDataGridCalcCellEventHandler<this> | null) {
@@ -744,6 +748,40 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       this.#unsubscribe = client.subscribe(() => this.#render());
     }
     this.#render();
+    this.#autoLoadApiOperation();
+  }
+
+  #boundApiOperation(): {
+    readonly client: WebApiClient;
+    readonly name: string;
+    readonly id: string;
+  } | null {
+    const { apiClientId, operationId, graphql } = this.#configuration;
+    const client = this.#apiClient;
+    if (graphql !== undefined || client === null || client.id !== apiClientId) return null;
+    const operation = client.operations.find((candidate) => candidate.id === operationId);
+    return operation === undefined ? null : { client, name: operation.name, id: operation.id };
+  }
+
+  /**
+   * Runs the bound API Client operation once per binding when it has not produced a result yet.
+   * Deferred one microtask so that every property and binding of the page is applied first.
+   */
+  #autoLoadApiOperation(): void {
+    if (this.#disposed || !this.#autoLoadApiClient) return;
+    const bound = this.#boundApiOperation();
+    if (bound === null) return;
+    const key = `${bound.client.id}:${bound.id}`;
+    if (this.#autoLoadedKey === key) return;
+    this.#autoLoadedKey = key;
+    queueMicrotask(() => {
+      if (this.#disposed || !this.#autoLoadApiClient) return;
+      const current = this.#boundApiOperation();
+      if (current === null || `${current.client.id}:${current.id}` !== key) return;
+      if (current.client.getOperationState(current.name).status !== 'idle') return;
+      // Failures are reported by the client's own OnError event and leave the grid empty.
+      current.client.execute(current.name).catch(() => undefined);
+    });
   }
 
   public get pendingChanges(): readonly WebDataGridPendingChange[] {
@@ -751,6 +789,8 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
   }
 
   public Refresh(variables?: WebDataGridMutationValues): Promise<void> {
+    const bound = this.#boundApiOperation();
+    if (bound !== null) return bound.client.execute(bound.name).then(() => undefined);
     return this.#graphql.refresh(variables);
   }
 

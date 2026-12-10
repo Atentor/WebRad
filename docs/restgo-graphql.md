@@ -124,7 +124,7 @@ rows and pagination with the result. The grid uses the executed query's
 filters on subsequent pages. Pass `publish: false` for a query whose result
 should only be returned to the caller.
 
-Turn off **GraphQL auto load** under **Data Grid** in the Inspector when you
+Turn off **Auto load** under **Data Grid** in the Inspector when you
 need to prepare parameters before the first request. With this option off,
 binding the query, signing in, or changing the client's configured parameters
 does not start a grid query. Use the `parameter` and `execute()` pattern above

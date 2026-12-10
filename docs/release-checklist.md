@@ -100,7 +100,7 @@ horizontal margins inside a column, row, and fit-content panel. Hiding the
 fixed-width sibling must shrink the panel while the field continues to fill its
 column. Showing the sibling restores the original geometry. Both runners
 require `renderer nested responsive layout passed:`.
-The configuration smoke checks that **GraphQL auto load** starts enabled in
+The configuration smoke checks that **Auto load** starts enabled in
 the Inspector and is persisted when turned off. The compiled fixture checks
 that the manual grid makes zero requests through login and variable staging,
 then renders the result after explicit query execution.

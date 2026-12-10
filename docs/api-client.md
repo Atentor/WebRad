@@ -269,3 +269,19 @@ provides the current JWT or application token for the selected mode; public
 requests omit authorization and cookies. Header objects reject manual
 `Authorization` overrides in RestGo modes. IDE administrative credentials never
 enter these objects.
+
+## Data Grid auto load and field mapping
+
+A Data Grid bound to an API Client runs the selected request once when the page
+opens, unless **Auto load** is turned off in the Inspector. Auto load only starts a
+request that has no result yet; call `DataGrid1.Refresh()` or the client's `execute`
+to load again.
+
+In the Data Grid dialog, **Fetch fields from endpoint** sends the selected request once,
+infers its JSON response, saves that contract on the API Client operation (when you save
+the grid), selects the response list and creates one bound column per field, like the
+fields editor of Delphi or Lazarus. Date and date-time fields become Date/Time columns and
+numeric fields are right aligned. **Add all fields** in the Columns tab repeats the column
+generation from the saved contract: untouched placeholder columns are replaced, while columns
+you already configured are kept and only missing fields are appended. Requests that need test
+values for body parameters must be sent from the API Client dialog first.

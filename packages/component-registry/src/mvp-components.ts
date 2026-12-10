@@ -2568,13 +2568,13 @@ const webDataGrid: ComponentDefinition = {
     },
     {
       name: 'autoLoad',
-      label: 'GraphQL auto load',
+      label: 'Auto load',
       type: 'boolean',
       category: 'Data Grid',
       source: 'props',
       defaultValue: true,
       description:
-        'Automatically load the bound GraphQL query when the source, session, or client parameters change.',
+        'Automatically load the bound API Client request when the page opens, or the GraphQL query when the source, session, or client parameters change.',
     },
   ],
   events: [

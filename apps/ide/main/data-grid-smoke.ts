@@ -596,11 +596,11 @@ export async function runDataGridConfigurationSmoke(
     await assertSavedEditor(window);
     await click(window, 'button[aria-label="Close Data Grid configuration"]');
     const autoLoadId: unknown = await window.webContents.executeJavaScript(
-      `Array.from(document.querySelectorAll('.wr-inspector-name')).find((label) => label.textContent?.trim() === 'GraphQL auto load')?.htmlFor`,
+      `Array.from(document.querySelectorAll('.wr-inspector-name')).find((label) => label.textContent?.trim() === 'Auto load')?.htmlFor`,
       true,
     );
     if (typeof autoLoadId !== 'string' || !autoLoadId)
-      throw new Error('Data Grid GraphQL auto load was unavailable in the Inspector.');
+      throw new Error('Data Grid Auto load was unavailable in the Inspector.');
     const autoLoad = `[id=${JSON.stringify(autoLoadId)}]`;
     await ready(window, `document.querySelector(${JSON.stringify(autoLoad)})?.checked === true`);
     await click(window, autoLoad);
@@ -616,10 +616,10 @@ export async function runDataGridConfigurationSmoke(
       .find((candidate) => candidate.id === page.id)
       ?.components.find((candidate) => candidate.id === gridId);
     if (savedGrid?.props.autoLoad !== false)
-      throw new Error('Data Grid GraphQL auto load did not save as disabled.');
+      throw new Error('Data Grid Auto load did not save as disabled.');
     if (errors.length > 0) throw new Error(`Data Grid renderer errors: ${errors.join('\n')}`);
     log(
-      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds, saved date/time format beside the footer, and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector GraphQL auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
+      `renderer Data Grid configuration passed: table palette icon; source, column, appearance and labels tabs; column selection and single detail pane; 2 rounds of all 8 toggles; row/column modes; cell kinds, saved date/time format beside the footer, and icon picker; label language presets, custom captions and save button setting; save, reopen, cancel; Inspector Auto load defaults to enabled and saves as disabled; screenshots ${screenshots.join(', ')}`,
     );
   } finally {
     if (gridId !== undefined && !window.isDestroyed()) {
