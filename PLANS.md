@@ -1,5 +1,13 @@
 # WebRAD delivery plan
 
+## Windows development smoke for v0.0.51
+
+Apply Chromium focus emulation before exercising Monaco's native completion
+shortcut in the hidden Electron window. Observe editor focus and the handler
+cursor position before sending Ctrl+Space. Keep the three required component
+suggestions and record focus, cursor position, and visible labels on timeout.
+The fix awaits hosted verification.
+
 ## CRUD Toolbar
 
 Register a standalone browser toolbar for navigating and editing one record.

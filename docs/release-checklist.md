@@ -1921,6 +1921,22 @@ in about 5 seconds after correction. Historical Windows validation passed 1,697
 tests with 39 optional skips and development/packaged/updater smokes; hosted
 confirmation still required the corrected commit.
 
+### Monaco autocomplete during the v0.0.51 tag validation
+
+The Windows development smoke rendered and highlighted the HelloWebRad source
+before timing out on Ctrl+Space. The saved fixture and log establish that the
+source loaded. The timeout lacked post-shortcut focus, cursor and suggestion
+state. The Windows packaged smoke passed, and the release was published.
+[Failed Windows validation](https://github.com/Atentor/WebRad/actions/runs/48812136133/job/150078041341)
+[Successful release](https://github.com/Atentor/WebRad/actions/runs/48812136411)
+
+Both standard runners now enable Chromium page focus emulation before native
+Monaco input and restore it afterward. Check document and editor input focus,
+then observe the cursor before sending Ctrl+Space once. Keep the visible
+`LBLNome`, `EDTNome`, and `BTNMostrar` checks and the ten-second budget. On
+failure, preserve the last focus, cursor, and visible suggestion state. Hosted
+verification of the change is pending.
+
 ## Earlier regression lessons
 
 - `v0.0.7`: smokes still expected removed Zoom/Arrange controls. Require one active

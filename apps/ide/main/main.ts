@@ -417,56 +417,122 @@ async function runMonacoLanguageSmoke(window: BrowserWindow): Promise<void> {
   const highlighting = JSON.stringify(highlightingEvidence);
   smokeLog(`renderer Monaco TypeScript highlight passed: ${highlighting}`);
 
+  const debuggerSession = window.webContents.debugger;
+  debuggerSession.attach('1.3');
+  try {
+    // The hidden smoke window needs page focus for native input and bracket painting.
+    await debuggerSession.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await runFocusedMonacoLanguageSmoke(window);
+  } finally {
+    if (debuggerSession.isAttached()) {
+      try {
+        await debuggerSession.sendCommand('Emulation.setFocusEmulationEnabled', {
+          enabled: false,
+        });
+      } finally {
+        debuggerSession.detach();
+      }
+    }
+  }
+  if (smokeProjectPath !== undefined) {
+    await runEmptyEventCleanupSmoke(window, smokeProjectPath, smokeLog);
+    await runTypedKeyboardInteractionSmoke(window, smokeLog);
+  }
+}
+
+async function runFocusedMonacoLanguageSmoke(window: BrowserWindow): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  window.webContents.focus();
+  const editorExpression = `document.querySelector('.wr-code-workspace .wr-monaco-host .monaco-editor')`;
+  const inputExpression = `editor?.querySelector('.native-edit-context, textarea.inputarea')`;
   const focused = (await window.webContents.executeJavaScript(
     `(() => {
-      const input = document.querySelector(
-        '.monaco-editor .native-edit-context, .monaco-editor textarea.inputarea',
-      );
+      const editor = ${editorExpression};
+      const input = ${inputExpression};
       if (!(input instanceof HTMLElement)) return false;
       input.focus();
-      return document.activeElement === input;
+      return true;
     })()`,
     true,
   )) as unknown;
-  if (focused !== true)
-    throw new Error('Renderer Monaco autocomplete smoke could not focus the editor.');
+  if (focused !== true) {
+    throw new Error('Renderer Monaco autocomplete smoke could not find the input.');
+  }
+  await waitForRendererResult(
+    window,
+    `(() => {
+      const editor = ${editorExpression};
+      const input = ${inputExpression};
+      return {
+        documentFocused: document.hasFocus(),
+        inputFocused: input instanceof HTMLElement && document.activeElement === input,
+        editorFocused: editor?.classList.contains('focused') === true,
+      };
+    })()`,
+    'the focused native Monaco input before Ctrl+Space',
+    (value) =>
+      typeof value === 'object' &&
+      value !== null &&
+      Reflect.get(value, 'documentFocused') === true &&
+      Reflect.get(value, 'inputFocused') === true &&
+      Reflect.get(value, 'editorFocused') === true,
+    deadline - Date.now(),
+  );
 
-  window.webContents.focus();
   const commandModifier: NonNullable<Electron.KeyboardInputEvent['modifiers']>[number] =
     process.platform === 'darwin' ? 'meta' : 'control';
-  // Place the cursor on the empty line immediately before the handler's closing brace.
-  // This is a real expression-statement position, so the custom Delphi-style provider
-  // must contribute the active page component Names without modifying the source.
+  // Place the cursor before the HelloWebRad handler's closing brace without editing it.
   sendRendererKey(window, process.platform === 'darwin' ? 'Down' : 'End', [commandModifier]);
   sendRendererKey(window, 'Up');
   sendRendererKey(window, 'Up');
   sendRendererKey(window, 'Home');
+  const cursorExpression = `(() => {
+    const editor = ${editorExpression};
+    return {
+      position: editor?.getAttribute('data-cursor-position'),
+      focused: document.hasFocus() && editor?.classList.contains('focused') === true,
+      activeInput: document.activeElement?.className,
+    };
+  })()`;
+  await waitForRendererResult(
+    window,
+    cursorExpression,
+    'the focused caret before the HelloWebRad handler closing brace',
+    (value) =>
+      typeof value === 'object' &&
+      value !== null &&
+      Reflect.get(value, 'focused') === true &&
+      /^Line 5, column [1-3]$/.test(String(Reflect.get(value, 'position'))),
+    deadline - Date.now(),
+  );
   sendRendererKey(window, 'Space', ['control']);
 
-  const suggestions = await waitForRendererString(
+  const componentNames = ['LBLNome', 'EDTNome', 'BTNMostrar'];
+  const suggestions = await waitForRendererResult(
     window,
     `(() => {
-      const widget = document.querySelector('.monaco-editor .suggest-widget.visible');
-      if (!(widget instanceof HTMLElement) || getComputedStyle(widget).display === 'none') return '';
-      const rows = [...widget.querySelectorAll('.monaco-list-row')]
-        .filter((row) => row instanceof HTMLElement && row.offsetParent !== null);
-       const labels = rows
+      const widget = document.querySelector('.wr-code-workspace .monaco-editor .suggest-widget');
+      const visible = widget instanceof HTMLElement && widget.classList.contains('visible') &&
+        getComputedStyle(widget).display !== 'none';
+      const rows = visible ? [...widget.querySelectorAll('.monaco-list-row')]
+        .filter((row) => row instanceof HTMLElement && row.offsetParent !== null) : [];
+      const labels = rows
         .map((row) =>
           row.querySelector('.label-name, .monaco-highlighted-label')?.textContent?.trim() ?? '',
-         )
-         .filter(Boolean);
-       const componentNames = ['LBLNome', 'EDTNome', 'BTNMostrar'];
-       if (
-         rows.length === 0 ||
-         labels.length === 0 ||
-         !componentNames.every((name) => labels.includes(name))
-       ) return '';
-       return JSON.stringify({ rows: rows.length, labels: labels.slice(0, 5) });
+        )
+        .filter(Boolean);
+      return { cursor: ${cursorExpression}, visible, rows: rows.length, labels };
     })()`,
     'the visible Monaco autocomplete widget after Ctrl+Space',
-    10_000,
+    (value) => {
+      if (typeof value !== 'object' || value === null || Reflect.get(value, 'visible') !== true)
+        return false;
+      const labels: unknown = Reflect.get(value, 'labels');
+      return Array.isArray(labels) && componentNames.every((name) => labels.includes(name));
+    },
+    deadline - Date.now(),
   );
-  smokeLog(`renderer Monaco autocomplete passed: ${suggestions}`);
+  smokeLog(`renderer Monaco autocomplete passed: ${JSON.stringify(suggestions)}`);
   await runIdeIconsSmoke(window, smokeLog);
   sendRendererKey(window, 'Escape');
 
@@ -563,31 +629,11 @@ async function runMonacoLanguageSmoke(window: BrowserWindow): Promise<void> {
     sendRendererKey(window, 'Left', ['shift']);
   }
   sendRendererKey(window, 'Backspace');
-  const debuggerSession = window.webContents.debugger;
-  debuggerSession.attach('1.3');
-  try {
-    // Monaco only paints matching brackets while the editor widget has focus.
-    await debuggerSession.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-    await runMonacoCaretSmoke(window, {
-      log: smokeLog,
-      sendKey: (keyCode, modifiers) => sendRendererKey(window, keyCode, modifiers),
-      screenshotPath: smokeScreenshotPath,
-    });
-  } finally {
-    if (debuggerSession.isAttached()) {
-      try {
-        await debuggerSession.sendCommand('Emulation.setFocusEmulationEnabled', {
-          enabled: false,
-        });
-      } finally {
-        debuggerSession.detach();
-      }
-    }
-  }
-  if (smokeProjectPath !== undefined) {
-    await runEmptyEventCleanupSmoke(window, smokeProjectPath, smokeLog);
-    await runTypedKeyboardInteractionSmoke(window, smokeLog);
-  }
+  await runMonacoCaretSmoke(window, {
+    log: smokeLog,
+    sendKey: (keyCode, modifiers) => sendRendererKey(window, keyCode, modifiers),
+    screenshotPath: smokeScreenshotPath,
+  });
 }
 
 function findFrame(frame: WebFrameMain, url: string): WebFrameMain | undefined {
