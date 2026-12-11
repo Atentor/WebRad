@@ -399,7 +399,9 @@ function floatingVerticalAnchor(
 export function isFloatingLayoutNode(node: RuntimeLayoutNode): boolean {
   return node.type === 'WebMenu'
     ? node.menuEmbedded !== true && node.props?.placement !== 'in-flow'
-    : (node.type === 'WebReusableElement' || node.type === 'WebPanel') &&
+    : (node.type === 'WebReusableElement' ||
+        node.type === 'WebPanel' ||
+        node.type === 'WebCrudToolbar') &&
         node.props?.placement === 'floating';
 }
 
@@ -519,6 +521,15 @@ export function projectFloatingPanelBounds(
   pageSize: Pick<RuntimeLayoutBounds, 'width' | 'height'>,
 ): RuntimeLayoutBounds | undefined {
   if (!isFloatingLayoutNode(node)) return undefined;
+  if (node.type === 'WebCrudToolbar') {
+    const vertical = node.props?.orientation === 'vertical';
+    return {
+      x: 0,
+      y: 0,
+      width: vertical ? Math.min(node.bounds.width, pageSize.width) : pageSize.width,
+      height: vertical ? Math.min(node.bounds.height, pageSize.height) : node.bounds.height,
+    };
+  }
   const horizontal = floatingPanelAxisBounds(floatingPanelAxis(node, true), pageSize.width);
   const ratio = normalizeWebAspectRatio(node.props?.aspectRatio);
   const verticalAxis = floatingPanelAxis(node, false);
@@ -550,6 +561,29 @@ function floatingItemStyles(
   node: RuntimeLayoutNode,
   item: RuntimeLayoutItem,
 ): Readonly<Record<string, string>> {
+  if (node.type === 'WebCrudToolbar') {
+    if (node.props?.orientation === 'vertical') {
+      return {
+        position: 'fixed',
+        top: '0',
+        left: '0',
+        width: pixels(node.bounds.width),
+        'max-width': '100%',
+        height: `min(${pixels(node.bounds.height)}, 100dvh)`,
+        'z-index': '100',
+      };
+    }
+    return {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      right: '0',
+      width: 'auto',
+      height: 'auto',
+      'min-height': pixels(node.bounds.height),
+      'z-index': '100',
+    };
+  }
   const horizontalAxis = floatingPanelAxis(node, true);
   const verticalAxis = floatingPanelAxis(node, false);
   return {

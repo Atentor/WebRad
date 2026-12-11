@@ -1,5 +1,6 @@
 import { runToastSmoke } from './toast-smoke';
 import { runMessageDialogInspectorSmoke } from './message-dialog-smoke';
+import { runCrudToolbarInspectorSmoke } from './crud-toolbar-smoke';
 import { runCodexPanelSmoke } from './codex-panel-smoke';
 import { createProjectFromTemplate } from '@webrad/component-registry';
 import { parseWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
@@ -2468,6 +2469,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   await runTimerSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runToastSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runMessageDialogInspectorSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
+  await runCrudToolbarInspectorSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runLineSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runIconSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runHtmlSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });

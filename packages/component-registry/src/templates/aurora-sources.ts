@@ -117,20 +117,30 @@ export class Forms extends FormsGenerated {
 `,
   'pages/Data.ts': `import { bindAuroraSidebar } from '../units/AuroraSidebar';
 import { DataGenerated, type ProjectsRepeaterCurrentRow } from './Data.generated';
-import type { WebButton, WebCharts, WebChartPointEventDetail, WebDataGrid, WebDataGridCellEventDetail } from '@webrad/runtime';
+import type { WebButton, WebCharts, WebChartPointEventDetail, WebCrudToolbar, CrudToolbarEventArgs, WebDataGrid, WebDataGridCellEventDetail } from '@webrad/runtime';
 
 export class Data extends DataGenerated {
   public async LoadProjects(): Promise<void> {
     this.ReloadProjects.enabled = false;
     this.DataStatus.value = 'Loading bundled example projects...';
     try {
-      await this.DemoData.LoadProjects.execute();
+      const result = await this.DemoData.LoadProjects.execute();
+      this.ProjectNavigator.setRecords(result.projects);
+      this.showToolbarRecord(this.ProjectNavigator.currentRecord);
       this.DataStatus.value = this.ProjectsRepeater.rowCount + ' example projects loaded from the project JSON asset.';
     } catch (error) {
       this.DataStatus.value = 'Could not load example data: ' + (error instanceof Error ? error.message : String(error));
     } finally {
       this.ReloadProjects.enabled = true;
     }
+  }
+
+  public ShowCurrentProject(_sender: WebCrudToolbar, event: CustomEvent<CrudToolbarEventArgs>): void {
+    this.showToolbarRecord(event.detail.currentRecord);
+  }
+
+  private showToolbarRecord(record: WebCrudToolbar['currentRecord']): void {
+    this.CurrentProject.value = record ? String(record.name) + ' · ' + String(record.owner) : 'No project selected.';
   }
 
   public SelectGridProject(_sender: WebDataGrid, event: CustomEvent<WebDataGridCellEventDetail>): void {

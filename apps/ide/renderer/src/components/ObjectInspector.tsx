@@ -16,9 +16,14 @@ import type {
   ComponentNode,
   ComponentStyleModel,
   PageModel,
+  ProjectGraphQLOperation,
   ReusableElementModel,
 } from '@webrad/project-model';
-import { normalizeDataGridConfiguration } from '@webrad/project-model';
+import {
+  ApiClientConfigurationSchema,
+  normalizeDataGridConfiguration,
+  selectComponentGraphQLOperations,
+} from '@webrad/project-model';
 import {
   createDefaultWebFloatingMenuConfiguration,
   parseWebFloatingMenuConfiguration,
@@ -48,6 +53,7 @@ import { Panel } from './Panel';
 import { responsiveLayoutPropertyReference } from '../layout-property';
 import { buildInspectorSections, inspectorPropertyMatches } from './inspector-sections';
 import { currentRowGroup } from './repeating-group-editor';
+import { RestGoOperationProperty } from './RestGoOperationProperty';
 
 const MULTIPLE_VALUES = Symbol('multiple-values');
 const MULTIPLE_VALUES_LABEL = '(multiple values)';
@@ -72,8 +78,10 @@ export interface ObjectInspectorProps {
   availableComponents?: readonly ComponentNode[];
   availableReusableElements?: readonly ReusableElementModel[];
   availableMenus?: readonly PageModel[];
+  graphQLOperations?: readonly ProjectGraphQLOperation[];
   /** Current project integration state; omitted when the host has no project context. */
   restGoEnabled?: boolean;
+  restGoBaseUrl?: string;
   onPropertyChange: (
     propertyName: string,
     value: unknown,
@@ -130,6 +138,7 @@ function compatibleProperty(
     left.name === right.name &&
     left.type === right.type &&
     (left.source ?? 'props') === (right.source ?? 'props') &&
+    left.boundsOnChange === right.boundsOnChange &&
     sameOptions(left.options, right.options)
   );
 }
@@ -777,10 +786,13 @@ function PropertyEditor({
         </div>
       );
     case 'component': {
+      const types = property.componentTypes;
+      const choices =
+        types === undefined
+          ? availableComponents
+          : availableComponents.filter((component) => types.includes(component.type));
       const selectedValue = multiple ? MULTIPLE_OPTION_VALUE : text;
-      const currentIsAvailable = availableComponents.some(
-        (component) => component.id === selectedValue,
-      );
+      const currentIsAvailable = choices.some((component) => component.id === selectedValue);
       return (
         <select
           id={id}
@@ -800,7 +812,7 @@ function PropertyEditor({
           {!multiple && text.length > 0 && !currentIsAvailable && (
             <option value={text}>{text}</option>
           )}
-          {availableComponents.map((component) => (
+          {choices.map((component) => (
             <option value={component.id} key={component.id}>
               {component.name}
             </option>
@@ -960,10 +972,36 @@ interface PropertyRowProps {
   readonly availableComponents: readonly ComponentNode[];
   readonly availableReusableElements: readonly ReusableElementModel[];
   readonly availableMenus: readonly PageModel[];
+  readonly graphQLOperations: readonly ProjectGraphQLOperation[];
+  readonly restGoBaseUrl: string;
   readonly onChange: ObjectInspectorProps['onPropertyChange'];
   readonly onDesignerAction?: ObjectInspectorProps['onDesignerAction'];
   readonly onIconPickerOpenChange?: (open: boolean) => void;
   readonly styles: readonly ComponentStyleModel[];
+}
+
+function savedOperationChoices(
+  picker: NonNullable<ComponentPropertyDefinition['operationPicker']>,
+  selection: readonly ComponentNode[],
+  components: readonly ComponentNode[],
+  graphQLOperations: readonly ProjectGraphQLOperation[],
+): readonly { id: string; name: string; label: string }[] {
+  const owner = selection.length === 1 ? selection[0] : undefined;
+  if (!owner) return [];
+  const graphQL = owner.props.dataSource === 'graphql';
+  const id = owner.props[graphQL ? picker.graphQLClientProperty : picker.apiClientProperty];
+  const client = components.find((item) => item.id === id);
+  if (client?.type === 'WebGraphQLClient' && graphQL) {
+    return selectComponentGraphQLOperations(client, graphQLOperations)
+      .filter(({ runtime }) => runtime.kind === picker.kind)
+      .map(({ id, name, runtime }) => ({ id, name, label: `${name} · ${runtime.table}` }));
+  }
+  if (client?.type === 'WebApiClient' && !graphQL) {
+    return (
+      ApiClientConfigurationSchema.safeParse(client.props.apiClientConfig).data?.operations ?? []
+    ).map(({ id, name, method, path }) => ({ id, name, label: `${name} · ${method} ${path}` }));
+  }
+  return [];
 }
 
 function FloatingMenuAnchorEditor({
@@ -1102,6 +1140,8 @@ function PropertyRow({
   availableComponents,
   availableReusableElements,
   availableMenus,
+  graphQLOperations,
+  restGoBaseUrl,
   onChange,
   onDesignerAction,
   onIconPickerOpenChange,
@@ -1120,6 +1160,18 @@ function PropertyRow({
     }),
   );
   const multiple = value === MULTIPLE_VALUES;
+  const operations = property.operationPicker
+    ? savedOperationChoices(
+        property.operationPicker,
+        selection,
+        availableComponents,
+        graphQLOperations,
+      )
+    : undefined;
+  const operationValue = typeof value === 'string' ? value : '';
+  const selectedOperation = operations?.find(
+    ({ id, name }) => id === operationValue || name === operationValue,
+  );
   const anchorOwner =
     property.type === 'floating-menu-config' && selection.length === 1 ? selection[0] : undefined;
 
@@ -1141,26 +1193,61 @@ function PropertyRow({
           {property.label ?? property.name}
         </label>
         <div className="wr-inspector-value">
-          <PropertyEditor
-            id={editorId}
-            scopeId={selection
-              .map((component) => `${component.id}:${component.styleId ?? ''}`)
-              .join(':')}
-            property={property}
-            value={multiple ? undefined : value}
-            multiple={multiple}
-            availableComponents={availableComponents}
-            availableReusableElements={availableReusableElements}
-            availableMenus={availableMenus}
-            onChange={(nextValue) => {
-              if (property.readOnly !== true) onChange(property.name, nextValue, property);
-            }}
-            onDesignerAction={(action) => {
-              const component = selection.at(-1);
-              if (component !== undefined) onDesignerAction?.(action, component, property);
-            }}
-            onIconPickerOpenChange={onIconPickerOpenChange}
-          />
+          {property.restGoOperationPicker ? (
+            <RestGoOperationProperty
+              key={selection.at(-1)?.id}
+              id={editorId}
+              value={value}
+              baseUrl={restGoBaseUrl}
+              disabled={
+                multiple || property.readOnly === true || selection[0]?.props.dataSource !== 'http'
+              }
+              onChange={(nextValue) => onChange(property.name, nextValue, property)}
+            />
+          ) : operations ? (
+            <select
+              id={editorId}
+              className="wr-inspector-select"
+              disabled={multiple || property.readOnly === true}
+              value={selectedOperation?.id ?? operationValue}
+              onChange={(event) => onChange(property.name, event.currentTarget.value, property)}
+            >
+              <option value="">
+                {operations.length === 0
+                  ? 'No saved operations available'
+                  : '(automatic or direct endpoint)'}
+              </option>
+              {operationValue && !selectedOperation && (
+                <option value={operationValue}>{operationValue} (unavailable)</option>
+              )}
+              {operations.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <PropertyEditor
+              id={editorId}
+              scopeId={selection
+                .map((component) => `${component.id}:${component.styleId ?? ''}`)
+                .join(':')}
+              property={property}
+              value={multiple ? undefined : value}
+              multiple={multiple}
+              availableComponents={availableComponents}
+              availableReusableElements={availableReusableElements}
+              availableMenus={availableMenus}
+              onChange={(nextValue) => {
+                if (property.readOnly !== true) onChange(property.name, nextValue, property);
+              }}
+              onDesignerAction={(action) => {
+                const component = selection.at(-1);
+                if (component !== undefined) onDesignerAction?.(action, component, property);
+              }}
+              onIconPickerOpenChange={onIconPickerOpenChange}
+            />
+          )}
         </div>
       </div>
     </>
@@ -1224,7 +1311,9 @@ export function ObjectInspector({
   availableComponents,
   availableReusableElements = [],
   availableMenus = [],
+  graphQLOperations = [],
   restGoEnabled,
+  restGoBaseUrl = '',
   onPropertyChange,
   onEventChange,
   onEventDoubleClick,
@@ -1514,6 +1603,8 @@ export function ObjectInspector({
                                 availableComponents={componentChoices}
                                 availableReusableElements={availableReusableElements}
                                 availableMenus={availableMenus}
+                                graphQLOperations={graphQLOperations}
+                                restGoBaseUrl={restGoEnabled ? restGoBaseUrl : ''}
                                 onChange={onPropertyChange}
                                 onDesignerAction={onDesignerAction}
                                 onIconPickerOpenChange={onIconPickerOpenChange}

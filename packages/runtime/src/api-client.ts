@@ -151,6 +151,12 @@ export interface WebApiRequestOptions extends Omit<RequestInit, 'body' | 'header
   /** Overrides request/client authorization for this call; none explicitly disables it. */
   readonly authorization?: WebApiAuthorization;
   readonly query?: Readonly<Record<string, QueryValue | readonly QueryValue[]>>;
+  /** Replaces existing values for explicitly supplied query keys. */
+  readonly replaceQuery?: boolean;
+  /** Values for {name} placeholders in the endpoint path. */
+  readonly pathParameters?: Readonly<Record<string, QueryValue>>;
+  /** Observes a successful response after its body has been decoded. */
+  readonly onResponse?: (response: Response) => void;
   readonly signal?: AbortSignal | null;
   /** Cancels the request after this duration without changing the component default. */
   readonly timeoutMs?: number | null;
@@ -463,11 +469,24 @@ function joinUrl(baseUrl: string, path: string): string {
 function appendQuery(
   inputUrl: string,
   query: Readonly<Record<string, QueryValue | readonly QueryValue[]>> | undefined,
+  replace = false,
 ): string {
   if (query === undefined) return inputUrl;
   const hashIndex = inputUrl.indexOf('#');
   const hash = hashIndex >= 0 ? inputUrl.slice(hashIndex) : '';
   const withoutHash = hashIndex >= 0 ? inputUrl.slice(0, hashIndex) : inputUrl;
+  const queryIndex = withoutHash.indexOf('?');
+  if (replace) {
+    const path = queryIndex < 0 ? withoutHash : withoutHash.slice(0, queryIndex);
+    const params = new URLSearchParams(queryIndex < 0 ? '' : withoutHash.slice(queryIndex + 1));
+    for (const [name, rawValue] of Object.entries(query)) {
+      params.delete(name);
+      const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+      for (const value of values) if (value != null) params.append(name, String(value));
+    }
+    const encoded = params.toString();
+    return `${path}${encoded ? '?' + encoded : ''}${hash}`;
+  }
   const separator = withoutHash.includes('?') ? '&' : '?';
   const params = new URLSearchParams();
   for (const [name, rawValue] of Object.entries(query)) {
@@ -1099,6 +1118,9 @@ export class WebApiClient<
       parameters: _parameters,
       authorization,
       query: _query,
+      replaceQuery,
+      pathParameters,
+      onResponse,
       timeoutMs,
       responseType: requestedResponseType,
       signal,
@@ -1109,9 +1131,29 @@ export class WebApiClient<
     const boundToRestGo = isRestGoConnection(this.#store.readConfiguration().connection);
     if (boundToRestGo && authorization !== undefined)
       throw new TypeError('RestGo connections manage authorization automatically.');
+    const pathEnd = path.search(/[?#]/u);
+    const endpoint = pathEnd < 0 ? path : path.slice(0, pathEnd);
+    const suffix = pathEnd < 0 ? '' : path.slice(pathEnd);
+    const authority = /^(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^/]*/u.exec(endpoint)?.[0] ?? '';
+    const pathname = endpoint.slice(authority.length);
+    const mappedPath =
+      pathParameters === undefined
+        ? path
+        : authority +
+          pathname.replace(/\{([^{}]+)\}/gu, (_match, name: string) => {
+            const value = Object.hasOwn(pathParameters, name) ? pathParameters[name] : undefined;
+            if (value == null) throw new TypeError(`Missing API route parameter "${name}".`);
+            if (value === '.' || value === '..')
+              throw new TypeError(`Invalid API route parameter "${name}".`);
+            return encodeURIComponent(String(value));
+          }) +
+          suffix;
+    const relativeUrl = boundToRestGo
+      ? appendQuery(mappedPath, options.query, replaceQuery)
+      : mappedPath;
     let url = boundToRestGo
-      ? restGoRequestUrl(getRestGoClient().baseUrl, appendQuery(path, options.query))
-      : appendQuery(joinUrl(this.#baseUrl, path), options.query);
+      ? restGoRequestUrl(getRestGoClient().baseUrl, relativeUrl)
+      : appendQuery(joinUrl(this.#baseUrl, mappedPath), options.query, replaceQuery);
     if (!boundToRestGo) {
       url = applyApiClientAuthorization(
         url,
@@ -1133,9 +1175,9 @@ export class WebApiClient<
       if (boundToRestGo) {
         const prepared =
           this.#store.readConfiguration().connection === 'restgo-session'
-            ? await prepareRestGoApiRequest(appendQuery(path, options.query), init)
+            ? await prepareRestGoApiRequest(relativeUrl, init)
             : prepareRestGoApplicationApiRequest(
-                appendQuery(path, options.query),
+                relativeUrl,
                 this.#store.readConfiguration().connection === 'restgo-api-token'
                   ? 'api-token'
                   : 'public',
@@ -1168,6 +1210,7 @@ export class WebApiClient<
           response,
         );
       }
+      onResponse?.(response);
       return responseBody as T;
     } catch (error) {
       if (timeout.timedOut()) throw new WebApiTimeoutError(effectiveTimeout ?? 0, url);

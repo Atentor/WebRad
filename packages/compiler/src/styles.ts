@@ -63,6 +63,7 @@ const CONTROL_CLASS_PREFIXES: Readonly<Record<string, string>> = {
   'wr-login-': 'WebLogin',
   'wr-account-': 'WebMenu',
   'wr-data-grid-': 'WebDataGrid',
+  'wr-crud-toolbar-': 'WebCrudToolbar',
   'wr-video-': 'WebVideoPlayer',
   'wr-toggle-': 'WebToggle',
 };

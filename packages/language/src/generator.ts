@@ -586,6 +586,8 @@ function componentConstruction(
   if (packagedType !== undefined)
     return `getMountedPackageComponent<${packagedType}>(this.requireComponentElement(${elementId}))`;
   if (definition.visual) {
+    if (definition.reuseMountedInstance)
+      return `${component.type}.fromElement(this.requireComponentElement(${elementId}))`;
     if (component.type === 'WebMenu' && typeof component.props.menuDefinitionId === 'string') {
       const menuType = apiClientTypes.get(component.id);
       if (menuType === undefined) throw new LanguageGenerationError('Unknown Menu definition.');
@@ -855,6 +857,23 @@ function generateDocumentSource(
       `    this.bindGeneratedEvent(${sender}, ${quoted(event.eventName)}, ${quoted(event.handlerName)});`,
     );
   }
+  const crudToolbars = components.filter((component) => component.type === 'WebCrudToolbar');
+  const bindToolbar = (toolbar: ComponentNode, expression: string, indent: string): void => {
+    const source = (property: string, type: string): string => {
+      const client = components.find(
+        (candidate) => candidate.id === toolbar.props[property] && candidate.type === type,
+      );
+      return client ? `this.${client.name}` : 'null';
+    };
+    lines.push(
+      `${indent}${expression}.bindSources(${source('apiClientId', 'WebApiClient')}, ${source('graphqlClientId', 'WebGraphQLClient')});`,
+      `${indent}${expression}.start();`,
+    );
+  };
+  for (const toolbar of crudToolbars) {
+    if (repeatingGroupForComponent(page, toolbar.id) === undefined)
+      bindToolbar(toolbar, `this.${toolbar.name}`, '    ');
+  }
   const appendRowSubscription = (
     group: ComponentNode,
     expression: string,
@@ -903,6 +922,10 @@ function generateDocumentSource(
           `${indent}  dispose.push(this.bindGeneratedEvent(${rowComponent(event.component)}, ${quoted(event.eventName)}, ${quoted(event.handlerName)}, ${rowName}));`,
         );
       }
+    }
+    for (const toolbar of crudToolbars) {
+      if (repeatingGroupForComponent(page, toolbar.id)?.id === group.id)
+        bindToolbar(toolbar, rowComponent(toolbar), indent + '  ');
     }
     for (const nested of nestedGroups)
       appendRowSubscription(nested, rowComponent(nested), indent + '  ', depth + 1);

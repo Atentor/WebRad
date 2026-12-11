@@ -1551,6 +1551,40 @@ ${WEB_LOGIN_CSS}
 .wr-webpage[data-webrad-page-id]::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: inherit; }
 .wr-webreusableelement { border: 0; background: transparent; overflow: visible; }
 .wr-floating-layer { position: static; width: 0; height: 0; overflow: visible; }
+.wr-crud-toolbar-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px;
+}
+.wr-crud-toolbar-buttons[data-wrap="false"] { flex-wrap: nowrap; overflow-x: auto; }
+.wr-crud-toolbar-buttons[data-orientation="vertical"] {
+  box-sizing: border-box;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: 100%;
+  overflow: auto;
+}
+.wr-crud-toolbar-button {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: var(--wr-crud-toolbar-button-size, 32px);
+  height: var(--wr-crud-toolbar-button-size, 32px);
+  padding: 4px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.wr-crud-toolbar-button:hover:not(:disabled) { border-color: currentColor; }
+.wr-crud-toolbar-button:disabled { opacity: .45; cursor: default; }
+.wr-crud-toolbar-button svg { display: block; width: 100%; height: 100%; max-width: 22px; max-height: 22px; }
+.wr-crud-toolbar-status:not(:empty) { display: block; padding: 4px 8px; overflow-wrap: anywhere; }
 .wr-panel-floating-layer { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .wr-panel-floating-layer > .wr-component { pointer-events: auto; }
 .wr-reusable-definition-root { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; }

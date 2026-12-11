@@ -133,6 +133,14 @@ browser sources retain their existing contracts. See the
 
 ## Component projections
 
+The CRUD Toolbar keeps placement, button presentation, source references and
+request mappings in the component's format-v2 properties. Imported RestGo
+operations carry the browser contract produced by the API Client importer.
+The runtime mounts one toolbar per physical placement and generated page and
+reusable classes reuse that typed instance. Record position, page cache and
+draft exist only on that instance. Runtime layout owns top docking through the
+same viewport layer used by other floating placements. See [CRUD Toolbar](crud-toolbar.md).
+
 WebEdit stores its optional `label` in the component properties and projects it
 to a native label associated with its internal input. Edit styles own label
 placement, alignment, gap, offsets, colors, typography, padding and corners; the

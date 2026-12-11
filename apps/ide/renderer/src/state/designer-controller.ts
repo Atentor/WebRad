@@ -327,7 +327,13 @@ export class DesignerController {
         }),
       ]);
     }
-    return this.execute(page, new ChangePropertyCommand(ids, property.name, value));
+    const change = new ChangePropertyCommand(ids, property.name, value);
+    if (!property.boundsOnChange) return this.execute(page, change);
+    const resize = selected.flatMap((component) => {
+      const size = property.boundsOnChange?.(component.bounds, value);
+      return size ? [new ResizeCommand(component.id, { ...component.bounds, ...size })] : [];
+    });
+    return this.executeMany(page, `Change ${property.label ?? property.name}`, [change, ...resize]);
   }
 
   public bindEvent(

@@ -566,6 +566,7 @@ void source; void unsupportedBody; void unsupportedConnection;
   WebLogin,
   WebComboBox,
   WebDataGrid,
+  WebCrudToolbar,
   WebCharts,
   WebRepeatingGroup,
   WebEdit,
@@ -620,6 +621,7 @@ class EditorPage extends WebPage {
     image: WebImage,
     list: WebListBox,
     grid: WebDataGrid,
+    toolbar: WebCrudToolbar,
     charts: WebCharts,
     repeatingGroup: WebRepeatingGroup,
     popup: WebPopup,
@@ -658,6 +660,10 @@ panel./*@panel*/caption;
     image./*@image*/objectFit;
     list./*@list*/selectedIndex;
     grid./*@grid*/configuration;
+    toolbar./*@toolbar*/configuration;
+    toolbar.configuration./*@toolbarConfig*/orientation;
+    toolbar.configuration.requests.query./*@toolbarRequest*/operation;
+    toolbar.configuration.pagination./*@toolbarPagination*/size;
     charts./*@charts*/chartsConfig;
     repeatingGroup./*@repeatingGroup*/rows;
     popup./*@popup*/modal;
@@ -775,6 +781,39 @@ panel./*@panel*/caption;
     expect(completions('grid')).toEqual(
       expect.arrayContaining([...commonVisualProperties, 'bindApiClient', 'configuration']),
     );
+    expect(completions('toolbar')).toEqual(
+      expect.arrayContaining([
+        ...commonVisualProperties,
+        'configuration',
+        'currentRecord',
+        'currentRowBindings',
+        'setDraft',
+        'Next',
+        'Post',
+        'on',
+      ]),
+    );
+    expect(completions('toolbarConfig')).toEqual(
+      expect.arrayContaining([
+        'source',
+        'loadMode',
+        'dockTop',
+        'orientation',
+        'autoLoad',
+        'keyField',
+        'buttonSize',
+        'wrap',
+        'visibleButtons',
+        'icons',
+        'shortcuts',
+        'requests',
+        'pagination',
+      ]),
+    );
+    expect(completions('toolbarRequest')).toEqual(
+      expect.arrayContaining(['operation', 'method', 'url', 'published', 'route', 'query', 'body']),
+    );
+    expect(completions('toolbarPagination')).toEqual(expect.arrayContaining(['mode', 'size']));
     expect(completions('popup')).toEqual(
       expect.arrayContaining([...commonVisualProperties, 'close', 'modal', 'open', 'returnValue']),
     );
@@ -843,6 +882,7 @@ panel./*@panel*/caption;
       WebVideoUpload: 'videoUpload',
       WebVideoPlayer: 'videoPlayer',
       WebDataGrid: 'grid',
+      WebCrudToolbar: 'toolbar',
       WebCharts: 'charts',
       WebRepeatingGroup: 'repeatingGroup',
       WebPage: 'page',
@@ -865,6 +905,13 @@ panel./*@panel*/caption;
         missingProperties: definition.properties
           .filter((property) => {
             const source = property.source ?? 'props';
+            // The toolbar exposes its saved settings through a normalized read-only configuration.
+            if (definition.type === 'WebCrudToolbar' && source === 'props')
+              return (
+                property.name === 'currentRowBindings' ||
+                property.category === 'Layout' ||
+                property.category === 'Behavior'
+              );
             return (
               property.type !== 'designer-action' &&
               property.type !== 'menu-definition' &&

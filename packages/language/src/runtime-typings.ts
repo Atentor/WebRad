@@ -3,6 +3,7 @@ import {
   WEB_DATA_GRID_LABEL_LANGUAGES,
 } from '@webrad/runtime/data-grid-labels';
 import messageDialogTypings from './message-dialog-typings.generated.json';
+import crudToolbarTypings from './crud-toolbar-typings.generated.json';
 import timerTypings from './timer-typings.generated.json';
 import paymentsTypings from './payments-typings.generated.json';
 import graphqlTypings from './graphql-typings.generated.json';
@@ -78,6 +79,7 @@ const RUNTIME_TYPINGS = `declare module '@webrad/runtime' {
     set onClick(handler: WebComponentEventHandler<this> | null);
   }
 ${messageDialogTypings.source}
+${crudToolbarTypings.source}
 ${timerTypings.source}
 ${paymentsTypings.source}
 ${graphqlTypings.source}

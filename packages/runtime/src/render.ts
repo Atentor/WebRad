@@ -1,6 +1,7 @@
 import { WebLine, projectLine } from './line.js';
 import { WebToast } from './toast.js';
 import { WebMessageDialog, projectMessageDialogSettings } from './message-dialog.js';
+import { WebCrudToolbar } from './crud-toolbar.js';
 import { normalizeLabelTextWrap } from './visual.js';
 import { projectWebMenuLayout, reusableMenuNode } from './menu-layout.js';
 import { bindReusableMenuLayout } from './reusable-menu-layout.js';
@@ -155,7 +156,7 @@ export interface RuntimePageModel {
 
 export interface RuntimeComponentAdapter<T extends WebComponent = WebComponent> {
   readonly createElement: (document: Document, node: RuntimeComponentNode) => HTMLElement;
-  readonly createComponent: (element: HTMLElement) => T;
+  readonly createComponent: (element: HTMLElement, node: RuntimeComponentNode) => T;
   readonly applyProperties?: (component: T, node: RuntimeComponentNode) => void;
   /**
    * Optional structural host for child components. This keeps composite
@@ -257,7 +258,7 @@ export class RuntimeComponentRegistry {
       ? WebMenu.createDefinition(element, menuFactory, (menu) =>
           adapter.applyProperties?.(menu, node),
         )
-      : adapter.createComponent(element);
+      : adapter.createComponent(element, node);
     if (!menuFactory) adapter.applyProperties?.(component, node);
     return component;
   }
@@ -854,6 +855,12 @@ runtimeComponentRegistry
       applyCommon(component, node);
       component.chartsConfig = normalizeWebChartsConfiguration(node.props.chartsConfig);
     },
+  })
+  .register<WebCrudToolbar>('WebCrudToolbar', {
+    createElement: elementFactory('div'),
+    createComponent: (element, node) => new WebCrudToolbar(element, node.props),
+    disposeOnUnmount: true,
+    applyProperties: applyCommon,
   })
   .register<WebDataGrid>('WebDataGrid', {
     createElement: elementFactory('div'),

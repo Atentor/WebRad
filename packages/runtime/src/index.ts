@@ -31,6 +31,8 @@ export * from './graphql.js';
 export * from './component.js';
 export type { WebComboBoxConfiguration } from './combo-box-data.js';
 export * from './data-grid.js';
+export * from './crud-toolbar.js';
+export * from './crud-toolbar-model.js';
 export * from './charts-data.js';
 export * from './charts-render.js';
 export * from './charts.js';

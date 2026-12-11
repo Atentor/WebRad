@@ -1,6 +1,10 @@
 import { projectLine } from '@webrad/runtime/line';
 import { projectProgressBar } from '@webrad/runtime/progress-bar';
 import { projectIcon } from '@webrad/runtime/icon';
+import {
+  crudToolbarButtons,
+  normalizeCrudToolbarConfiguration,
+} from '@webrad/runtime/crud-toolbar-model';
 import { defaultComponentRegistry } from '@webrad/component-registry';
 import { LucideGraphic } from './lucide-graphic.js';
 import { MenuView } from './menu-view.js';
@@ -616,6 +620,34 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
     </div>
   ),
   WebMessageDialog: MessageDialogPreview,
+  WebCrudToolbar: ({ node, designTime, styleClassName }) => {
+    const configuration = normalizeCrudToolbarConfiguration(node.props);
+    return (
+      <div {...sharedAttributes(node, designTime, styleClassName ?? undefined)}>
+        <div
+          className="wr-crud-toolbar-buttons"
+          data-wrap={configuration.wrap}
+          data-orientation={configuration.orientation}
+          style={
+            { '--wr-crud-toolbar-button-size': `${configuration.buttonSize}px` } as CSSProperties
+          }
+        >
+          {crudToolbarButtons
+            .filter(({ action }) => configuration.visibleButtons.includes(action))
+            .map(({ action, label, icon }) => (
+              <span
+                className="wr-crud-toolbar-button"
+                data-action={action}
+                title={label}
+                key={action}
+              >
+                <LucideGraphic icon={configuration.icons[action] ?? icon} />
+              </span>
+            ))}
+        </div>
+      </div>
+    );
+  },
   WebLogin: ({ node, designTime, styleClassName }) => (
     <LoginView node={node} attributes={sharedAttributes(node, designTime, styleClassName)} />
   ),

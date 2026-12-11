@@ -105,7 +105,7 @@ export class WebComponentScope extends WebPanel {
         ('element' in sender && sender.element instanceof HTMLElement
           ? getRepeatingGroupCurrentRow(sender.element)
           : undefined);
-      Reflect.apply(handler, this, [sender, event, row]);
+      return Reflect.apply(handler, this, [sender, event, row]) as void | Promise<void>;
     });
     const dispose = (): void => {
       unbind();

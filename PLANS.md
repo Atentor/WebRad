@@ -1,5 +1,24 @@
 # WebRAD delivery plan
 
+## CRUD Toolbar
+
+Register a standalone browser toolbar for navigating and editing one record.
+Keep regular Designer placement as the default and offer top docking through
+the existing floating layer. Use saved REST and GraphQL operations or typed
+async event replacements. Preserve per-placement drafts and page state,
+including inside reusable elements. Document the Inspector configuration and
+include record navigation in the Aurora Data example.
+Declare the shared Lucide catalog for each button icon so the Component
+Registry can register the toolbar during application startup.
+Offer horizontal and vertical button arrangements in the Inspector and
+share the orientation between Designer and browser. Switch the default
+dimensions with the orientation and keep authored dimensions.
+
+Keep runtime exports and Monaco declarations in sync for the toolbar. Verify
+generated construction from the mounted instance, the default style, Aurora
+record navigation in Preview and exported output, and saved removal through the
+Designer command.
+
 ## Windows validation
 
 Preserve the original exception when reporting package discovery and restore

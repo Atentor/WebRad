@@ -467,10 +467,27 @@ function dataControls(): readonly DemoNode[] {
     text('DataHeading', 'PROJECTS / DATA COMPONENTS', 30),
     paragraph(
       'DataIntro',
-      'Data Grid, Charts and Repeating Group share the same example projects from a bundled JSON asset, loaded through a real API Client request.',
+      'CRUD Toolbar, Data Grid, Charts and Repeating Group share the same example projects from a bundled JSON asset, loaded through an API Client request.',
     ),
     button('ReloadProjects', 'Reload example data', 'LoadProjects', 'refresh'),
     status('DataStatus', 'Open Preview to load the bundled example projects.', 44),
+    panel('CrudToolbarPanel', [
+      text('CrudToolbarHeading', 'CRUD TOOLBAR / BROWSE PROJECTS', 30),
+      {
+        type: 'WebCrudToolbar',
+        name: 'ProjectNavigator',
+        height: 48,
+        props: {
+          insertVisible: false,
+          editVisible: false,
+          deleteVisible: false,
+          postVisible: false,
+          cancelVisible: false,
+        },
+        events: { AfterAction: 'ShowCurrentProject' },
+      },
+      status('CurrentProject', 'Open Preview to browse the projects.', 40),
+    ]),
     panel('GridPanel', [
       text('GridHeading', 'DATA GRID / SELECT ANY CELL', 30),
       {

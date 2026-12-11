@@ -1,4 +1,11 @@
 import { createDefaultPageTabsConfiguration } from '@webrad/project-model';
+import {
+  crudToolbarButtons,
+  crudToolbarDefaultMethods,
+  crudToolbarMethods,
+  crudToolbarOrientations,
+  crudToolbarRequestKinds,
+} from '@webrad/runtime/crud-toolbar-model';
 import { webToast } from './toast.js';
 import { webMessageDialog } from './message-dialog.js';
 import {
@@ -18,6 +25,7 @@ import { CURRENT_ROW_BINDINGS_PROPERTY } from './current-row-bindings.js';
 import { webVideoUpload } from './video-upload.js';
 import { webPayments } from './payments.js';
 import {
+  ApiClientConfigurationSchema,
   createDefaultApiClientConfiguration,
   parseApiClientConfiguration,
   createDefaultDataGridConfiguration,
@@ -2727,6 +2735,259 @@ const webDataGrid: ComponentDefinition = {
   ],
 };
 
+const crudToolbarBounds = { width: 350, height: 44 };
+const verticalCrudToolbarBounds = {
+  width: crudToolbarBounds.height,
+  height: crudToolbarBounds.width,
+};
+const crudToolbarEventNames = [
+  'BeforeAction',
+  'AfterAction',
+  'BeforeInsert',
+  'AfterInsert',
+  'BeforeEdit',
+  'AfterEdit',
+  'BeforeDelete',
+  'AfterDelete',
+  'BeforeCancel',
+  'AfterCancel',
+  'BeforeScroll',
+  'AfterScroll',
+  'OnError',
+];
+
+const webCrudToolbar: ComponentDefinition = {
+  type: 'WebCrudToolbar',
+  displayName: 'CRUD Toolbar',
+  namePrefix: 'CrudToolbar',
+  palette: { category: standardCategory, caption: 'CRUD Toolbar' },
+  icon: 'list-restart',
+  visual: true,
+  canHaveChildren: false,
+  supportsFloatingPlacement: true,
+  floatingSizing: 'responsive',
+  disposeWithDocument: true,
+  reuseMountedInstance: true,
+  defaultEvent: null,
+  defaultBounds: crudToolbarBounds,
+  styleEditor: containerStyleEditor,
+  defaults: { placement: 'in-flow', dataSource: 'event', loadMode: 'memory' },
+  properties: [
+    ...geometryProperties(crudToolbarBounds),
+    {
+      name: 'orientation',
+      label: 'Orientation',
+      type: 'enum',
+      options: crudToolbarOrientations,
+      defaultValue: 'horizontal',
+      category: 'Toolbar',
+      source: 'props',
+      boundsOnChange: (bounds, value) => {
+        const from = value === 'vertical' ? crudToolbarBounds : verticalCrudToolbarBounds;
+        const to = value === 'vertical' ? verticalCrudToolbarBounds : crudToolbarBounds;
+        return bounds.width === from.width && bounds.height === from.height ? to : undefined;
+      },
+    },
+    {
+      name: 'placement',
+      label: 'Placement',
+      type: 'enum',
+      options: ['in-flow', 'floating'],
+      defaultValue: 'in-flow',
+      category: 'Toolbar',
+      source: 'props',
+      description:
+        'Floating fixes the toolbar at the top of the page. In-flow uses the component layout.',
+    },
+    {
+      name: 'buttonSize',
+      label: 'Button size',
+      type: 'number',
+      category: 'Toolbar',
+      source: 'props',
+      defaultValue: 32,
+      numberEditor: { min: 24, max: 96, integer: true },
+    },
+    {
+      name: 'wrap',
+      label: 'Wrap buttons',
+      type: 'boolean',
+      category: 'Toolbar',
+      source: 'props',
+      defaultValue: true,
+    },
+    ...crudToolbarButtons.flatMap(({ action, label, icon }) => {
+      const property = { source: 'props', category: 'Buttons', inspectorGroup: label } as const;
+      return [
+        {
+          ...property,
+          name: action + 'Visible',
+          label: 'Visible',
+          type: 'boolean',
+          defaultValue: true,
+        },
+        {
+          ...property,
+          name: action + 'Icon',
+          label: 'Icon',
+          type: 'icon',
+          iconLibrary: 'lucide',
+          defaultValue: icon,
+          options: LUCIDE_ICON_NAMES,
+        },
+        {
+          ...property,
+          name: action + 'Shortcut',
+          label: 'Shortcut',
+          type: 'string',
+          defaultValue: '',
+          description: 'Keyboard shortcut, such as Ctrl+Enter or Alt+ArrowRight.',
+        },
+      ] as const;
+    }),
+    {
+      name: 'dataSource',
+      label: 'Data source',
+      type: 'enum',
+      options: ['event', 'http', 'graphql'],
+      category: 'Data',
+      source: 'props',
+      defaultValue: 'event',
+    },
+    {
+      name: 'apiClientId',
+      label: 'API Client',
+      type: 'component',
+      componentTypes: ['WebApiClient'],
+      category: 'Data',
+      source: 'props',
+      defaultValue: null,
+    },
+    {
+      name: 'graphqlClientId',
+      label: 'GraphQL Client',
+      type: 'component',
+      componentTypes: ['WebGraphQLClient'],
+      category: 'Data',
+      source: 'props',
+      defaultValue: null,
+    },
+    {
+      name: 'loadMode',
+      label: 'Load mode',
+      type: 'enum',
+      options: ['memory', 'server'],
+      category: 'Data',
+      source: 'props',
+      defaultValue: 'memory',
+    },
+    {
+      name: 'autoLoad',
+      label: 'Auto load',
+      type: 'boolean',
+      category: 'Data',
+      source: 'props',
+      defaultValue: false,
+    },
+    {
+      name: 'keyField',
+      label: 'Key field',
+      type: 'string',
+      category: 'Data',
+      source: 'props',
+      defaultValue: 'id',
+    },
+    {
+      name: 'paginationMode',
+      label: 'Pagination',
+      type: 'enum',
+      options: ['auto', 'none', 'page', 'offset', 'cursor'],
+      category: 'Pagination',
+      source: 'props',
+      defaultValue: 'auto',
+    },
+    {
+      name: 'pageSize',
+      label: 'Page size',
+      type: 'number',
+      category: 'Pagination',
+      source: 'props',
+      defaultValue: 25,
+      numberEditor: { min: 1, max: 1000, integer: true },
+    },
+    {
+      name: 'paginationMapping',
+      label: 'Pagination mapping',
+      type: 'json',
+      category: 'Pagination',
+      source: 'props',
+      defaultValue: {},
+      description:
+        'Configure Records path, parameter names, continuation fields and HTTP headers. See the CRUD Toolbar guide.',
+    },
+    ...crudToolbarRequestKinds.flatMap((kind) => {
+      const group = { query: 'Query', insert: 'Insert', update: 'Update', delete: 'Delete' }[kind];
+      const property = { source: 'props', category: 'Requests', inspectorGroup: group } as const;
+      return [
+        {
+          ...property,
+          name: kind + 'Operation',
+          label: 'Saved operation',
+          type: 'string',
+          defaultValue: '',
+          operationPicker: {
+            apiClientProperty: 'apiClientId',
+            graphQLClientProperty: 'graphqlClientId',
+            kind,
+          },
+          description: 'Select the saved operation configured on the selected client.',
+        },
+        {
+          ...property,
+          name: kind + 'Url',
+          label: 'Endpoint URL',
+          type: 'string',
+          defaultValue: '',
+        },
+        {
+          ...property,
+          name: kind + 'Method',
+          label: 'HTTP method',
+          type: 'enum',
+          options: crudToolbarMethods,
+          defaultValue: crudToolbarDefaultMethods[kind],
+        },
+        {
+          ...property,
+          name: kind + 'Published',
+          label: 'RestGo endpoint',
+          type: 'json',
+          defaultValue: null,
+          restGoOperationPicker: true,
+          validateValue: (value: unknown) =>
+            value === null || ApiClientConfigurationSchema.safeParse(value).success,
+          description:
+            'Import a published RestGo contract, including its authentication mode and parameters.',
+        },
+        {
+          ...property,
+          name: kind + 'Mappings',
+          label: 'Parameter mappings',
+          type: 'json',
+          defaultValue: {},
+          description:
+            'Use route, query and body objects to map each parameter name to a record field path.',
+        },
+      ] as const;
+    }),
+  ],
+  events: crudToolbarEventNames.map((name) =>
+    event(name, 'Data', {
+      eventDetailType: name === 'OnError' ? 'CrudToolbarErrorEventArgs' : 'CrudToolbarEventArgs',
+    }),
+  ),
+};
+
 const webRepeatingGroup: ComponentDefinition = {
   type: 'WebRepeatingGroup',
   displayName: 'Repeating Group',
@@ -2788,6 +3049,7 @@ export const MVP_COMPONENT_TYPES = [
   'WebImage',
   'WebListBox',
   'WebDataGrid',
+  'WebCrudToolbar',
   'WebCharts',
   'WebRepeatingGroup',
   'WebPopup',
@@ -2830,6 +3092,7 @@ const mvpComponentDefinitions: readonly ComponentDefinition[] = [
   webImage,
   webListBox,
   webDataGrid,
+  webCrudToolbar,
   createWebChartsDefinition(geometryProperties({ width: 480, height: 320 })),
   webRepeatingGroup,
   webPopup,

@@ -154,6 +154,24 @@ const messageDialogTypings =
   JSON.stringify(createApiClientDeclarations(repositoryRoot, ['message-dialog.ts']), null, 2) +
   '\n';
 
+const crudToolbarTypingsPath = path.join(
+  repositoryRoot,
+  'packages',
+  'language',
+  'src',
+  'crud-toolbar-typings.generated.json',
+);
+const crudToolbarTypings =
+  JSON.stringify(
+    createApiClientDeclarations(
+      repositoryRoot,
+      ['crud-toolbar-model.ts', 'crud-toolbar-source.ts', 'crud-toolbar.ts'],
+      (name) => name !== 'CrudToolbarSource' && name !== 'parseCrudToolbarPage',
+    ),
+    null,
+    2,
+  ) + '\n';
+
 const paymentsTypingsPath = path.join(
   repositoryRoot,
   'packages',
@@ -240,6 +258,9 @@ const sourceFiles = [
   'charts.ts',
   'fonts.ts',
   'data-grid.ts',
+  'crud-toolbar-model.ts',
+  'crud-toolbar-source.ts',
+  'crud-toolbar.ts',
   'data-grid-labels.ts',
   'data-grid-graphql.ts',
   'data-grid-graphql-controls.ts',
@@ -636,6 +657,7 @@ const outputs = [
   ],
   [timerTypingsPath, timerTypings],
   [messageDialogTypingsPath, messageDialogTypings],
+  [crudToolbarTypingsPath, crudToolbarTypings],
   [paymentsTypingsPath, paymentsTypings],
   [graphqlTypingsPath, graphqlTypings],
   [htmlTypingsPath, htmlTypings],

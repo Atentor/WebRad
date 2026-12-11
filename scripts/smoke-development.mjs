@@ -94,6 +94,7 @@ const requiredEvidence = {
     'renderer Payments compiled runtime passed:',
     'renderer Toast Inspector passed:',
     'renderer Message Dialog Inspector passed:',
+    'renderer CRUD Toolbar Inspector passed:',
     'renderer Line Inspector and F9 passed:',
     'renderer Lucide Icons Inspector and F9 passed:',
     'renderer HTML Inspector and F9 passed:',

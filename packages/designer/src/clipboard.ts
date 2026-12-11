@@ -188,12 +188,25 @@ export function materializePaste(
       throw new DesignerModelError(`Missing pasted parent for "${source.id}".`);
     }
     const props = remapGraphQLClientReference(remapFloatingMenuAnchor(source, idMap), idMap);
+    const toolbarReferences =
+      source.type === 'WebCrudToolbar'
+        ? Object.fromEntries(
+            ['apiClientId', 'graphqlClientId'].flatMap((key) => {
+              const oldId = props[key];
+              const newId = typeof oldId === 'string' ? idMap.get(oldId) : undefined;
+              return newId === undefined ? [] : [[key, newId]];
+            }),
+          )
+        : {};
     return {
       ...cloneComponentNode(source),
-      props: remapReportTemplateApiReferences(
-        remapChartsApiReferences(remapRepeatingGroupApiReference(props, idMap), idMap),
-        idMap,
-      ),
+      props: {
+        ...remapReportTemplateApiReferences(
+          remapChartsApiReferences(remapRepeatingGroupApiReference(props, idMap), idMap),
+          idMap,
+        ),
+        ...toolbarReferences,
+      },
       id,
       name: nextAvailableName(source.name, usedNames),
       parentId: mappedParent,

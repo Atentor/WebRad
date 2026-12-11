@@ -3729,7 +3729,9 @@ export function App(): ReactElement {
                     availableComponents={activePage?.components}
                     availableReusableElements={project?.reusableElements}
                     availableMenus={project?.menus}
+                    graphQLOperations={project?.settings.graphQLOperations}
                     restGoEnabled={project?.settings.restGo.enabled}
+                    restGoBaseUrl={project?.settings.restGo.baseUrl}
                     styles={project?.styles}
                     onStyleChange={changeStyle}
                     onPropertyChange={changeProperty}

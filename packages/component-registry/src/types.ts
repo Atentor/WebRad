@@ -64,7 +64,22 @@ export interface ComponentPropertyDefinition {
   readonly defaultValue?: unknown;
   /** Fallback derived from saved properties without materializing it in the model. */
   readonly defaultValueWhen?: (props: Readonly<Record<string, unknown>>) => unknown;
+  /** Optional size adjustment applied with an Inspector property change. */
+  readonly boundsOnChange?: (
+    bounds: DefaultComponentBounds,
+    value: unknown,
+  ) => DefaultComponentBounds | undefined;
   readonly options?: readonly string[];
+  /** Restricts a component reference to compatible types in its document. */
+  readonly componentTypes?: readonly string[];
+  /** Chooses a saved data operation by stable ID from a configured client. */
+  readonly operationPicker?: {
+    readonly apiClientProperty: string;
+    readonly graphQLClientProperty: string;
+    readonly kind: 'query' | 'insert' | 'update' | 'delete';
+  };
+  /** Loads and imports one browser-safe contract from the project's RestGo catalog. */
+  readonly restGoOperationPicker?: boolean;
   /** SVG catalogue used by the shared Inspector icon picker. */
   readonly iconLibrary?: 'lucide';
   readonly description?: string;
@@ -251,6 +266,8 @@ export interface ComponentDefinition {
   readonly supportsCurrentRowBindings?: boolean;
   /** The generated page or reusable instance owns this visual runtime resource. */
   readonly disposeWithDocument?: boolean;
+  /** Generated code uses the typed instance already created at mount time. */
+  readonly reuseMountedInstance?: boolean;
   /** Visual style shortcuts; the complete property catalog remains available. */
   readonly styleEditor?: ComponentStyleEditorMetadata;
   /**

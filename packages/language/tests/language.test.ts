@@ -62,6 +62,7 @@ const MVP_COMPONENT_FIXTURES = [
   { id: 'stable-image-logo', type: 'WebImage', name: 'IMGLogo' },
   { id: 'stable-list-box-results', type: 'WebListBox', name: 'LSTResultados' },
   { id: 'data-grid', type: 'WebDataGrid', name: 'DataGrid1' },
+  { id: 'crud-toolbar', type: 'WebCrudToolbar', name: 'CrudToolbar1' },
   { id: 'charts', type: 'WebCharts', name: 'Charts1' },
   { id: 'repeating-group', type: 'WebRepeatingGroup', name: 'RepeatingGroup1' },
   { id: 'popup-dialog', type: 'WebPopup', name: 'Popup1' },
@@ -267,9 +268,13 @@ describe('page language generation', () => {
       const declaration = `public readonly ${component.name}: ${typeName};`;
       expect(source).toContain(declaration);
       expect(typings).toContain(declaration);
-      if (defaultComponentRegistry.require(component.type).visual) {
+      const definition = defaultComponentRegistry.require(component.type);
+      if (definition.visual) {
+        const constructor = definition.reuseMountedInstance
+          ? `${typeName}.fromElement`
+          : `new ${typeName}`;
         expect(source).toContain(
-          `this.${component.name} = new ${typeName}(this.requireComponentElement(${JSON.stringify(component.id)}))`,
+          `this.${component.name} = ${constructor}(this.requireComponentElement(${JSON.stringify(component.id)}))`,
         );
       }
     }
@@ -284,6 +289,9 @@ describe('page language generation', () => {
     expect(source).toContain('"apiClientId":"api-client"');
     expect(source).toContain('"operationId":"operation-1"');
     expect(source).toContain('this.DataGrid1.bindApiClient(this.ApiClient1)');
+    expect(source).toContain('this.CrudToolbar1.bindSources(null, null);');
+    expect(source).toContain('this.CrudToolbar1.start();');
+    expect(source).toContain('this.CrudToolbar1.dispose();');
     expect(source).toContain('"baseUrl":"https://api.example.test"');
     expect(source).toContain('"id":"api-client"');
     expect(source).toContain('"name":"ApiClient1"');

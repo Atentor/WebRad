@@ -859,7 +859,11 @@ function isValidPropertyValue(
     case 'component':
       return (
         value === null ||
-        (typeof value === 'string' && components.some((component) => component.id === value))
+        (typeof value === 'string' &&
+          components.some(
+            (component) =>
+              component.id === value && (property.componentTypes?.includes(component.type) ?? true),
+          ))
       );
     case 'reusable-element':
       return (

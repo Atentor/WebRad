@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./crud-toolbar-model": {
+      "types": "./src/crud-toolbar-model.ts",
+      "default": "./src/crud-toolbar-model.ts"
+    },
     "./message-dialog": {
       "types": "./src/message-dialog.ts",
       "default": "./src/message-dialog.ts"

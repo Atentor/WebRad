@@ -99,6 +99,10 @@ function copyDefinition(definition: ComponentDefinition): ComponentDefinition {
       defaultValue:
         property.defaultValue === undefined ? undefined : structuredClone(property.defaultValue),
       options: property.options === undefined ? undefined : [...property.options],
+      componentTypes:
+        property.componentTypes === undefined ? undefined : [...property.componentTypes],
+      operationPicker:
+        property.operationPicker === undefined ? undefined : { ...property.operationPicker },
       numberEditor: property.numberEditor === undefined ? undefined : { ...property.numberEditor },
     })),
     events: definition.events.map((event) => ({

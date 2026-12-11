@@ -98,6 +98,31 @@ it.runIf(process.env.WEBRAD_BROWSER_PATH !== undefined).each(PROJECT_TEMPLATE_ID
             expect(await evaluate('window.templateErrors')).toEqual([]);
             if (templateId !== 'aurora-workspace') return;
             await evaluate("Navigate('Data')");
+            const firstRecord = '[data-webrad-name="ProjectNavigator"] [data-action="first"]';
+            const nextRecord = '[data-webrad-name="ProjectNavigator"] [data-action="next"]';
+            const currentRecord = '[data-webrad-name="CurrentProject"]';
+            const selectedProject = () =>
+              evaluate(`document.querySelector(${JSON.stringify(currentRecord)})?.value.trim()`);
+            await expect
+              .poll(() =>
+                evaluate(`document.querySelector(${JSON.stringify(nextRecord)})?.disabled`),
+              )
+              .toBe(false);
+            const initialProject = await selectedProject();
+            expect(initialProject).toEqual(expect.stringContaining(' · '));
+            await evaluate(`document.querySelector(${JSON.stringify(nextRecord)}).click()`);
+            await expect
+              .poll(async () => {
+                const selected = await selectedProject();
+                return (
+                  typeof selected === 'string' &&
+                  selected.includes(' · ') &&
+                  selected !== initialProject
+                );
+              })
+              .toBe(true);
+            await evaluate(`document.querySelector(${JSON.stringify(firstRecord)}).click()`);
+            await expect.poll(selectedProject).toBe(initialProject);
             const quickLinksButton = '[data-webrad-name="OpenQuickLinks"]';
             const formsLink =
               '[data-webrad-name="QuickLinksMenu"]:popover-open [data-menu-item="Forms"]';

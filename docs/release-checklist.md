@@ -1,5 +1,14 @@
 # Release checklist for agents and maintainers
 
+## CRUD Toolbar
+
+Both standard Electron runners require `renderer CRUD Toolbar Inspector passed:`.
+The smoke inserts the toolbar from the palette, confirms the nine action
+controls and the registered interactions, and checks vertical button geometry
+in both regular and floating placements. It verifies the saved orientation
+and placement before removing the temporary component. The browser template test uses the compiled
+Aurora Data page to move through records inside a group and return to the first.
+
 ## Floating Menu
 
 Both standard Electron runners require `renderer Floating Menu configurator passed:`
