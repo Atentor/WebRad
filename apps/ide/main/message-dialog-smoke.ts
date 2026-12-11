@@ -37,6 +37,20 @@ export async function runMessageDialogInspectorSmoke(
   const selection = `document.querySelector('.wr-inspector-selection')`;
   const field = (label: string) =>
     `([...document.querySelectorAll('.wr-object-inspector label')].find(label => label.textContent?.trim() === ${JSON.stringify(label)})?.control)`;
+  const editText = async (label: string, value: string): Promise<void> => {
+    const target = field(label);
+    await evaluate(`(() => {
+      const input = ${target};
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await ready(`${target}?.value === ${JSON.stringify(value)}`);
+    await confirmInspectorDrafts(window);
+    await ready(
+      `${target}?.value === ${JSON.stringify(value)} && ${target}?.dataset.editorDraftPending !== 'true'`,
+    );
+  };
 
   await click('button[aria-label="Design"]');
   await click(root);
@@ -63,16 +77,8 @@ export async function runMessageDialogInspectorSmoke(
     ${field('No text')}?.value === 'No' && ${field('Cancel text')}?.value === 'Cancel'`);
   await setInspectorLayoutOption(window, 'Variant', 'warning');
   await setInspectorLayoutOption(window, 'Default buttons', 'yes-no-cancel');
-  await evaluate(`(() => {
-    const input = ${field('Yes text')};
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Continue');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    const messageInput = ${field('Message')};
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(messageInput, ${JSON.stringify(savedMessage)});
-    messageInput.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
-  await confirmInspectorDrafts(window);
-  await ready(`${field('Yes text')}?.value === 'Continue'`);
+  await editText('Yes text', 'Continue');
+  await editText('Message', savedMessage);
   await click('button[aria-label="Warning icon"]');
   await click('[data-icon-picker-option="bell"]');
   await click('button[role="tab"][aria-label="Events"]');

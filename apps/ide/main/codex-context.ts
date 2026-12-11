@@ -84,17 +84,15 @@ export function createCodexContext(request: CodexGenerateRequest, project: WebRa
       visual: definition.visual,
       canHaveChildren: definition.canHaveChildren,
       defaults: redactCodexData(definition.defaults),
-      properties: definition.properties
-        .filter(isWritableDocumentProperty)
-        .map((property) => ({
-          name: property.name,
-          type: property.type,
-          source: property.source ?? 'props',
-          options: property.options,
-          description: property.description,
-          nullable: property.nullable,
-          iconLibrary: property.iconLibrary,
-        })),
+      properties: definition.properties.filter(isWritableDocumentProperty).map((property) => ({
+        name: property.name,
+        type: property.type,
+        source: property.source ?? 'props',
+        options: property.options,
+        description: property.description,
+        nullable: property.nullable,
+        iconLibrary: property.iconLibrary,
+      })),
       events: [...definition.events, ...(definition.contextualEvents ?? [])].map((event) => ({
         name: event.name,
         eventType: event.eventType,

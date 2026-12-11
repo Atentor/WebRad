@@ -442,7 +442,8 @@ function needsDetailArgument(
   const detail = type.typeArguments?.[0];
   if (detail === undefined) return false;
   const localName =
-    importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ?? request.eventDetailType;
+    importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ??
+    request.eventDetailType;
   const matchesDetail =
     (ts.isTypeReferenceNode(detail) &&
       ts.isIdentifier(detail.typeName) &&
@@ -498,7 +499,9 @@ function ensureHandlerEventParameter(
               typeArguments,
             )
           : ts.factory.createImportTypeNode(
-              ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime')),
+              ts.factory.createLiteralTypeNode(
+                ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime'),
+              ),
               undefined,
               ts.factory.createIdentifier(detailName),
               typeArguments,
@@ -519,7 +522,9 @@ function ensureHandlerEventParameter(
           senderName,
           undefined,
           ts.factory.createImportTypeNode(
-            ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime')),
+            ts.factory.createLiteralTypeNode(
+              ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime'),
+            ),
             undefined,
             ts.factory.createIdentifier(request.componentExport ?? request.componentType),
           ),
@@ -599,7 +604,9 @@ export function ensureEventHandler(
   );
   request = {
     ...request,
-    componentModule: request.componentModule ?? (definition?.packageRuntime ? componentPackageSpecifier(definition.type) : undefined),
+    componentModule:
+      request.componentModule ??
+      (definition?.packageRuntime ? componentPackageSpecifier(definition.type) : undefined),
     componentExport: request.componentExport ?? definition?.packageRuntime?.export,
     eventType: request.eventType ?? metadata?.eventType ?? 'Event',
     eventDetailType: request.eventDetailType ?? metadata?.eventDetailType,
@@ -868,11 +875,16 @@ export function ensureEventHandler(
   }
 
   const localTypeName =
-    importedLocalName(sourceFile, request.componentExport ?? request.componentType, request.componentModule) ?? request.componentType;
+    importedLocalName(
+      sourceFile,
+      request.componentExport ?? request.componentType,
+      request.componentModule,
+    ) ?? request.componentType;
   const localEventDetailTypeName =
     request.eventDetailType === undefined
       ? undefined
-      : (importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ?? request.eventDetailType);
+      : (importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ??
+        request.eventDetailType);
   const method = createMethod(
     methodName,
     senderName,
@@ -906,7 +918,11 @@ export function ensureEventHandler(
     (typeName): typeName is string =>
       typeName !== undefined &&
       (typeName !== 'Error' || request.componentModule !== undefined) &&
-      importedLocalName(sourceFile, typeName === request.componentType ? (request.componentExport ?? typeName) : typeName, request.componentModule) === undefined,
+      importedLocalName(
+        sourceFile,
+        typeName === request.componentType ? (request.componentExport ?? typeName) : typeName,
+        request.componentModule,
+      ) === undefined,
   );
   if (
     request.currentRowType !== undefined &&

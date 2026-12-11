@@ -97,6 +97,35 @@ it.runIf(process.env.WEBRAD_BROWSER_PATH !== undefined).each(PROJECT_TEMPLATE_ID
             }
             expect(await evaluate('window.templateErrors')).toEqual([]);
             if (templateId !== 'aurora-workspace') return;
+            await evaluate("Navigate('Data')");
+            const quickLinksButton = '[data-webrad-name="OpenQuickLinks"]';
+            const formsLink =
+              '[data-webrad-name="QuickLinksMenu"]:popover-open [data-menu-item="Forms"]';
+            await expect
+              .poll(() =>
+                evaluate(`Boolean(document.querySelector(${JSON.stringify(quickLinksButton)}))`),
+              )
+              .toBe(true);
+            await evaluate(`(() => {
+              const button = document.querySelector(${JSON.stringify(quickLinksButton)});
+              button.scrollIntoView({ block: 'center' });
+              button.click();
+            })()`);
+            await expect
+              .poll(() =>
+                evaluate(
+                  `document.querySelector(${JSON.stringify(formsLink)})?.textContent.trim()`,
+                ),
+              )
+              .toBe('Forms');
+            await evaluate(`document.querySelector(${JSON.stringify(formsLink)}).click()`);
+            await expect
+              .poll(() =>
+                evaluate(
+                  `document.querySelector('[data-webrad-name="DemoPageTabs"] [role="tabpanel"]:not([hidden]) [data-webrad-type="WebPage"]')?.dataset.webradName`,
+                ),
+              )
+              .toBe('Forms');
             await evaluate("Navigate('Files')");
             await expect
               .poll(() =>

@@ -250,7 +250,12 @@ export function popupSmokeProject() {
       'RowFloatingMenu',
       'WebFloatingMenu',
       page.rootComponentId,
-      { configuration: { ...createDefaultWebFloatingMenuConfiguration(), anchorComponentId: 'RepeatedMenuLabel' } },
+      {
+        configuration: {
+          ...createDefaultWebFloatingMenuConfiguration(),
+          anchorComponentId: 'RepeatedMenuLabel',
+        },
+      },
     ],
   ] as const) {
     const control = defaultComponentRegistry.createComponent(type, {

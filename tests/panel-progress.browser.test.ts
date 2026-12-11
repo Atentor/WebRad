@@ -77,23 +77,24 @@ it.runIf(process.env.WEBRAD_BROWSER_PATH !== undefined)(
       })()`);
           await expect
             .poll(() => paint(runtime), { timeout: 15000 })
-            .toMatchObject({ visible: true, value: '50' });
+            .toMatchObject({
+              visible: true,
+              value: '50',
+              dash: '50 100',
+              color: 'rgb(37, 99, 235)',
+              track: 'rgb(219, 234, 254)',
+              thickness: '3',
+              svgWidth: 280,
+              svgHeight: 160,
+              leftOffset: 0,
+              topOffset: 0,
+              pathBox: { x: 0, y: 0, width: 280, height: 160 },
+              radius: '8px',
+              pointer: 'none',
+            });
           await expect
             .poll(() => paint(designer), { timeout: 15000 })
             .toEqual(await paint(runtime));
-          expect(await paint(runtime)).toMatchObject({
-            dash: '50 100',
-            color: 'rgb(37, 99, 235)',
-            track: 'rgb(219, 234, 254)',
-            thickness: '3',
-            svgWidth: 280,
-            svgHeight: 160,
-            leftOffset: 0,
-            topOffset: 0,
-            pathBox: { x: 0, y: 0, width: 280, height: 160 },
-            radius: '8px',
-            pointer: 'none',
-          });
           const childBounds = () =>
             evaluate(
               `(() => { const b=${runtime}.querySelector('button').getBoundingClientRect(); return [b.width,b.height]; })()`,

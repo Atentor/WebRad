@@ -1,6 +1,10 @@
 import path from 'node:path';
 import ts from 'typescript';
-import { createProjectComponentRegistry, getComponentInternalProperties, type ComponentRegistry } from '@webrad/component-registry';
+import {
+  createProjectComponentRegistry,
+  getComponentInternalProperties,
+  type ComponentRegistry,
+} from '@webrad/component-registry';
 import { menuSourcePath, type PageModel, type WebRadProject } from '@webrad/project-model';
 import type { CodexContextSummary, CodexGenerateRequest } from '../shared/codex-contracts';
 import { codexDocument } from '../shared/codex-project-edits';
@@ -231,7 +235,13 @@ export function buildProjectContext(
       return rank(left.page.id) - rank(right.page.id);
     });
   for (const { page, kind } of supplemental) {
-    if (append(documentDetails, { kind, coverage: 'full', document: publicDocument(page, componentRegistry) }))
+    if (
+      append(documentDetails, {
+        kind,
+        coverage: 'full',
+        document: publicDocument(page, componentRegistry),
+      })
+    )
       continue;
     const structure = {
       id: page.id,

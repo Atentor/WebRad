@@ -245,6 +245,7 @@ try {
                 'renderer File Download Inspector and Interact passed:',
                 'renderer Aurora File Download example passed:',
                 'renderer Aurora Message Dialog example passed:',
+                'renderer Aurora Floating Menu example passed:',
                 'renderer File Download compiled runtime passed:',
                 'renderer Payments Inspector and Interact passed:',
                 'renderer Payments compiled runtime passed:',

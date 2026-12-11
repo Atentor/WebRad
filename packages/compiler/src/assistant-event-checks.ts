@@ -43,7 +43,9 @@ export function assistantEventCheckSources(
         fileName,
         componentName: node.name,
         componentType: node.type,
-        componentModule: definition.packageRuntime ? componentPackageSpecifier(node.type) : undefined,
+        componentModule: definition.packageRuntime
+          ? componentPackageSpecifier(node.type)
+          : undefined,
         componentExport: definition.packageRuntime?.export,
         eventName: event.name,
         handlerName: expected,

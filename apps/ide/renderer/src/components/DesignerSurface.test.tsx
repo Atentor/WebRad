@@ -115,7 +115,7 @@ it('applies Margin to the Designer layout host once, including components with a
   expect(button?.parentElement?.style.margin).toBe('3px 12px 12px 0px');
 });
 
-function responsivePage(): PageModel {
+function responsivePage(widthMode: 'fixed' | 'stretch' = 'fixed'): PageModel {
   const initial = createPage('PageMain', {
     idFactory: (() => {
       let sequence = 0;
@@ -154,6 +154,7 @@ function responsivePage(): PageModel {
         ...root,
         layout: {
           ...root.layout,
+          item: { ...root.layout.item, width: widthMode },
           container: { ...root.layout.container, mode: 'row' as const, gap: 12, wrap: true },
         },
         children: [first.id, second.id],
@@ -1074,7 +1075,7 @@ describe('DesignerSurface responsive projection', () => {
     expect(surface?.querySelector('.wr-designer-floating-layer')).not.toBeNull();
   });
   it.each([50, 100, 150])(
-    'fills the available Default width at %s%% zoom and tracks host resizing',
+    'fills the available Default width at %i percent zoom and tracks host resizing',
     (zoom) => {
       let hostWidth = 964;
       let notifyResize: (() => void) | undefined;
@@ -1094,10 +1095,10 @@ describe('DesignerSurface responsive projection', () => {
           public disconnect = disconnect;
         },
       );
-      const page = responsivePage();
+      const page = responsivePage('stretch');
       const originalPage = JSON.stringify(page);
       try {
-        const { container, unmount } = renderSurface(page, { zoom });
+        const { container, rerenderWithPage, unmount } = renderSurface(page, { zoom });
         const host = container.querySelector<HTMLElement>('.wr-designer-scroll');
         if (host === null) throw new Error('Expected scroll host.');
         host.style.padding = '0px';
@@ -1122,6 +1123,15 @@ describe('DesignerSurface responsive projection', () => {
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'desktop' } });
         expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(804);
         expect(JSON.stringify(page)).toBe(originalPage);
+
+        const fixedPage = responsivePage();
+        rerenderWithPage(fixedPage);
+        hostWidth = 640;
+        act(() => notifyResize?.());
+        expect(surface?.style.width).toBe(`${fixedPage.width}px`);
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(
+          (fixedPage.width * zoom) / 100,
+        );
         unmount();
         expect(disconnect).toHaveBeenCalled();
       } finally {
@@ -1141,7 +1151,7 @@ describe('DesignerSurface responsive projection', () => {
         return this.classList.contains('wr-designer-scroll') ? hostWidth : 0;
       });
     try {
-      const { container } = renderSurface();
+      const { container } = renderSurface(responsivePage('stretch'));
       const surface = container.querySelector<HTMLElement>('.wr-page-surface');
       expect(surface?.style.width).toBe('900px');
       hostWidth = 700;

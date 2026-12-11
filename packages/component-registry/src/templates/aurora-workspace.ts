@@ -15,6 +15,7 @@ import {
   type ProjectAsset,
   type WebRadProject,
 } from '@webrad/project-model';
+import { createDefaultWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
 import { createDefaultWebMenuConfiguration } from '@webrad/runtime/menu-model';
 import { defaultComponentRegistry } from '../mvp-components.js';
 import { REUSABLE_COMPONENT_TEMPLATES } from '../reusable-templates.js';
@@ -719,6 +720,27 @@ export function createAuroraWorkspace(name: string): {
     if (page === undefined) throw new Error(`Demo page ${pageName} is missing.`);
     return page;
   });
+  const quickLinksAnchorId = defaultIdFactory();
+  const quickLinksButton: DemoNode = {
+    id: quickLinksAnchorId,
+    type: 'WebButton',
+    name: 'OpenQuickLinks',
+    height: 44,
+    props: { caption: 'Open quick links', icon: 'menu' },
+    item: { maxWidth: 260 },
+  };
+  const quickLinksMenu: DemoNode = {
+    type: 'WebFloatingMenu',
+    name: 'QuickLinksMenu',
+    props: {
+      configuration: {
+        ...createDefaultWebFloatingMenuConfiguration(),
+        anchorComponentId: quickLinksAnchorId,
+        accessibleLabel: 'Quick links',
+        items: tabPages.map((page) => ({ id: page.name, label: page.name, page: page.id })),
+      },
+    },
+  };
   const contents = [
     overview(
       reusable.id,
@@ -726,7 +748,7 @@ export function createAuroraWorkspace(name: string): {
       defaultComponentRegistry.list().filter((definition) => !definition.visual).length,
     ),
     formControls(),
-    [...dataControls(), pageTabsPanel(tabPages)],
+    [...dataControls(), pageTabsPanel(tabPages), quickLinksButton],
     mediaControls(),
     pokemonControls(),
     timerControls(),
@@ -744,6 +766,7 @@ export function createAuroraWorkspace(name: string): {
       [
         navigationPlacement(menu.id),
         sidebarContent(contents[index] ?? []),
+        ...(page.name === 'Data' ? [quickLinksMenu] : []),
         ...(page.name === 'Timer'
           ? [
               { type: 'WebToast', name: 'DemoToast' },

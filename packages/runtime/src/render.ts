@@ -380,7 +380,9 @@ export function registerPackageComponent<T extends WebComponent>(
     applyProperties: (component, node) => {
       applyCommon(component, node);
       for (const property of properties) {
-        const value = Object.hasOwn(node.props, property) ? node.props[property] : defaults[property];
+        const value = Object.hasOwn(node.props, property)
+          ? node.props[property]
+          : defaults[property];
         if (!(property in component) || !Reflect.set(component, property, structuredClone(value)))
           throw new TypeError(`Cannot set ${type}.${property}.`);
       }
@@ -750,9 +752,17 @@ runtimeComponentRegistry
               ? configuration
               : {
                   // Older projects stored one page name, shown as a fixed first tab.
-                  tabs: legacyPage === ''
-                    ? []
-                    : [{ key: legacyPage, pageId: legacyPage, caption: legacyPage, closable: false }],
+                  tabs:
+                    legacyPage === ''
+                      ? []
+                      : [
+                          {
+                            key: legacyPage,
+                            pageId: legacyPage,
+                            caption: legacyPage,
+                            closable: false,
+                          },
+                        ],
                   activeKey: legacyPage || null,
                   ...(layout === undefined ? {} : { layout }),
                 },
@@ -1151,7 +1161,9 @@ function bindFloatingMenuAnchors(
   components: ReadonlyMap<string, WebComponent>,
   roots: readonly HTMLElement[],
 ): void {
-  const menus = [...components.values()].filter((component) => component instanceof WebFloatingMenu);
+  const menus = [...components.values()].filter(
+    (component) => component instanceof WebFloatingMenu,
+  );
   if (!menus.length) return;
   const scopes = new Map<string | undefined, Map<string, string>>();
   for (const node of nodes.values()) {

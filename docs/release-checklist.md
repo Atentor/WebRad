@@ -3,7 +3,9 @@
 ## Floating Menu
 
 Both standard Electron runners require `renderer Floating Menu configurator passed:`
-and `renderer Floating Menu compiled anchors passed:`. The IDE smoke adds the
+and `renderer Floating Menu compiled anchors passed:`. Development checks the
+configurator in the IDE session and the compiled anchors in the integrations
+session. The IDE smoke adds the
 component from the palette, types part of the anchor name in the Inspector,
 confirms it with Enter and verifies the saved ID after opening the configurator.
 It also saves both signed offset values through Size & position.
@@ -20,6 +22,10 @@ offsets against the measured menu bounds.
 The fixture also anchors directly to a Repeating Group, activates its second
 row, and replaces the list while the menu is open. The previous action must
 be dismissed, and opening the replacement row must return its new data.
+Both standard runners also require `renderer Aurora Floating Menu example passed:`
+for the Data page's anchor and project-page link. The browser template test
+opens the example and follows its Forms link into Page Tabs in Preview and
+exported output.
 
 ## Message Dialog
 

@@ -29,7 +29,11 @@ function missing(error: unknown): boolean {
 }
 
 async function packageFile(directory: string, relative: string): Promise<string> {
-  if (!relative.split('/').every((part) => /^[A-Za-z0-9_.@-]+$/u.test(part) && part !== '.' && part !== '..')) {
+  if (
+    !relative
+      .split('/')
+      .every((part) => /^[A-Za-z0-9_.@-]+$/u.test(part) && part !== '.' && part !== '..')
+  ) {
     throw new Error(`Invalid component package path: ${relative}`);
   }
   const file = await realpath(path.join(directory, relative));
@@ -62,7 +66,8 @@ export async function discoverComponentPackages(
   packages: ProjectPackages,
   strict = true,
 ): Promise<ProjectPackages> {
-  if (packages.lockfile === null || Object.keys(packages.dependencies).length === 0) return packages;
+  if (packages.lockfile === null || Object.keys(packages.dependencies).length === 0)
+    return packages;
   const lock = parseNpmLockfile(packages.lockfile).packages as Record<string, { version?: string }>;
   const root = await realpath(rootPath);
   const modules = path.join(root, 'node_modules');
@@ -75,7 +80,8 @@ export async function discoverComponentPackages(
     let hasComponentManifest = false;
     try {
       const directory = await realpath(path.join(modules, name));
-      if (!inside(modules, directory)) throw new Error('Package directory is outside node_modules.');
+      if (!inside(modules, directory))
+        throw new Error('Package directory is outside node_modules.');
       const raw = await readJson(await packageFile(directory, 'package.json'));
       const declaration = packageAdvertisement.safeParse(raw);
       if (!declaration.success || declaration.data.webrad.components === undefined) continue;
@@ -88,9 +94,11 @@ export async function discoverComponentPackages(
       );
       if (!parsed.success) throw new Error(parsed.errors.join('\n'));
       for (const { runtime } of parsed.manifest.components) {
-        if (!/\.[cm]?js$/u.test(runtime.module)) throw new Error('The runtime must be a JavaScript module.');
+        if (!/\.[cm]?js$/u.test(runtime.module))
+          throw new Error('The runtime must be a JavaScript module.');
         const types = componentPackageDeclarationPath(runtime);
-        if (!/\.d\.[cm]?ts$/u.test(types)) throw new Error('The runtime must have a TypeScript declaration file.');
+        if (!/\.d\.[cm]?ts$/u.test(types))
+          throw new Error('The runtime must have a TypeScript declaration file.');
         await packageFile(directory, runtime.module);
         await packageFile(directory, types);
       }
@@ -99,7 +107,9 @@ export async function discoverComponentPackages(
       components[name] = entry;
     } catch (error) {
       if (!strict || (!hasComponentManifest && missing(error))) continue;
-      throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`, {
+        cause: error,
+      });
     }
   }
   return Object.keys(components).length ? { ...packages, components } : packages;

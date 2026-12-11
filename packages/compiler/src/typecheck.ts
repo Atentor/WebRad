@@ -245,8 +245,11 @@ export function typecheckSources(
     if (isNodeBuiltin(specifier)) return { resolvedModule: undefined };
     const declaration = componentDeclarations.get(specifier);
     if (declaration !== undefined && packageBoundary.contains(declaration)) {
-      const extension = declaration.endsWith('.d.mts') ? ts.Extension.Dmts
-        : declaration.endsWith('.d.cts') ? ts.Extension.Dcts : ts.Extension.Dts;
+      const extension = declaration.endsWith('.d.mts')
+        ? ts.Extension.Dmts
+        : declaration.endsWith('.d.cts')
+          ? ts.Extension.Dcts
+          : ts.Extension.Dts;
       return {
         resolvedModule: {
           resolvedFileName: declaration.replaceAll('\\', '/'),

@@ -97,6 +97,7 @@ async function selectStyle(window: BrowserWindow, name: string): Promise<void> {
     'Default Line': 'Line',
     'Default Toast': 'Toast',
     'Default Message Dialog': 'Message Dialog',
+    'Default PageTabs': 'Page Tabs',
     'Default Popup': 'Popup',
     PrimaryButton: 'Button',
   };

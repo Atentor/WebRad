@@ -1066,7 +1066,9 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
 });
 
 export function ComponentView(props: ComponentViewProps): ReactElement {
-  const renderer = Object.hasOwn(renderers, props.node.type) ? renderers[props.node.type] : undefined;
+  const renderer = Object.hasOwn(renderers, props.node.type)
+    ? renderers[props.node.type]
+    : undefined;
   if (!renderer) {
     const definition = defaultComponentRegistry.get(props.node.type);
     if (props.designTime && definition?.packageRuntime !== undefined) {

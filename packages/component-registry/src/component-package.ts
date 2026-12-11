@@ -23,9 +23,14 @@ export function componentPackageSpecifier(type: string): string {
   return `@webrad/component-packages/${type}`;
 }
 
-export function componentPackageDeclarationPath(runtime: ComponentPackageComponent['runtime']): string {
-  return runtime.types ?? runtime.module.replace(/\.(?:mjs|cjs|js)$/u, (extension) =>
-    extension === '.mjs' ? '.d.mts' : extension === '.cjs' ? '.d.cts' : '.d.ts',
+export function componentPackageDeclarationPath(
+  runtime: ComponentPackageComponent['runtime'],
+): string {
+  return (
+    runtime.types ??
+    runtime.module.replace(/\.(?:mjs|cjs|js)$/u, (extension) =>
+      extension === '.mjs' ? '.d.mts' : extension === '.cjs' ? '.d.cts' : '.d.ts',
+    )
   );
 }
 
@@ -34,7 +39,8 @@ export function createProjectComponentRegistry(
 ): ComponentRegistry {
   const definitions = defaultComponentRegistry.list();
   const builtIns = definitions.filter((definition) => definition.origin === undefined);
-  if (packages?.components === undefined && builtIns.length === definitions.length) return defaultComponentRegistry;
+  if (packages?.components === undefined && builtIns.length === definitions.length)
+    return defaultComponentRegistry;
   const registry = new ComponentRegistry(builtIns);
   for (const [name, entry] of Object.entries(packages?.components ?? {}))
     registerComponentPackage(registry, entry.manifest, { package: name, version: entry.version });
@@ -44,8 +50,19 @@ export function createProjectComponentRegistry(
 const DEFAULT_BOUNDS = { width: 240, height: 120 } as const;
 /** Names the host owns for every visual component, in addition to the geometry set. */
 const HOST_PROPERTY_NAMES = new Set([
-  'backgroundColor', 'bindEvent', 'borderColor', 'color', 'constructor', 'currentRowBindings',
-  'dispose', 'element', 'emit', 'id', 'prototype', 'tabIndex', 'webradPaintOverrides',
+  'backgroundColor',
+  'bindEvent',
+  'borderColor',
+  'color',
+  'constructor',
+  'currentRowBindings',
+  'dispose',
+  'element',
+  'emit',
+  'id',
+  'prototype',
+  'tabIndex',
+  'webradPaintOverrides',
 ]);
 
 function validatorFor(property: ComponentPackageProperty): (value: unknown) => boolean {
@@ -156,7 +173,10 @@ export function definitionFromComponentPackage(
     ],
     events,
     origin: { ...origin },
-    packageRuntime: { ...component.runtime, properties: component.properties.map((property) => property.name) },
+    packageRuntime: {
+      ...component.runtime,
+      properties: component.properties.map((property) => property.name),
+    },
   };
 }
 

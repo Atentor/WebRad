@@ -351,7 +351,10 @@ export function PageTabsConfigurationDialog({
                       />
                     </label>
                   </div>
-                  <p className="wr-row-editor-hint wr-page-tabs-key-hint" id={`${titleId}-key-hint`}>
+                  <p
+                    className="wr-row-editor-hint wr-page-tabs-key-hint"
+                    id={`${titleId}-key-hint`}
+                  >
                     The key is used by <code>activate(key)</code>, <code>close(key)</code> and the
                     address bar.
                   </p>

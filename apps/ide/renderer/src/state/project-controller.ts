@@ -1,4 +1,8 @@
-import { componentRegistry, createProjectComponentRegistry, type ProjectTemplateId } from '@webrad/component-registry';
+import {
+  componentRegistry,
+  createProjectComponentRegistry,
+  type ProjectTemplateId,
+} from '@webrad/component-registry';
 import {
   addComponentStyle,
   applyDefaultComponentStyle,
@@ -904,7 +908,9 @@ export class ProjectController {
     const packages = this.#snapshot.project?.packages;
     const componentPackages = JSON.stringify(packages?.components ?? {});
     if (this.#componentPackages !== componentPackages) {
-      const definitions = createProjectComponentRegistry(packages).list().filter((definition) => definition.origin !== undefined);
+      const definitions = createProjectComponentRegistry(packages)
+        .list()
+        .filter((definition) => definition.origin !== undefined);
       for (const definition of componentRegistry.list()) {
         if (definition.origin !== undefined) componentRegistry.unregister(definition.type);
       }

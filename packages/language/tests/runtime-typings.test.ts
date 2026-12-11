@@ -562,6 +562,7 @@ void source; void unsupportedBody; void unsupportedConnection;
   WebIcon,
   WebHtml,
   WebMenu,
+  WebFloatingMenu,
   WebLogin,
   WebComboBox,
   WebDataGrid,
@@ -613,6 +614,7 @@ class EditorPage extends WebPage {
     icon: WebIcon,
     html: WebHtml,
     menu: WebMenu,
+    floatingMenu: WebFloatingMenu,
     login: WebLogin,
     combo: WebComboBox,
     image: WebImage,
@@ -649,6 +651,7 @@ panel./*@panel*/caption;
     icon./*@icon*/mode;
     html./*@html*/html;
     menu./*@menu*/configuration;
+    floatingMenu./*@floatingMenu*/configuration;
     login./*@login*/configuration;
     checkBox./*@checkBox*/checked;
     combo./*@combo*/items;
@@ -822,6 +825,7 @@ panel./*@panel*/caption;
       WebIcon: 'icon',
       WebHtml: 'html',
       WebMenu: 'menu',
+      WebFloatingMenu: 'floatingMenu',
       WebLogin: 'login',
       WebApiClient: 'api',
       WebGraphQLClient: 'graphql',

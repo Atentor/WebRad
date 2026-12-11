@@ -1,4 +1,8 @@
-import { componentPackageSpecifier, createProjectComponentRegistry, resetComponentStyleOverrides } from '@webrad/component-registry';
+import {
+  componentPackageSpecifier,
+  createProjectComponentRegistry,
+  resetComponentStyleOverrides,
+} from '@webrad/component-registry';
 import { RemoveComponentCommand } from '@webrad/designer';
 import {
   bindComponentEvent,
@@ -142,13 +146,20 @@ export function prepareCodexEdits(
       if (['WebPage', 'WebHtml'].includes(definition.type))
         throw new Error(`Codex cannot insert ${definition.type}.`);
       const parent = resolve(operation.parent);
-      const added = addDocumentComponent(page, styles, operation.componentType, parent, {
-        name: operation.name,
-        x: operation.x,
-        y: operation.y,
-        width: operation.width,
-        height: operation.height,
-      }, componentRegistry);
+      const added = addDocumentComponent(
+        page,
+        styles,
+        operation.componentType,
+        parent,
+        {
+          name: operation.name,
+          x: operation.x,
+          y: operation.y,
+          width: operation.width,
+          height: operation.height,
+        },
+        componentRegistry,
+      );
       page = added.page;
       const { node } = added;
       changes.push(`Add ${definition.displayName} “${node.name}” to ${parent.name}`);
@@ -184,7 +195,12 @@ export function prepareCodexEdits(
           operation.valueJson,
           `${node.name}.${operation.property}`,
         );
-        page = setDocumentProperty(page, node, resolveDocumentProperty(page, node, property), value);
+        page = setDocumentProperty(
+          page,
+          node,
+          resolveDocumentProperty(page, node, property),
+          value,
+        );
         changes.push(`Adjust ${node.name} layout: ${operation.property}`);
         break;
       }
@@ -263,7 +279,9 @@ export function prepareCodexEdits(
     throw new Error('Save or reopen the document to restore its authored TypeScript source.');
   const allowedTypeImports = new Set([
     `./${page.name}.generated`,
-    ...componentRegistry.list().filter((definition) => definition.packageRuntime !== undefined)
+    ...componentRegistry
+      .list()
+      .filter((definition) => definition.packageRuntime !== undefined)
       .map((definition) => componentPackageSpecifier(definition.type)),
     ...(project.sourceFiles ?? []).map((file) => `../${projectSourceFilePath(file).slice(0, -3)}`),
   ]);

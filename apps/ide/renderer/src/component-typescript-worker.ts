@@ -52,6 +52,7 @@ export class ComponentTypeScriptWorker extends TypeScriptWorker {
         readonly libraries: ReturnType<TypeScriptWorker['getExtraLibs']>;
         readonly files: readonly string[];
         readonly directories: ReadonlyMap<string, ReadonlySet<string>>;
+        readonly packageAliases: ReadonlyMap<string, string>;
       }
     | undefined;
 
@@ -72,9 +73,16 @@ export class ComponentTypeScriptWorker extends TypeScriptWorker {
   private libraryIndex() {
     const libraries = this.getExtraLibs();
     if (this.fileIndex?.libraries === libraries) return this.fileIndex;
-    const files = Object.keys(libraries);
+    const files: string[] = [];
     const directories = new Map<string, Set<string>>();
-    for (const name of files) {
+    const packageAliases = new Map<string, string>();
+    for (const resource of Object.keys(libraries)) {
+      // TypeScript constructs package paths from specifiers, while Monaco stores encoded URIs.
+      const name = resource.startsWith('file:///node_modules/')
+        ? decodeURIComponent(resource)
+        : resource;
+      if (name !== resource) packageAliases.set(name, resource);
+      files.push(name);
       let child = name.slice(0, name.lastIndexOf('/'));
       if (!directories.has(child)) directories.set(child, new Set());
       while (child.lastIndexOf('/') >= 'file://'.length) {
@@ -86,8 +94,25 @@ export class ComponentTypeScriptWorker extends TypeScriptWorker {
         child = parent;
       }
     }
-    this.fileIndex = { libraries, files, directories };
+    this.fileIndex = { libraries, files, directories, packageAliases };
     return this.fileIndex;
+  }
+
+  private libraryPath(fileName: string): string {
+    const path = this.packagePath(fileName);
+    return this.libraryIndex().packageAliases.get(path) ?? path;
+  }
+
+  private directoryPath(directory: string): string {
+    const path = this.packagePath(directory).replace(/\/$/, '');
+    if (!path.startsWith('file:///node_modules/') || this.libraryIndex().directories.has(path))
+      return path;
+    if (!path.includes('%')) return path;
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
   }
 
   public override getScriptFileNames(): string[] {
@@ -96,15 +121,15 @@ export class ComponentTypeScriptWorker extends TypeScriptWorker {
   }
 
   public override readFile(fileName: string): string | undefined {
-    return super.readFile(this.packagePath(fileName));
+    return super.readFile(this.libraryPath(fileName));
   }
 
   public override fileExists(fileName: string): boolean {
-    return super.fileExists(this.packagePath(fileName));
+    return super.fileExists(this.libraryPath(fileName));
   }
 
   public directoryExists(directory: string): boolean {
-    const path = this.packagePath(directory).replace(/\/$/, '');
+    const path = this.directoryPath(directory);
     const prefix = `${path}/`;
     return (
       this.libraryIndex().directories.has(path) ||
@@ -113,14 +138,11 @@ export class ComponentTypeScriptWorker extends TypeScriptWorker {
   }
 
   public getDirectories(directory: string): string[] {
-    return [
-      ...(this.libraryIndex().directories.get(this.packagePath(directory).replace(/\/$/, '')) ??
-        []),
-    ];
+    return [...(this.libraryIndex().directories.get(this.directoryPath(directory)) ?? [])];
   }
 
   public readDirectory(directory: string, extensions?: readonly string[]): string[] {
-    const prefix = `${this.packagePath(directory).replace(/\/$/, '')}/`;
+    const prefix = `${this.directoryPath(directory)}/`;
     return this.libraryIndex().files.filter(
       (name) =>
         name.startsWith(prefix) &&
@@ -141,7 +163,11 @@ export class ComponentTypeScriptWorker extends TypeScriptWorker {
         external && !containingFile.includes('/node_modules/')
           ? 'file:///__webrad_packages__.ts'
           : containingFile;
-      return ts.resolveModuleName(name, origin, this.getCompilationSettings(), this).resolvedModule;
+      const result = ts.resolveModuleName(name, origin, this.getCompilationSettings(), this);
+      const resolved = result.resolvedModule;
+      return (
+        resolved && { ...resolved, resolvedFileName: this.libraryPath(resolved.resolvedFileName) }
+      );
     });
   }
 

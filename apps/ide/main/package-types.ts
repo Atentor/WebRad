@@ -3,7 +3,10 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import type { WebRadProject } from '@webrad/project-model';
-import { componentPackageDeclarationPath, componentPackageSpecifier } from '@webrad/component-registry';
+import {
+  componentPackageDeclarationPath,
+  componentPackageSpecifier,
+} from '@webrad/component-registry';
 import type { PackageTypesSnapshot } from '../shared/package-contracts';
 
 const cache = new Map<string, PackageTypesSnapshot>();
@@ -101,7 +104,10 @@ export function readPackageTypes(
   const queue: string[] = [];
   for (const [name, { version, manifest }] of Object.entries(project.packages?.components ?? {})) {
     const installed = files[`file:///node_modules/${name}/package.json`];
-    const metadata = installed === undefined ? undefined : JSON.parse(installed) as { name?: string; version?: string } | null;
+    const metadata =
+      installed === undefined
+        ? undefined
+        : (JSON.parse(installed) as { name?: string; version?: string } | null);
     if (metadata?.name !== name || metadata.version !== version) {
       warnings.push(`Restore ${name}@${version} to load the component declarations.`);
       continue;

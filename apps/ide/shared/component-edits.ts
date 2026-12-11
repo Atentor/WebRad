@@ -22,7 +22,10 @@ export function addDocumentComponent(
   styles: readonly ComponentStyleModel[],
   type: string,
   parent: ComponentNode,
-  options: Pick<CreateRegisteredComponentOptions, 'name' | 'x' | 'y' | 'width' | 'height' | 'props'>,
+  options: Pick<
+    CreateRegisteredComponentOptions,
+    'name' | 'x' | 'y' | 'width' | 'height' | 'props'
+  >,
   registry = componentRegistry,
 ): { page: PageModel; node: ComponentNode } {
   if (type === 'WebPage') throw new Error('WebPage can only be used as a document root.');

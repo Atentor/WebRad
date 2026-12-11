@@ -10,7 +10,11 @@ export declare class PageMainGenerated {
   readonly Edit1: { value: string };
 }`;
 
-function workerFor(body: string, typedDeclaration = declaration) {
+function workerFor(
+  body: string,
+  typedDeclaration = declaration,
+  libraries: Readonly<Record<string, string>> = {},
+) {
   let source = `import { PageMainGenerated } from './PageMain.generated';
 export class PageMain extends PageMainGenerated {
 ${body}
@@ -24,7 +28,11 @@ ${body}
     { getMirrorModels: () => [model] },
     {
       compilerOptions: { strict: true, noLib: true, target: 9, module: 99, moduleResolution: 100 },
-      extraLibs: { [generatedFileName]: { content: typedDeclaration, version: 1 } },
+      extraLibs: Object.fromEntries(
+        Object.entries({ ...libraries, [generatedFileName]: typedDeclaration }).map(
+          ([name, content]) => [name, { content, version: 1 }],
+        ),
+      ),
     },
   );
   return {
@@ -42,6 +50,32 @@ ${body}
 }
 
 describe('Monaco component TypeScript worker', () => {
+  it('completes packaged component members through imports in generated declarations', async () => {
+    const { worker, source } = workerFor(
+      `handler() { Rating1.doubled(); this.Rating1.value = 'invalid'; }`,
+      `// @webrad-component-scope {"className":"PageMain","generatedClassName":"PageMainGenerated","componentNames":["Rating1"]}
+export declare class PageMainGenerated {
+  readonly Rating1: import('@webrad/component-packages/SmokeRating').Rating;
+}`,
+      {
+        'file:///node_modules/%40webrad/component-packages/SmokeRating.d.ts':
+          'export * from "../../webrad-smoke-rating/rating.js";',
+        'file:///node_modules/webrad-smoke-rating/rating.d.ts':
+          'export declare class Rating { value: number; doubled(): number; }',
+      },
+    );
+    for (const member of ['.doubled', '.value']) {
+      const completion = await worker.getCompletionsAtPosition(
+        fileName,
+        source.indexOf(member) + 1,
+      );
+      expect(completion?.entries.map(({ name }) => name)).toEqual(
+        expect.arrayContaining(['doubled', 'value']),
+      );
+    }
+    expect((await worker.getSemanticDiagnostics(fileName)).map(({ code }) => code)).toEqual([2322]);
+  });
+
   it('types authored fields, private methods, accessors, arrows, overloads and defaults without this', async () => {
     const fixture = workerFor(`
       private idselecionado: number = 0;

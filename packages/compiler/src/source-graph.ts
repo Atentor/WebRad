@@ -2,7 +2,11 @@ import pdfSources from './pdf-lib-sources.generated.json';
 import shakaSources from './shaka-sources.generated.json';
 import path from 'node:path';
 
-import { componentPackageSpecifier, embeddedComponentStyleCatalog, type ComponentRegistry } from '@webrad/component-registry';
+import {
+  componentPackageSpecifier,
+  embeddedComponentStyleCatalog,
+  type ComponentRegistry,
+} from '@webrad/component-registry';
 import {
   pageClassName,
   resolveMenuDocument,
@@ -243,9 +247,13 @@ function createEntrySource(
   );
   const confirm = usesRuntimeGlobal(userSources, 'Confirm');
   const message = usesRuntimeGlobal(userSources, 'Message');
-  const packaged = registry.list().flatMap(({ type, packageRuntime, defaults }) =>
-    packageRuntime !== undefined && componentTypes.has(type) ? [{ type, runtime: packageRuntime, defaults }] : [],
-  );
+  const packaged = registry
+    .list()
+    .flatMap(({ type, packageRuntime, defaults }) =>
+      packageRuntime !== undefined && componentTypes.has(type)
+        ? [{ type, runtime: packageRuntime, defaults }]
+        : [],
+    );
   return `import './theme-bootstrap';
 import {
   ${confirm ? 'Confirm,' : ''}

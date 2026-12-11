@@ -607,7 +607,9 @@ export function MenuConfigurationDialog({
       >
         <header className="wr-modal-header">
           <div>
-            <span className="wr-modal-eyebrow">{title} / {component.name}</span>
+            <span className="wr-modal-eyebrow">
+              {title} / {component.name}
+            </span>
             <h2 id={titleId}>Configure {title}</h2>
             {sharedUsage !== undefined && (
               <p>
@@ -974,7 +976,8 @@ export function MenuConfigurationDialog({
                               set('user', {
                                 ...draft.user,
                                 bindToCurrentUser: event.currentTarget.checked,
-                                settings: event.currentTarget.checked && draft.user.settings === true,
+                                settings:
+                                  event.currentTarget.checked && draft.user.settings === true,
                               })
                             }
                           />{' '}
@@ -1038,8 +1041,8 @@ export function MenuConfigurationDialog({
                               </Field>
                             ))}
                             <p className="wr-modal-description">
-                              Use public pages that handle the confirmation and password reset links.
-                              Leave blank to use the RestGO server defaults.
+                              Use public pages that handle the confirmation and password reset
+                              links. Leave blank to use the RestGO server defaults.
                             </p>
                           </>
                         )}
@@ -1166,8 +1169,12 @@ export function MenuConfigurationDialog({
                           )
                         }
                       >
-                        <option value="vertical">{floating ? 'Vertical' : 'Vertical sidebar'}</option>
-                        <option value="horizontal">{floating ? 'Horizontal' : 'Horizontal bar'}</option>
+                        <option value="vertical">
+                          {floating ? 'Vertical' : 'Vertical sidebar'}
+                        </option>
+                        <option value="horizontal">
+                          {floating ? 'Horizontal' : 'Horizontal bar'}
+                        </option>
                       </select>
                     </Field>
                     {!floating && (
@@ -1177,7 +1184,8 @@ export function MenuConfigurationDialog({
                           onChange={(event) =>
                             set(
                               'mobileIconPosition',
-                              event.currentTarget.value as WebMenuConfiguration['mobileIconPosition'],
+                              event.currentTarget
+                                .value as WebMenuConfiguration['mobileIconPosition'],
                             )
                           }
                         >
@@ -1257,8 +1265,8 @@ export function MenuConfigurationDialog({
 
                     {!floating && (
                       <p className="wr-modal-description">
-                        WebRAD manages floating placement and mobile adaptation automatically. Choose
-                        the menu sides and size limits in the Inspector.
+                        WebRAD manages floating placement and mobile adaptation automatically.
+                        Choose the menu sides and size limits in the Inspector.
                       </p>
                     )}
                   </div>

@@ -190,6 +190,11 @@ export async function runPopupLayoutSmoke(
             getComputedStyle(region).position !== 'fixed' || JSON.stringify(after) !== JSON.stringify(before))
           throw new Error('The notification is missing, moved into page flow, or changed page geometry: ' +
             JSON.stringify({ before, after }));
+        toast.querySelector('button[aria-label="Dismiss notification"]').click();
+        await Promise.all(toast.getAnimations().map(animation => animation.finished));
+        await paint();
+        if (toast.isConnected || JSON.stringify(measures()) !== JSON.stringify(before))
+          throw new Error('Dismissing the notification did not restore the idle layout.');
         return after;
       })()`,
       true,
@@ -289,9 +294,17 @@ async function runFloatingMenuSmoke(
       });
   };
   const grid = '[data-webrad-id="ResponsiveGrid"] .wr-data-grid-body-row';
-  const repeated = '[data-webrad-id="MenuRepeater"] [data-webrad-repeating-row="0"] [data-webrad-name="RepeatedMenuLabel"]';
+  const repeated =
+    '[data-webrad-id="MenuRepeater"] [data-webrad-repeating-row="0"] [data-webrad-name="RepeatedMenuLabel"]';
   const cases = [
-    { width: 768, trigger: `${grid}:nth-child(2) .wr-data-grid-button`, menu: 'GridFloatingMenu', index: 1, id: 0, name: 'Bruno' },
+    {
+      width: 768,
+      trigger: `${grid}:nth-child(2) .wr-data-grid-button`,
+      menu: 'GridFloatingMenu',
+      index: 1,
+      id: 0,
+      name: 'Bruno',
+    },
     { width: 320, trigger: repeated, menu: 'RowFloatingMenu', index: 0, id: 11, name: 'Ana' },
   ];
   const evidence: unknown[] = [];
@@ -299,9 +312,14 @@ async function runFloatingMenuSmoke(
   try {
     await session.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     browser.webContents.focus();
-    await evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true }))`);
+    await evaluate(
+      `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true }))`,
+    );
     const deadline = Date.now() + 10_000;
-    while ((await evaluate(`document.querySelector('.wr-webpage')?.dataset.floatingMenuReady`)) !== 'true') {
+    while (
+      (await evaluate(`document.querySelector('.wr-webpage')?.dataset.floatingMenuReady`)) !==
+      'true'
+    ) {
       if (Date.now() >= deadline) throw new Error('Floating Menu fixture rows did not load.');
       await paint();
     }
@@ -316,9 +334,8 @@ async function runFloatingMenuSmoke(
       if (menu === 'RowFloatingMenu') await pressEnter(trigger);
       else await click(trigger);
       const overlay = `[data-webrad-id="${menu}"]:popover-open`;
-      const { offsetX, offsetY } = menu === 'GridFloatingMenu'
-        ? { offsetX: 12, offsetY: -9 }
-        : { offsetX: 0, offsetY: 0 };
+      const { offsetX, offsetY } =
+        menu === 'GridFloatingMenu' ? { offsetX: 12, offsetY: -9 } : { offsetX: 0, offsetY: 0 };
       const open = await evaluate(`(() => {
         const anchor = document.querySelector(${JSON.stringify(trigger)});
         const menu = document.querySelector(${JSON.stringify(overlay)});
@@ -338,7 +355,10 @@ async function runFloatingMenuSmoke(
           focused: menu.contains(document.activeElement),
         };
       })()`);
-      if (JSON.stringify(open) !== JSON.stringify({ viewport: width, fits: true, anchored: true, focused: true }))
+      if (
+        JSON.stringify(open) !==
+        JSON.stringify({ viewport: width, fits: true, anchored: true, focused: true })
+      )
         throw new Error(`Floating Menu placement failed: ${JSON.stringify(open)}`);
       await click(`${overlay} [data-menu-item="action"]`);
       const result = await evaluate(`(() => ({
@@ -364,7 +384,9 @@ async function runFloatingMenuSmoke(
     }
     const secondRow = '[data-webrad-id="MenuRepeater"] [data-webrad-repeating-row="1"]';
     const repeatedMenu = '[data-webrad-id="RowFloatingMenu"]:popover-open';
-    await evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', bubbles: true }))`);
+    await evaluate(
+      `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', bubbles: true }))`,
+    );
     await pressEnter(secondRow);
     const anchoredToRow = await evaluate(`(() => {
       const row = document.querySelector(${JSON.stringify(secondRow)})?.getBoundingClientRect();
@@ -372,26 +394,41 @@ async function runFloatingMenuSmoke(
       return Boolean(row && menu &&
         (Math.abs(menu.top - row.bottom - 6) < 1 || Math.abs(row.top - menu.bottom - 6) < 1));
     })()`);
-    if (anchoredToRow !== true) throw new Error('Repeating Group menu did not anchor to its second row.');
+    if (anchoredToRow !== true)
+      throw new Error('Repeating Group menu did not anchor to its second row.');
 
     const dismissed = await evaluate(`(() => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F12', bubbles: true }));
       return !document.querySelector(${JSON.stringify(repeatedMenu)}) &&
         document.querySelector('.wr-webpage').dataset.floatingMenuAction === undefined;
     })()`);
-    if (dismissed !== true) throw new Error('A replaced Repeating Group row still accepted the menu action.');
+    if (dismissed !== true)
+      throw new Error('A replaced Repeating Group row still accepted the menu action.');
     await paint();
     await pressEnter(secondRow);
     await click(`${repeatedMenu} [data-menu-item="action"]`);
-    const refreshed = await evaluate(`JSON.parse(document.querySelector('.wr-webpage').dataset.floatingMenuAction ?? 'null')`);
-    if (JSON.stringify(refreshed) !== JSON.stringify({
-      menu: 'RowFloatingMenu', item: 'action', index: 1, row: { id: 33, name: 'Diego' }, field: 'Diego',
-    }))
-      throw new Error(`Floating Menu used an outdated Repeating Group row: ${JSON.stringify(refreshed)}`);
+    const refreshed = await evaluate(
+      `JSON.parse(document.querySelector('.wr-webpage').dataset.floatingMenuAction ?? 'null')`,
+    );
+    if (
+      JSON.stringify(refreshed) !==
+      JSON.stringify({
+        menu: 'RowFloatingMenu',
+        item: 'action',
+        index: 1,
+        row: { id: 33, name: 'Diego' },
+        field: 'Diego',
+      })
+    )
+      throw new Error(
+        `Floating Menu used an outdated Repeating Group row: ${JSON.stringify(refreshed)}`,
+      );
     evidence.push({ anchoredToRow, dismissed, refreshed });
   } finally {
     if (session.isAttached()) {
-      await session.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+      await session
+        .sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false })
+        .catch(() => {});
       if (session.isAttached()) session.detach();
     }
   }

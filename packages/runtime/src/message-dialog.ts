@@ -131,7 +131,9 @@ export function projectMessageDialogSettings(
     okText: readLabel(props.okText, defaults.okText),
     noText: readLabel(props.noText, defaults.noText),
     cancelText: readLabel(props.cancelText, defaults.cancelText),
-    dialogWidth: isWebMessageDialogWidth(props.dialogWidth) ? props.dialogWidth : defaults.dialogWidth,
+    dialogWidth: isWebMessageDialogWidth(props.dialogWidth)
+      ? props.dialogWidth
+      : defaults.dialogWidth,
     showCloseButton: readFlag(props.showCloseButton, defaults.showCloseButton),
     closeOnEscape: readFlag(props.closeOnEscape, defaults.closeOnEscape),
     closeOnBackdrop: readFlag(props.closeOnBackdrop, defaults.closeOnBackdrop),
@@ -176,7 +178,9 @@ function projectMessageDialogPresentation(
   const closeOnEscape = options.closeOnEscape ?? settings.closeOnEscape;
   const closeOnBackdrop = options.closeOnBackdrop ?? settings.closeOnBackdrop;
   if (buttons.length === 0 && !showCloseButton && !closeOnEscape) {
-    throw new RangeError('A message dialog requires an action, a close button, or Escape dismissal.');
+    throw new RangeError(
+      'A message dialog requires an action, a close button, or Escape dismissal.',
+    );
   }
   const primaryButton =
     options.primaryButton === null
@@ -459,14 +463,18 @@ export class WebMessageDialog extends WebComponent implements WebMessageDialogSe
 
   public set onResult(
     handler:
-      | ((sender: this, event: CustomEvent<WebMessageDialogResultEventDetail>) => void | Promise<void>)
+      | ((
+          sender: this,
+          event: CustomEvent<WebMessageDialogResultEventDetail>,
+        ) => void | Promise<void>)
       | null,
   ) {
     this.bindEvent(
       'OnResult',
       handler === null
         ? null
-        : (sender, event) => handler(sender, event as CustomEvent<WebMessageDialogResultEventDetail>),
+        : (sender, event) =>
+            handler(sender, event as CustomEvent<WebMessageDialogResultEventDetail>),
     );
   }
 

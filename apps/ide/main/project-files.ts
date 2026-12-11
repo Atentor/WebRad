@@ -1,4 +1,8 @@
-import { createProjectComponentRegistry, createProjectFromTemplate, type ProjectTemplateId } from '@webrad/component-registry';
+import {
+  createProjectComponentRegistry,
+  createProjectFromTemplate,
+  type ProjectTemplateId,
+} from '@webrad/component-registry';
 import { discoverComponentPackages } from './component-packages';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -489,7 +493,9 @@ async function saveProjectFilesUnlocked(
   rootPath: string,
 ): Promise<ProjectSession> {
   const project = parseProject(request.project);
-  const registry = project.packages?.components ? createProjectComponentRegistry(project.packages) : undefined;
+  const registry = project.packages?.components
+    ? createProjectComponentRegistry(project.packages)
+    : undefined;
   const manifest = projectToManifest(project);
   const projectFilePath = await resolveInsideProjectSecure(
     rootPath,
@@ -856,7 +862,10 @@ async function loadProjectFilesUnlocked(
   }
   let project = assembleProject(manifest, pages);
   if (project.packages !== undefined) {
-    project = { ...project, packages: await discoverComponentPackages(rootPath, project.packages, false) };
+    project = {
+      ...project,
+      packages: await discoverComponentPackages(rootPath, project.packages, false),
+    };
   }
   const previousEntry = pages.find((page) => page.id === project.entryPage);
   if (previousEntry !== undefined && previousEntry.name !== 'index') {
@@ -909,7 +918,10 @@ interface ComponentDocumentWrite {
   readonly generatedContents: string;
 }
 
-async function resolveComponentDocumentOutput(rootPath: string, relativePath: string): Promise<string> {
+async function resolveComponentDocumentOutput(
+  rootPath: string,
+  relativePath: string,
+): Promise<string> {
   const target = await resolveInsideProjectSecure(rootPath, relativePath);
   const expected = path.resolve(await fs.realpath(rootPath), relativePath);
   if (pathKey(target) !== pathKey(expected)) {
@@ -929,7 +941,9 @@ async function componentDocumentWrite(
   const options = {
     menus: project.menus,
     graphQLOperations: project.settings.graphQLOperations,
-    registry: project.packages?.components ? createProjectComponentRegistry(project.packages) : undefined,
+    registry: project.packages?.components
+      ? createProjectComponentRegistry(project.packages)
+      : undefined,
   };
   const page = project.pages.find((item) => item.id === documentId);
   const descriptor = manifest.pages.find((item) => item.id === documentId);
@@ -1003,9 +1017,11 @@ async function componentDocumentWrite(
 /** Keep the read, edit and write in the same project queue and preserve authored files. */
 export async function updateProjectComponentDocument<T>(
   projectFilePath: string,
-  edit: (
-    session: ProjectSession,
-  ) => { readonly project: WebRadProject; readonly documentId: string; readonly result: T },
+  edit: (session: ProjectSession) => {
+    readonly project: WebRadProject;
+    readonly documentId: string;
+    readonly result: T;
+  },
 ): Promise<T> {
   const absoluteProjectFile = path.resolve(projectFilePath);
   const rootPath = path.dirname(absoluteProjectFile);
@@ -1043,7 +1059,8 @@ export async function updateProjectComponentDocument<T>(
     }
     const manifest = deserializeProjectManifest(manifestContents);
     const componentPackages = validatedProject.packages?.components;
-    const catalogChanged = componentPackages !== undefined &&
+    const catalogChanged =
+      componentPackages !== undefined &&
       JSON.stringify(componentPackages) !== JSON.stringify(manifest.packages?.components);
     const modelIsManifest = write.modelPath === manifestPath;
     const updatedManifest = catalogChanged
@@ -1061,13 +1078,20 @@ export async function updateProjectComponentDocument<T>(
         await writeUtf8(manifestPath, updatedManifest);
         rollback.push({ targetPath: manifestPath, previousContent: Buffer.from(manifestContents) });
       }
-      await writeUtf8(write.modelPath, modelIsManifest ? (updatedManifest ?? write.modelContents) : write.modelContents);
+      await writeUtf8(
+        write.modelPath,
+        modelIsManifest ? (updatedManifest ?? write.modelContents) : write.modelContents,
+      );
     } catch (error) {
       const rollbackErrors = await restoreWrites(rollback);
       if (rollbackErrors.length > 0) {
-        throw new AggregateError([error, ...rollbackErrors], 'Could not restore the previous project files.', {
-          cause: error,
-        });
+        throw new AggregateError(
+          [error, ...rollbackErrors],
+          'Could not restore the previous project files.',
+          {
+            cause: error,
+          },
+        );
       }
       throw error;
     }

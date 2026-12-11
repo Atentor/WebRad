@@ -16,19 +16,24 @@ export async function runMessageDialogRuntimeSmoke(
   const paint = () =>
     evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   const click = async (selector: string): Promise<void> => {
-    const point = (await evaluate(`(() => {
+    const target = (await evaluate(`(() => {
       const control = document.querySelector(${JSON.stringify(selector)});
-      if (!(control instanceof HTMLButtonElement) || control.disabled) return null;
+      if (!(control instanceof HTMLButtonElement) || control.disabled) return { point: null };
       const r = control.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
-      return control.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
-    })()`)) as { x: number; y: number } | null;
-    if (!point) throw new Error(`Message Dialog target is not clickable: ${selector}`);
+      const hit = document.elementFromPoint(x, y);
+      return { point: control.contains(hit) ? { x, y } : null,
+        hit: hit?.className, bounds: r.toJSON(), viewport: [innerWidth, innerHeight] };
+    })()`)) as { point: { x: number; y: number } | null };
+    if (!target.point)
+      throw new Error(
+        `Message Dialog target is not clickable: ${selector}; ${JSON.stringify(target)}`,
+      );
     for (const type of ['mousePressed', 'mouseReleased']) {
       await session.sendCommand('Input.dispatchMouseEvent', {
         type,
-        ...point,
+        ...target.point,
         button: 'left',
         clickCount: 1,
       });
@@ -156,7 +161,9 @@ export async function runMessageDialogRuntimeSmoke(
     }
   } finally {
     if (session.isAttached()) {
-      await session.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+      await session
+        .sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false })
+        .catch(() => {});
       if (session.isAttached()) session.detach();
     }
   }

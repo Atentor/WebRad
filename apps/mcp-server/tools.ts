@@ -1,5 +1,9 @@
 import path from 'node:path';
-import { componentRegistry, createProjectComponentRegistry, getComponentInternalProperties } from '@webrad/component-registry';
+import {
+  componentRegistry,
+  createProjectComponentRegistry,
+  getComponentInternalProperties,
+} from '@webrad/component-registry';
 import { checkProjectTypes, type CompileDiagnostic } from '@webrad/compiler';
 import { RemoveComponentCommand } from '@webrad/designer';
 import type { ComponentNode, PageModel, WebRadProject } from '@webrad/project-model';
@@ -65,7 +69,10 @@ function diagnosticLines(diagnostics: readonly CompileDiagnostic[]): readonly st
 }
 
 function check(session: ProjectSession, project: WebRadProject) {
-  return checkProjectTypes(project, { userSources: session.userSources, packageRoot: session.rootPath });
+  return checkProjectTypes(project, {
+    userSources: session.userSources,
+    packageRoot: session.rootPath,
+  });
 }
 
 function diagnosticKey(diagnostic: CompileDiagnostic, project: WebRadProject): string {
@@ -199,8 +206,16 @@ function readProject(args: Args) {
   return loadProjectFiles(projectFileArg(args), { recoverPendingCleanup: false });
 }
 
-function setProperty(page: PageModel, node: ComponentNode, name: string, value: unknown, registry = componentRegistry) {
-  const registered = publicProperties(node.type, registry).find((property) => property.name === name);
+function setProperty(
+  page: PageModel,
+  node: ComponentNode,
+  name: string,
+  value: unknown,
+  registry = componentRegistry,
+) {
+  const registered = publicProperties(node.type, registry).find(
+    (property) => property.name === name,
+  );
   if (!registered) throw new ToolInputError(`Unknown property "${name}" for ${node.type}.`);
   const property = resolveDocumentProperty(page, node, registered);
   return setDocumentProperty(page, node, property, value);
@@ -217,11 +232,14 @@ export const tools: readonly ToolDefinition[] = [
     },
     handler: async (args) => {
       const category = optionalText(args, 'category');
-      const registry = args.projectFile === undefined ? componentRegistry : createProjectComponentRegistry((await readProject(args)).project.packages);
+      const registry =
+        args.projectFile === undefined
+          ? componentRegistry
+          : createProjectComponentRegistry((await readProject(args)).project.packages);
       return registry
-          .list()
-          .filter((d) => category === undefined || d.palette.category === category)
-          .map((d) => ({ type: d.type, displayName: d.displayName, category: d.palette.category }));
+        .list()
+        .filter((d) => category === undefined || d.palette.category === category)
+        .map((d) => ({ type: d.type, displayName: d.displayName, category: d.palette.category }));
     },
   },
   {
@@ -231,14 +249,19 @@ export const tools: readonly ToolDefinition[] = [
     readOnly: true,
     inputSchema: {
       type: 'object',
-      properties: { type: { type: 'string', description: 'For example WebButton.' }, projectFile: projectFileProperty },
+      properties: {
+        type: { type: 'string', description: 'For example WebButton.' },
+        projectFile: projectFileProperty,
+      },
       required: ['type'],
     },
     handler: async (args) => {
       const type = text(args, 'type');
-      const registry = args.projectFile === undefined ? componentRegistry : createProjectComponentRegistry((await readProject(args)).project.packages);
-      if (!registry.has(type))
-        throw new ToolInputError(`Unknown component type "${type}".`);
+      const registry =
+        args.projectFile === undefined
+          ? componentRegistry
+          : createProjectComponentRegistry((await readProject(args)).project.packages);
+      if (!registry.has(type)) throw new ToolInputError(`Unknown component type "${type}".`);
       return describeComponent(type, registry);
     },
   },
@@ -299,7 +322,8 @@ export const tools: readonly ToolDefinition[] = [
     handler: async (args) => {
       const { userSources } = await readProject(args);
       const file = text(args, 'file');
-      if (!Object.hasOwn(userSources, file)) throw new ToolInputError(`Source "${file}" not found.`);
+      if (!Object.hasOwn(userSources, file))
+        throw new ToolInputError(`Source "${file}" not found.`);
       return userSources[file];
     },
   },
@@ -365,16 +389,24 @@ export const tools: readonly ToolDefinition[] = [
           }
         }
         // Resolve contextual restrictions against the requested initial property values.
-        const added = addDocumentComponent(page, project.styles, type, parent, {
-          name: optionalText(args, 'name'),
-          props: Object.fromEntries(
-            properties
-              .filter(
-                (property) => (property.source ?? 'props') === 'props' && values.has(property.name),
-              )
-              .map(({ name }) => [name, values.get(name)]),
-          ),
-        }, registry);
+        const added = addDocumentComponent(
+          page,
+          project.styles,
+          type,
+          parent,
+          {
+            name: optionalText(args, 'name'),
+            props: Object.fromEntries(
+              properties
+                .filter(
+                  (property) =>
+                    (property.source ?? 'props') === 'props' && values.has(property.name),
+                )
+                .map(({ name }) => [name, values.get(name)]),
+            ),
+          },
+          registry,
+        );
         let updated = added.page;
         for (const property of properties) {
           if (!values.has(property.name)) continue;
@@ -415,7 +447,13 @@ export const tools: readonly ToolDefinition[] = [
       applyToDocument(args, (page, project) => {
         if (!Object.hasOwn(args, 'value')) throw new ToolInputError('"value" is required.');
         const node = findNode(page, text(args, 'componentId'));
-        const updated = setProperty(page, node, text(args, 'property'), args.value, createProjectComponentRegistry(project.packages));
+        const updated = setProperty(
+          page,
+          node,
+          text(args, 'property'),
+          args.value,
+          createProjectComponentRegistry(project.packages),
+        );
         return {
           page: updated,
           result: { document: updated.name, componentId: node.id },

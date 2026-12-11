@@ -990,13 +990,13 @@ export function checkProjectTypes(
   }
   const diagnostics = [...validateRegistry(project, registry)];
   if (hasErrors(diagnostics)) return failedResult('', diagnostics);
-  const graph = createVirtualSourceGraph(
+  const graph = createVirtualSourceGraph(project, options.userSources, registry, '');
+  const sources = assistantEventCheckSources(
+    graph.sources,
     project,
-    options.userSources,
+    options.assistantEvents,
     registry,
-    '',
   );
-  const sources = assistantEventCheckSources(graph.sources, project, options.assistantEvents, registry);
   const checked = typecheckSources(
     sources,
     graph.componentScopes,
@@ -1086,7 +1086,9 @@ export async function compileProject(
   try {
     registry = options.registry ?? createProjectComponentRegistry(project.packages);
   } catch (error) {
-    return failedResult(outputDirectory, [{ category: 'error', source: 'registry', message: String(error) }]);
+    return failedResult(outputDirectory, [
+      { category: 'error', source: 'registry', message: String(error) },
+    ]);
   }
   const registryDiagnostics = validateRegistry(project, registry);
   if (hasErrors(registryDiagnostics)) return failedResult(outputDirectory, registryDiagnostics);

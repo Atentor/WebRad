@@ -183,8 +183,15 @@ export async function runPackageOperation(
   const packageInstances = [...project.pages, ...project.reusableElements, ...(project.menus ?? [])]
     .flatMap((document) => document.components)
     .filter((node) => previousRegistry.get(node.type)?.origin !== undefined);
-  if (request.action === 'remove' && packageInstances.some((node) => previousRegistry.get(node.type)?.origin?.package === request.name))
-    throw new Error(`Remove the components from ${request.name} in Designer before uninstalling it.`);
+  if (
+    request.action === 'remove' &&
+    packageInstances.some(
+      (node) => previousRegistry.get(node.type)?.origin?.package === request.name,
+    )
+  )
+    throw new Error(
+      `Remove the components from ${request.name} in Designer before uninstalling it.`,
+    );
   const toolchain = await detectNpmToolchain(true);
   if (!toolchain.available) throw new Error(toolchain.message);
   signal.throwIfAborted();
@@ -241,14 +248,23 @@ export async function runPackageOperation(
     const registry = createProjectComponentRegistry(discovered);
     for (const node of packageInstances) {
       const definition = registry.get(node.type);
-      if (definition === undefined || definition.origin?.package !== previousRegistry.get(node.type)?.origin?.package)
-        throw new Error(`The new package version no longer provides ${node.type}, which is used in this project.`);
-      const properties = new Map(definition.properties.map((property) => [property.name, property]));
+      if (
+        definition === undefined ||
+        definition.origin?.package !== previousRegistry.get(node.type)?.origin?.package
+      )
+        throw new Error(
+          `The new package version no longer provides ${node.type}, which is used in this project.`,
+        );
+      const properties = new Map(
+        definition.properties.map((property) => [property.name, property]),
+      );
       for (const name of previousRegistry.get(node.type)?.packageRuntime?.properties ?? []) {
         if (!Object.hasOwn(node.props, name)) continue;
         const property = properties.get(name);
         if (property === undefined || property.validateValue?.(node.props[name]) === false)
-          throw new Error(`The new package version cannot use the saved value of ${node.name}.${name}.`);
+          throw new Error(
+            `The new package version cannot use the saved value of ${node.name}.${name}.`,
+          );
       }
       for (const event of Object.keys(node.events)) {
         if (!definition.events.some(({ name }) => name === event))
@@ -291,11 +307,19 @@ export async function runPackageOperation(
           npmOperationArguments({ action: 'restore' }, request.rootPath, true),
           request.rootPath,
           AbortSignal.timeout(60_000),
-          (stream, raw) => progress({ requestId: request.requestId, phase: 'running', stream, message: redactPackageLog(raw) }),
+          (stream, raw) =>
+            progress({
+              requestId: request.requestId,
+              phase: 'running',
+              stream,
+              message: redactPackageLog(raw),
+            }),
         );
-        if (restored.code !== 0) throw new Error('NPM could not restore the previous dependency tree.');
+        if (restored.code !== 0)
+          throw new Error('NPM could not restore the previous dependency tree.', { cause: error });
       } catch {
-        message += '\nThe previous lockfile was saved. Use Restore dependencies to recover the installed files.';
+        message +=
+          '\nThe previous lockfile was saved. Use Restore dependencies to recover the installed files.';
       }
     }
     invalidatePackageTypes(request.rootPath);

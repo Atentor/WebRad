@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { ComponentPackageManifestSchema, type ComponentPackageManifest } from './component-package.js';
+import {
+  ComponentPackageManifestSchema,
+  type ComponentPackageManifest,
+} from './component-package.js';
 
 /** Only registry names and versions/ranges/tags; never paths, URLs or CLI options. */
 export const NpmPackageNameSchema = z
@@ -36,10 +39,15 @@ export interface ProjectPackages {
   readonly dependencies: Readonly<Record<string, string>>;
   /** Portable NPM lock JSON. node_modules is restored explicitly and never serialized. */
   readonly lockfile: string | null;
-  readonly components?: Readonly<Record<string, {
-    readonly version: string;
-    readonly manifest: ComponentPackageManifest;
-  }>>;
+  readonly components?: Readonly<
+    Record<
+      string,
+      {
+        readonly version: string;
+        readonly manifest: ComponentPackageManifest;
+      }
+    >
+  >;
 }
 
 export function parseNpmLockfile(text: string): Record<string, unknown> {
@@ -75,18 +83,33 @@ export const ProjectPackagesSchema: z.ZodType<ProjectPackages> = z
     version: z.literal(1),
     dependencies: z.record(NpmPackageNameSchema, NpmPackageVersionSchema),
     lockfile: z.string().max(20_000_000).nullable(),
-    components: z.record(NpmPackageNameSchema, z.object({
-      version: NpmPackageVersionSchema,
-      manifest: ComponentPackageManifestSchema,
-    }).strict()).optional(),
+    components: z
+      .record(
+        NpmPackageNameSchema,
+        z
+          .object({
+            version: NpmPackageVersionSchema,
+            manifest: ComponentPackageManifestSchema,
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict()
   .superRefine((packages, context) => {
     for (const name of Object.keys(packages.components ?? {})) {
       if (!Object.hasOwn(packages.dependencies, name))
-        context.addIssue({ code: 'custom', path: ['components', name], message: 'Component packages must be direct dependencies.' });
+        context.addIssue({
+          code: 'custom',
+          path: ['components', name],
+          message: 'Component packages must be direct dependencies.',
+        });
       if (packages.lockfile === null)
-        context.addIssue({ code: 'custom', path: ['components', name], message: 'Component metadata requires a locked package version.' });
+        context.addIssue({
+          code: 'custom',
+          path: ['components', name],
+          message: 'Component metadata requires a locked package version.',
+        });
     }
     if (Object.keys(packages.dependencies).length > 500)
       context.addIssue({

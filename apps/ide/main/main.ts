@@ -2,6 +2,7 @@ import { runToastSmoke } from './toast-smoke';
 import { runMessageDialogInspectorSmoke } from './message-dialog-smoke';
 import { runCodexPanelSmoke } from './codex-panel-smoke';
 import { createProjectFromTemplate } from '@webrad/component-registry';
+import { parseWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
 import { createUpdateSmokeService, runUpdateSmoke } from './update-smoke';
 import { createApplicationUpdates, scheduleUpdateChecks } from './application-updates';
 import { registerUpdateIpc } from './update-ipc';
@@ -1875,6 +1876,21 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   smokeLog(
     'renderer Aurora Message Dialog example passed: Warning preset, launcher and Default style',
   );
+  const dataExample = tutorial.project.pages.find((page) => page.name === 'Data');
+  const quickLinksAnchor = dataExample?.components.find((node) => node.name === 'OpenQuickLinks');
+  const quickLinksMenu = dataExample?.components.find((node) => node.name === 'QuickLinksMenu');
+  if (quickLinksAnchor?.type !== 'WebButton' || quickLinksMenu?.type !== 'WebFloatingMenu') {
+    throw new Error('Examples & Tutorial did not include its Floating Menu and anchor button.');
+  }
+  const quickLinks = parseWebFloatingMenuConfiguration(quickLinksMenu.props.configuration);
+  const formsPage = tutorial.project.pages.find((page) => page.name === 'Forms');
+  if (
+    quickLinks.anchorComponentId !== quickLinksAnchor.id ||
+    !quickLinks.items.some((item) => item.page === formsPage?.id)
+  ) {
+    throw new Error('Examples & Tutorial did not wire its Floating Menu anchor and page links.');
+  }
+  smokeLog('renderer Aurora Floating Menu example passed: anchor button and project page link');
   for (const themeId of ['prism', 'flat', 'webrad', 'aurora'] as const) {
     for (const templateId of ['blank', 'aurora-workspace'] as const) {
       const project = createProjectFromTemplate('AlignmentSmoke', templateId, themeId).project;

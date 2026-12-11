@@ -401,7 +401,11 @@ export function App(): ReactElement {
     if (previous.projectId !== project?.id || previous.catalog === packageCatalog) return;
     const previousEntries = Object.entries(JSON.parse(previous.catalog) as Record<string, unknown>);
     const currentEntries = JSON.parse(packageCatalog) as Record<string, unknown>;
-    if (previousEntries.some(([name, entry]) => JSON.stringify(entry) !== JSON.stringify(currentEntries[name]))) {
+    if (
+      previousEntries.some(
+        ([name, entry]) => JSON.stringify(entry) !== JSON.stringify(currentEntries[name]),
+      )
+    ) {
       designerController.clear();
       setSelectedPaletteType(null);
     }

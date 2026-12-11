@@ -983,21 +983,28 @@ function FloatingMenuAnchorEditor({
   const options = components.filter((candidate) => {
     if (candidate.id === component.id || candidate.type === 'WebFloatingMenu') return false;
     const definition = defaultComponentRegistry.get(candidate.type);
-    return definition?.visual === true &&
-      (resolveComponentDesignerPresentation(definition) === 'canvas' || candidate.type === 'WebPopup');
+    return (
+      definition?.visual === true &&
+      (resolveComponentDesignerPresentation(definition) === 'canvas' ||
+        candidate.type === 'WebPopup')
+    );
   });
   const anchor = options.find(({ id }) => id === configuration.anchorComponentId);
-  const columns = anchor?.type === 'WebDataGrid'
-    ? normalizeDataGridConfiguration(anchor.props.dataGridConfig).columns
-    : [];
+  const columns =
+    anchor?.type === 'WebDataGrid'
+      ? normalizeDataGridConfiguration(anchor.props.dataGridConfig).columns
+      : [];
   const commit = (value: string, acceptUniqueResult = false): boolean => {
     const name = value.trim();
     const query = name.toLocaleLowerCase();
-    const matches = query ? options.filter((candidate) => {
-      const label = candidate.name.toLocaleLowerCase();
-      return acceptUniqueResult ? label.includes(query) : label === query;
-    }) : [];
-    const match = options.find((candidate) => candidate.name === name) ??
+    const matches = query
+      ? options.filter((candidate) => {
+          const label = candidate.name.toLocaleLowerCase();
+          return acceptUniqueResult ? label.includes(query) : label === query;
+        })
+      : [];
+    const match =
+      options.find((candidate) => candidate.name === name) ??
       (matches.length === 1 ? matches[0] : undefined);
     if (query !== '' && !match) return false;
     setDraft(null);
@@ -1009,19 +1016,28 @@ function FloatingMenuAnchorEditor({
   return (
     <>
       <div className="wr-inspector-row" title="Type or select a visual component by name.">
-        <label className="wr-inspector-name" htmlFor={id}>Anchor component</label>
+        <label className="wr-inspector-name" htmlFor={id}>
+          Anchor component
+        </label>
         <div className="wr-inspector-value">
           <input
             id={id}
             className="wr-inspector-input"
             list={`${id}-components`}
-            placeholder={configuration.anchorComponentId && !anchor ? 'Unavailable component' : 'Open from code'}
+            placeholder={
+              configuration.anchorComponentId && !anchor
+                ? 'Unavailable component'
+                : 'Open from code'
+            }
             value={draft ?? anchor?.name ?? ''}
             spellCheck={false}
             autoComplete="off"
             onChange={(event) => {
               const value = event.currentTarget.value;
-              if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType === 'insertReplacementText')
+              if (
+                event.nativeEvent instanceof InputEvent &&
+                event.nativeEvent.inputType === 'insertReplacementText'
+              )
                 commit(value);
               else setDraft(value);
             }}
@@ -1030,33 +1046,45 @@ function FloatingMenuAnchorEditor({
             }}
             onKeyDown={(event) => {
               if (event.key === 'Escape') setDraft(null);
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing &&
-                commit(event.currentTarget.value, true)) {
+              if (
+                event.key === 'Enter' &&
+                !event.nativeEvent.isComposing &&
+                commit(event.currentTarget.value, true)
+              ) {
                 event.preventDefault();
               }
             }}
           />
           <datalist id={`${id}-components`}>
-            {options.map((candidate) => <option key={candidate.id} value={candidate.name} />)}
+            {options.map((candidate) => (
+              <option key={candidate.id} value={candidate.name} />
+            ))}
           </datalist>
         </div>
       </div>
       {anchor?.type === 'WebDataGrid' && (
         <div className="wr-inspector-row">
-          <label className="wr-inspector-name" htmlFor={`${id}-column`}>Data Grid column</label>
+          <label className="wr-inspector-name" htmlFor={`${id}-column`}>
+            Data Grid column
+          </label>
           <div className="wr-inspector-value">
             <select
               id={`${id}-column`}
               className="wr-inspector-select"
               value={configuration.anchorColumnId}
-              onChange={(event) => onChange({ ...configuration, anchorColumnId: event.currentTarget.value })}
+              onChange={(event) =>
+                onChange({ ...configuration, anchorColumnId: event.currentTarget.value })
+              }
             >
               <option value="">Any data cell</option>
-              {configuration.anchorColumnId && !columns.some(({ id }) => id === configuration.anchorColumnId) && (
-                <option value={configuration.anchorColumnId}>Unavailable column</option>
-              )}
+              {configuration.anchorColumnId &&
+                !columns.some(({ id }) => id === configuration.anchorColumnId) && (
+                  <option value={configuration.anchorColumnId}>Unavailable column</option>
+                )}
               {columns.map((column) => (
-                <option key={column.id} value={column.id}>{column.header || column.id}</option>
+                <option key={column.id} value={column.id}>
+                  {column.header || column.id}
+                </option>
               ))}
             </select>
           </div>
@@ -1092,50 +1120,49 @@ function PropertyRow({
     }),
   );
   const multiple = value === MULTIPLE_VALUES;
-  const anchorOwner = property.type === 'floating-menu-config' && selection.length === 1
-    ? selection[0]
-    : undefined;
+  const anchorOwner =
+    property.type === 'floating-menu-config' && selection.length === 1 ? selection[0] : undefined;
 
   return (
     <>
-    {anchorOwner && (
-      <FloatingMenuAnchorEditor
-        key={anchorOwner.id}
-        component={anchorOwner}
-        components={availableComponents}
-        onChange={(value) => onChange(property.name, value, property)}
-      />
-    )}
-    <div
-      className={`wr-inspector-row${property.editorLayout === 'compact' ? ' wr-inspector-row-compact' : ''}`}
-      title={property.description}
-    >
-      <label className="wr-inspector-name" htmlFor={editorId}>
-        {property.label ?? property.name}
-      </label>
-      <div className="wr-inspector-value">
-        <PropertyEditor
-          id={editorId}
-          scopeId={selection
-            .map((component) => `${component.id}:${component.styleId ?? ''}`)
-            .join(':')}
-          property={property}
-          value={multiple ? undefined : value}
-          multiple={multiple}
-          availableComponents={availableComponents}
-          availableReusableElements={availableReusableElements}
-          availableMenus={availableMenus}
-          onChange={(nextValue) => {
-            if (property.readOnly !== true) onChange(property.name, nextValue, property);
-          }}
-          onDesignerAction={(action) => {
-            const component = selection.at(-1);
-            if (component !== undefined) onDesignerAction?.(action, component, property);
-          }}
-          onIconPickerOpenChange={onIconPickerOpenChange}
+      {anchorOwner && (
+        <FloatingMenuAnchorEditor
+          key={anchorOwner.id}
+          component={anchorOwner}
+          components={availableComponents}
+          onChange={(value) => onChange(property.name, value, property)}
         />
+      )}
+      <div
+        className={`wr-inspector-row${property.editorLayout === 'compact' ? ' wr-inspector-row-compact' : ''}`}
+        title={property.description}
+      >
+        <label className="wr-inspector-name" htmlFor={editorId}>
+          {property.label ?? property.name}
+        </label>
+        <div className="wr-inspector-value">
+          <PropertyEditor
+            id={editorId}
+            scopeId={selection
+              .map((component) => `${component.id}:${component.styleId ?? ''}`)
+              .join(':')}
+            property={property}
+            value={multiple ? undefined : value}
+            multiple={multiple}
+            availableComponents={availableComponents}
+            availableReusableElements={availableReusableElements}
+            availableMenus={availableMenus}
+            onChange={(nextValue) => {
+              if (property.readOnly !== true) onChange(property.name, nextValue, property);
+            }}
+            onDesignerAction={(action) => {
+              const component = selection.at(-1);
+              if (component !== undefined) onDesignerAction?.(action, component, property);
+            }}
+            onIconPickerOpenChange={onIconPickerOpenChange}
+          />
+        </div>
       </div>
-    </div>
     </>
   );
 }

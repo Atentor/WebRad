@@ -349,12 +349,16 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     this.#refreshTabStops();
     if (!this.#settings.anchorComponentId || !this.#anchorRoots.length) return;
     this.#anchorObserver = new MutationObserver((records) => {
-      if (records.some(({ addedNodes, removedNodes }) =>
-        [...addedNodes, ...removedNodes].some(
-          (node) => node instanceof HTMLElement &&
-            (node.matches(anchorCandidates) || node.querySelector(anchorCandidates)),
-        ),
-      )) this.#refreshTabStops();
+      if (
+        records.some(({ addedNodes, removedNodes }) =>
+          [...addedNodes, ...removedNodes].some(
+            (node) =>
+              node instanceof HTMLElement &&
+              (node.matches(anchorCandidates) || node.querySelector(anchorCandidates)),
+          ),
+        )
+      )
+        this.#refreshTabStops();
     });
     for (const root of this.#anchorRoots)
       this.#anchorObserver.observe(root, { childList: true, subtree: true });
@@ -369,14 +373,16 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
           const owner = this.#resolveAnchor(target, anchorComponentId);
           if (!owner) continue;
           const type = owner.dataset.webradType;
-          const receivesFocus = type === 'WebRepeatingGroup'
-            ? isRowOfGroup(target, owner)
-            : target === owner && type !== 'WebDataGrid';
+          const receivesFocus =
+            type === 'WebRepeatingGroup'
+              ? isRowOfGroup(target, owner)
+              : target === owner && type !== 'WebDataGrid';
           if (
             target.matches(nativeTriggers) ||
             !receivesFocus ||
             (target.hasAttribute('tabindex') && !anchorTabStops.has(target))
-          ) continue;
+          )
+            continue;
           next.add(target);
           if (this.#tabStops.has(target)) continue;
           target.tabIndex = 0;
@@ -399,9 +405,7 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
   #withContext(name: string, detail: unknown): unknown {
     if (typeof detail !== 'object' || detail === null) return detail;
     if (name === 'OnItemClick') this.#itemContexts.set(detail, this.#context);
-    const context = this.#itemContexts.has(detail)
-      ? this.#itemContexts.get(detail)
-      : this.#context;
+    const context = this.#itemContexts.has(detail) ? this.#itemContexts.get(detail) : this.#context;
     return { ...detail, context };
   }
 
@@ -420,8 +424,13 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
       const cell = target.closest<HTMLElement>('[role="gridcell"]');
       if (!cell || !getDataGridRowContext(cell)) return;
       if (anchorColumnId && cell.dataset.webradDataGridColumn !== anchorColumnId) return;
-      if (event.type === 'click' && target.closest('.wr-data-grid-toggle, .wr-data-grid-checkbox-control')
-        ?.matches('.wr-data-grid-toggle:enabled, :has(input:enabled)')) return;
+      if (
+        event.type === 'click' &&
+        target
+          .closest('.wr-data-grid-toggle, .wr-data-grid-checkbox-control')
+          ?.matches('.wr-data-grid-toggle:enabled, :has(input:enabled)')
+      )
+        return;
       anchor = target.closest<HTMLElement>('button, input, a[href]') ?? cell;
     } else if (owner.dataset.webradType === 'WebRepeatingGroup') {
       const row = findClickedRepeatingRow(target, owner);
@@ -519,7 +528,11 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
       '.wr-menu-search-input, .wr-menu-item:not([aria-disabled="true"])',
     );
     (first ?? this.element).focus({ preventScroll: true });
-    this.emit('OnOpen', { open: true, collapsed: false, context } satisfies WebFloatingMenuStateEvent);
+    this.emit('OnOpen', {
+      open: true,
+      collapsed: false,
+      context,
+    } satisfies WebFloatingMenuStateEvent);
   }
 
   readonly #trackAnchor = (): void => {
@@ -596,6 +609,10 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     if (restoreFocus && hadFocus && context.anchor.isConnected)
       context.anchor.focus({ preventScroll: true });
     if (!this.#disposed)
-      this.emit('OnClose', { open: false, collapsed: false, context } satisfies WebFloatingMenuStateEvent);
+      this.emit('OnClose', {
+        open: false,
+        collapsed: false,
+        context,
+      } satisfies WebFloatingMenuStateEvent);
   }
 }

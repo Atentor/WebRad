@@ -78,12 +78,14 @@ function runtimeCandidatePaths(importer: string, specifier: string): readonly st
 }
 
 function virtualPlugin(options: BundleOptions): Plugin {
-  const selectedRuntimeEntry = options.componentModules?.size ? runtimeSources['index.ts'] : selectRuntimeExports(
-    options.sources,
-    options.entryPath,
-    runtimeSources,
-    sourceCandidatePaths,
-  );
+  const selectedRuntimeEntry = options.componentModules?.size
+    ? runtimeSources['index.ts']
+    : selectRuntimeExports(
+        options.sources,
+        options.entryPath,
+        runtimeSources,
+        sourceCandidatePaths,
+      );
   // Prepare the adapter AST before entering native esbuild RPC callbacks. The
   // selection phase must account for this synchronous work, not bundle-build.
   const renderSource = runtimeSources['render.ts'];

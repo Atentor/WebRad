@@ -1,14 +1,21 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
-import { componentPackageDeclarationPath, componentPackageSpecifier, type ComponentRegistry } from '@webrad/component-registry';
+import {
+  componentPackageDeclarationPath,
+  componentPackageSpecifier,
+  type ComponentRegistry,
+} from '@webrad/component-registry';
 
 export interface ComponentPackagePaths {
   readonly modules: ReadonlyMap<string, string>;
   readonly declarations: ReadonlyMap<string, string>;
 }
 
-export function resolveComponentPackagePaths(registry: ComponentRegistry, root?: string): ComponentPackagePaths {
+export function resolveComponentPackagePaths(
+  registry: ComponentRegistry,
+  root?: string,
+): ComponentPackagePaths {
   const modules = new Map<string, string>();
   const declarations = new Map<string, string>();
   const boundary = createPackageBoundary(root);
@@ -22,9 +29,16 @@ export function resolveComponentPackagePaths(registry: ComponentRegistry, root?:
     try {
       realPackageRoot = realpathSync(packageRoot);
       if (!isWithinDirectory(realPackageRoot, realpathSync(metadataFile))) continue;
-      const metadata: unknown = JSON.parse(readFileSync(metadataFile, 'utf8').replace(/^\uFEFF/u, ''));
-      if (typeof metadata !== 'object' || metadata === null ||
-          Reflect.get(metadata, 'name') !== origin.package || Reflect.get(metadata, 'version') !== origin.version) continue;
+      const metadata: unknown = JSON.parse(
+        readFileSync(metadataFile, 'utf8').replace(/^\uFEFF/u, ''),
+      );
+      if (
+        typeof metadata !== 'object' ||
+        metadata === null ||
+        Reflect.get(metadata, 'name') !== origin.package ||
+        Reflect.get(metadata, 'version') !== origin.version
+      )
+        continue;
     } catch {
       continue;
     }

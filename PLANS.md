@@ -1,5 +1,20 @@
 # WebRAD delivery plan
 
+## Windows validation
+
+Preserve the original exception when reporting package discovery and restore
+failures. Use a type-only import for the component package runtime contract and
+apply the repository formatter to files reported by the validation gate.
+Include a working Floating Menu with navigation shortcuts on Aurora's Data
+page and include it in the generated instance and Monaco completion checks.
+Exercise both stretch and fixed page widths in the Default Designer viewport.
+Resolve Monaco's encoded scoped package declarations through the isolated
+TypeScript host and check native packaged component completion and diagnostics.
+Restore the original smoke project between package lifecycle and component tests.
+Open Page Tabs in its Styles category before measuring the default preview.
+Wait for the Panel Progress overlay's rendered geometry before comparing
+Designer and Preview. Dismiss the viewport Toast before testing the dialog.
+
 ## Codex GPT-6.2
 
 Accept GPT-6.2 Sol and Astra from the connected Codex catalog alongside

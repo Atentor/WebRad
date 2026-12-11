@@ -4,17 +4,16 @@ import {
   type WebMenuConfiguration,
 } from './menu-model.js';
 
-export interface WebFloatingMenuConfiguration
-  extends Omit<
-    WebMenuConfiguration,
-    | 'user'
-    | 'collapsible'
-    | 'collapsed'
-    | 'mobileBreakpoint'
-    | 'mobileIconPosition'
-    | 'drawerWidth'
-    | 'drawerSide'
-  > {
+export interface WebFloatingMenuConfiguration extends Omit<
+  WebMenuConfiguration,
+  | 'user'
+  | 'collapsible'
+  | 'collapsed'
+  | 'mobileBreakpoint'
+  | 'mobileIconPosition'
+  | 'drawerWidth'
+  | 'drawerSide'
+> {
   readonly anchorComponentId: string;
   readonly anchorColumnId: string;
 }

@@ -14,7 +14,8 @@ export async function runPageTabsConfigurationSmoke(
     throw new Error('Page Tabs smoke requires a host page and another page.');
 
   const { webContents } = window;
-  const evaluate = (source: string): Promise<unknown> => webContents.executeJavaScript(source, true);
+  const evaluate = (source: string): Promise<unknown> =>
+    webContents.executeJavaScript(source, true);
   const ready = async (source: string): Promise<void> => {
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
@@ -206,13 +207,20 @@ export async function runPageTabsConfigurationSmoke(
         await click(`${dialog} .wr-page-tabs-cancel`);
       await ready(`${query(dialog)} === null`);
       await click(`[role="treeitem"][data-component-id=${JSON.stringify(componentId)}]`);
+      await ready(
+        `${query('.wr-inspector-selection')}?.getAttribute('title') === ${JSON.stringify(componentId)}`,
+      );
       webContents.send('webrad:menu-command', 'edit.delete');
-      await click('.wr-delete-components-dialog[open] .wr-confirm-component-delete');
       await ready(`!${query(`[data-component-id=${JSON.stringify(componentId)}]`)}`);
       await click(root);
       await save();
     }
   }
+  const restored = await loadProjectFiles(projectPath);
+  if (
+    restored.project.pages.some(({ components }) => components.some(({ id }) => id === componentId))
+  )
+    throw new Error('The temporary Page Tabs component remained in the saved project.');
   log(
     'renderer Page Tabs configuration passed: responsive editor, keyboard selection, saved tab options and layout, compact right rail with end alignment, reopen and cancel',
   );

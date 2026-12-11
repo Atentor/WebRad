@@ -569,7 +569,13 @@ const outputs = [
     ) + '\n',
   ],
   [
-    path.join(repositoryRoot, 'packages', 'language', 'src', 'floating-menu-typings.generated.json'),
+    path.join(
+      repositoryRoot,
+      'packages',
+      'language',
+      'src',
+      'floating-menu-typings.generated.json',
+    ),
     JSON.stringify(
       createApiClientDeclarations(
         repositoryRoot,
