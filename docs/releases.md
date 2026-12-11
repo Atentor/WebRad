@@ -92,6 +92,12 @@ copies under `artifacts/smoke/`, excluding profiles. CI uploads
 `release-smoke-<platform>-<architecture>` or `validation-smoke-<runner>` artifacts.
 Windows/Linux quality jobs remain independent to retain both diagnostics.
 
+The standard packaged smoke starts separate IDE and integration sessions, each
+with a fresh project copy, profile, process and 240-second deadline. The suite
+requires both sessions to finish with their own renderer evidence. The integrations
+session opens a fresh project and checks Native Build, RestGO API Client, and the
+compiled browser fixtures. Focused variants such as updates run one session.
+
 Maintain the actual UI contract in smoke interactions: one active document tab,
 removed Zoom/Arrange controls absent, default Designer scale, and exclusive
 Stop-driven Preview. Monaco checks preserve code, cursor, scroll, native input,

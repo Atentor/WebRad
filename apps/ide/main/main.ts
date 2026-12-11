@@ -1528,13 +1528,12 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     return;
   }
   const nativeBuildOnly = process.argv.includes('--webrad-smoke-native-build');
-  const developmentPart = app.isPackaged
-    ? undefined
-    : process.argv.find((value) => value.startsWith('--webrad-smoke-development='));
-  if (
-    (nativeBuildOnly || developmentPart === '--webrad-smoke-development=integrations') &&
-    smokeProjectPath !== undefined
-  ) {
+  const smokePartPrefix = app.isPackaged
+    ? '--webrad-smoke-packaged='
+    : '--webrad-smoke-development=';
+  const ideOnly = process.argv.includes(`${smokePartPrefix}ide`);
+  const integrationsOnly = process.argv.includes(`${smokePartPrefix}integrations`);
+  if ((nativeBuildOnly || integrationsOnly) && smokeProjectPath !== undefined) {
     await clickRendererControl(window, 'button[aria-label="Open Project"]', 'Open project');
     await waitForRendererResult(
       window,
@@ -2330,7 +2329,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   smokeLog('renderer project open passed');
   await runDesignerWorkspaceSmoke(window);
 
-  if (developmentPart !== '--webrad-smoke-development=ide') {
+  if (!ideOnly) {
     await runNativeBuildSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   }
 
@@ -2526,7 +2525,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
     smokeLog,
   );
-  if (developmentPart !== '--webrad-smoke-development=ide') {
+  if (!ideOnly) {
     await runApiClientAndPopupSmoke(window, smokeProjectPath);
   }
 }

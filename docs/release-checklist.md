@@ -1937,6 +1937,21 @@ then observe the cursor before sending Ctrl+Space once. Keep the visible
 failure, preserve the last focus, cursor, and visible suggestion state. Hosted
 verification of the change is pending.
 
+### Packaged smoke deadline during v0.0.52 verification
+
+The macOS Intel packaged smoke reached its 240-second process deadline while
+the RestGO integration workflow was still reporting successful interactions.
+The tag preflight also rejected the commit because it lacked successful
+nonpublishing verification. The Monaco autocomplete check passed.
+The macOS ARM64 portable-test job never received a hosted runner and must run
+on the corrected commit as part of the matrix.
+[macOS Intel smoke](https://github.com/Atentor/WebRad/actions/runs/48818041383/job/150099158737)
+[Tag preflight](https://github.com/Atentor/WebRad/actions/runs/48818042577/job/150098998814)
+
+Run the packaged IDE and integrations in separate processes, as in development.
+Require each process to pass its renderer health and evidence checks. Each gets
+an isolated project and profile and retains the 240-second process deadline.
+
 ## Earlier regression lessons
 
 - `v0.0.7`: smokes still expected removed Zoom/Arrange controls. Require one active

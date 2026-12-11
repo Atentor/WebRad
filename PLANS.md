@@ -1,5 +1,11 @@
 # WebRAD delivery plan
 
+## Packaged release smoke
+
+Run the standard IDE flow and Native Build and RestGO integrations in separate
+packaged Electron sessions. Keep both sets of evidence, the 240-second process
+deadline, isolated fixtures, and the exact-commit publication gate.
+
 ## Windows development smoke for v0.0.51
 
 Apply Chromium focus emulation before exercising Monaco's native completion

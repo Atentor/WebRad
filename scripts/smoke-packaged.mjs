@@ -21,12 +21,6 @@ const executablePath =
     ? path.join(packageDirectory, `${productName}.app`, 'Contents', 'MacOS', executableName)
     : path.join(packageDirectory, executableName);
 const fixtureDirectory = path.resolve('examples', 'hello-webrad');
-const temporaryRoot = await fs.realpath(
-  await fs.mkdtemp(path.join(os.tmpdir(), 'webrad-packaged-smoke-')),
-);
-const logPath = path.join(temporaryRoot, 'webrad-smoke.log');
-const projectDirectory = path.join(temporaryRoot, 'hello-webrad');
-const projectPath = path.join(projectDirectory, 'HelloWebRad.wrproj');
 const resourceSmoke = process.argv.includes('--webrad-smoke-resources');
 const packagesSmoke = process.argv.includes('--webrad-smoke-packages');
 const deploySmoke = process.argv.includes('--webrad-smoke-deploy');
@@ -35,7 +29,7 @@ const nativeBuildSmoke = process.argv.includes('--webrad-smoke-native-build');
 const screenshotArgument = process.argv.find((value) =>
   value.startsWith('--webrad-smoke-screenshot='),
 );
-const smokeVariant = packagesSmoke
+const focusedVariant = packagesSmoke
   ? 'packages'
   : updateSmoke
     ? 'updates'
@@ -45,9 +39,12 @@ const smokeVariant = packagesSmoke
         ? 'deploy'
         : resourceSmoke
           ? 'resources'
-          : 'standard';
+          : undefined;
 
-async function preserveFailureDiagnostics(error) {
+async function preserveFailureDiagnostics(
+  error,
+  { logPath, projectDirectory, smokeVariant, temporaryRoot },
+) {
   const screenshotDirectory = path.join(packageDirectory, 'node_modules', '.cache');
   const artifactRoot = path.resolve('artifacts', 'smoke', 'packaged', smokeVariant);
   await fs.mkdir(artifactRoot, { recursive: true });
@@ -108,52 +105,41 @@ if (
   throw new Error(`Packaged executable must use the exact product name: ${executableName}.`);
 }
 
-try {
-  await fs.access(executablePath);
-  await fs.cp(fixtureDirectory, projectDirectory, { recursive: true });
-  const child = spawn(
-    executablePath,
-    [
-      '--webrad-smoke',
-      '--webrad-smoke-auto-exit',
-      `--webrad-smoke-log=${logPath}`,
-      `--user-data-dir=${path.join(temporaryRoot, 'chromium')}`,
-      ...(updateSmoke ? ['--webrad-smoke-updates'] : []),
-      ...(packagesSmoke ? ['--webrad-smoke-packages'] : []),
-      ...(nativeBuildSmoke ? ['--webrad-smoke-native-build'] : []),
-      ...(resourceSmoke || deploySmoke
-        ? [deploySmoke ? '--webrad-smoke-deploy' : '--webrad-smoke-resources']
-        : []),
-      `--webrad-smoke-project=${projectPath}`,
-      ...(screenshotArgument === undefined ? [] : [screenshotArgument]),
-    ],
-    {
-      cwd: packageDirectory,
-      stdio: 'inherit',
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-    },
-  );
+const integrationsEvidence = [
+  'renderer Native Application settings passed',
+  'renderer Project Settings draft protection and validation navigation passed',
+  'renderer Native Build result target attribution passed',
+  'renderer Native Build platform options passed:',
+  'renderer Native Build requirements checklist passed:',
+  'renderer Native Build CI export passed:',
+  'renderer Floating Menu compiled anchors passed:',
+  'renderer API Client designer passed:',
+  'renderer RestGO administrative layout passed:',
+  'renderer RestGO published APIs layout passed:',
+  'renderer RestGO API Client grouped import passed:',
+  'renderer RestGO endpoint editor passed:',
+  'renderer RestGO GraphQL operation editor passed:',
+  'renderer API Client authorization passed:',
+  'renderer API Client network diagnostics passed:',
+  'renderer API Client response refresh passed:',
+  'renderer API Client compiled authorization passed:',
+  'renderer API Client body parameter hint passed',
+  'renderer RestGO development login passed:',
+  'renderer RestGO development connection passed:',
+  'renderer RestGO API Client synchronization passed:',
+  'renderer API Client browser passed:',
+  'renderer Popup responsive layout passed:',
+  'renderer Data Grid with viewport Toast passed:',
+  'renderer Message Dialog compiled runtime passed:',
+  'renderer nested responsive layout passed:',
+  'renderer application themes runtime passed:',
+  'renderer bare page members passed:',
+];
 
-  const { exitCode, timedOut, terminationError } = await waitForSmokeProcess(child, {
-    logPath,
-    timeoutMilliseconds: 240_000,
-    processGroup: process.platform !== 'win32',
-  });
-  const timeoutDetails =
-    (timedOut === undefined
-      ? ''
-      : `; timed out after ${String(timedOut.milliseconds)}ms; last progress: ${timedOut.lastProgress}`) +
-    (terminationError === undefined ? '' : `; process cleanup failed: ${terminationError}`);
+function requiredEvidence(smokeVariant) {
+  if (smokeVariant === 'integrations') return integrationsEvidence;
 
-  const log = await fs.readFile(logPath, 'utf8').catch((error) => {
-    if (error.code !== 'ENOENT') throw error;
-    throw new Error(
-      `Packaged smoke failed before creating its log (exit ${String(exitCode)}${timeoutDetails}; expected ${logPath}). Check the Electron startup output above. On Linux, chrome-sandbox must be owned by root and have mode 4755.`,
-      { cause: error },
-    );
-  });
-  const requiredEvidence = packagesSmoke
+  return packagesSmoke
     ? [
         'renderer Packages install and Explorer passed',
         'renderer Packages dialog passed',
@@ -232,12 +218,6 @@ try {
                 'renderer project open passed',
                 'renderer startup project passed:',
                 'renderer system project open passed:',
-                'renderer Native Application settings passed',
-                'renderer Project Settings draft protection and validation navigation passed',
-                'renderer Native Build result target attribution passed',
-                'renderer Native Build platform options passed:',
-                'renderer Native Build requirements checklist passed:',
-                'renderer Native Build CI export passed:',
                 'renderer Page browser title Inspector and F9 passed:',
                 'renderer Page parameters Inspector and F9 passed:',
                 'renderer Panel floating Inspector and F9 passed:',
@@ -282,7 +262,6 @@ try {
                 'renderer Menu compiled viewports passed:',
                 'renderer Menu horizontal flyouts passed:',
                 'renderer Floating Menu configurator passed:',
-                'renderer Floating Menu compiled anchors passed:',
                 'renderer icon gallery canonical names passed:',
                 'renderer IDE Lucide icons passed:',
                 'renderer History routing F9 passed:',
@@ -311,25 +290,6 @@ try {
                 'renderer Charts fixed preview scrolling passed:',
                 'renderer Charts presented screenshots passed:',
                 'renderer Charts fixture restored:',
-                'renderer API Client designer passed:',
-                'renderer RestGO administrative layout passed:',
-                'renderer RestGO published APIs layout passed:',
-                'renderer RestGO API Client grouped import passed:',
-                'renderer RestGO endpoint editor passed:',
-                'renderer RestGO GraphQL operation editor passed:',
-                'renderer API Client authorization passed:',
-                'renderer API Client network diagnostics passed:',
-                'renderer API Client response refresh passed:',
-                'renderer API Client compiled authorization passed:',
-                'renderer API Client body parameter hint passed',
-                'renderer RestGO development login passed:',
-                'renderer RestGO development connection passed:',
-                'renderer RestGO API Client synchronization passed:',
-                'renderer API Client browser passed:',
-                'renderer Popup responsive layout passed:',
-                'renderer Data Grid with viewport Toast passed:',
-                'renderer Message Dialog compiled runtime passed:',
-                'renderer nested responsive layout passed:',
                 'renderer unified themes Styles passed:',
                 'renderer Styles presented screenshots passed:',
                 'renderer Line style preview passed:',
@@ -345,8 +305,6 @@ try {
                 'Popup locks and restores canvas scrolling',
                 'renderer Inspector color opacity passed: original color row, native picker, 50% canvas alpha, style reset and undo',
                 'renderer UX resize targets passed:',
-                'renderer application themes runtime passed:',
-                'renderer bare page members passed:',
                 'renderer last project restore passed',
                 'renderer bottom dock passed',
                 'renderer element tree selection passed:',
@@ -383,40 +341,110 @@ try {
                 'renderer Preview build error recovery passed: diagnostics, Stop, source navigation, restored authored source and isolated document dirty indicators',
                 'renderer exclusive Preview and Stop passed:',
               ];
-  const missingEvidence = [...requiredEvidence, 'renderer workflow completed'].filter(
-    (entry) => !log.includes(entry),
-  );
+}
 
-  if (
-    exitCode !== 0 ||
-    timedOut !== undefined ||
-    terminationError !== undefined ||
-    missingEvidence.length > 0
-  ) {
-    throw new Error(
-      `Packaged smoke failed (exit ${String(exitCode)}${timeoutDetails}; missing ${missingEvidence.join(', ') || 'nothing'}).\n${log}`,
-    );
-  }
-
-  await preserveMacOSSmokeDiagnostics(
-    logPath,
-    path.resolve('artifacts', 'smoke', 'packaged', smokeVariant),
+async function runPackagedSmoke(smokeVariant) {
+  const temporaryRoot = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), 'webrad-packaged-smoke-')),
   );
-  if (packagesSmoke) {
-    await fs.cp(
-      path.join(packageDirectory, 'artifacts', 'smoke', 'packages', String(child.pid)),
-      path.resolve('artifacts', 'smoke', 'packaged', 'packages', String(child.pid)),
-      { recursive: true },
+  const logPath = path.join(temporaryRoot, 'webrad-smoke.log');
+  const projectDirectory = path.join(temporaryRoot, 'hello-webrad');
+  const projectPath = path.join(projectDirectory, 'HelloWebRad.wrproj');
+  try {
+    await fs.access(executablePath);
+    await fs.cp(fixtureDirectory, projectDirectory, { recursive: true });
+    const child = spawn(
+      executablePath,
+      [
+        '--webrad-smoke',
+        '--webrad-smoke-auto-exit',
+        `--webrad-smoke-log=${logPath}`,
+        `--user-data-dir=${path.join(temporaryRoot, 'chromium')}`,
+        ...(smokeVariant === 'standard' ? ['--webrad-smoke-packaged=ide'] : []),
+        ...(smokeVariant === 'integrations' ? ['--webrad-smoke-packaged=integrations'] : []),
+        ...(updateSmoke ? ['--webrad-smoke-updates'] : []),
+        ...(packagesSmoke ? ['--webrad-smoke-packages'] : []),
+        ...(nativeBuildSmoke ? ['--webrad-smoke-native-build'] : []),
+        ...(resourceSmoke || deploySmoke
+          ? [deploySmoke ? '--webrad-smoke-deploy' : '--webrad-smoke-resources']
+          : []),
+        `--webrad-smoke-project=${projectPath}`,
+        ...(screenshotArgument === undefined ? [] : [screenshotArgument]),
+      ],
+      {
+        cwd: packageDirectory,
+        stdio: 'inherit',
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+      },
     );
+
+    const { exitCode, timedOut, terminationError } = await waitForSmokeProcess(child, {
+      logPath,
+      timeoutMilliseconds: 240_000,
+      processGroup: process.platform !== 'win32',
+    });
+    const timeoutDetails =
+      (timedOut === undefined
+        ? ''
+        : `; timed out after ${String(timedOut.milliseconds)}ms; last progress: ${timedOut.lastProgress}`) +
+      (terminationError === undefined ? '' : `; process cleanup failed: ${terminationError}`);
+
+    const log = await fs.readFile(logPath, 'utf8').catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      throw new Error(
+        `Packaged smoke failed before creating its log (exit ${String(exitCode)}${timeoutDetails}; expected ${logPath}). Check the Electron startup output above. On Linux, chrome-sandbox must be owned by root and have mode 4755.`,
+        { cause: error },
+      );
+    });
+    const missingEvidence = [
+      ...requiredEvidence(smokeVariant),
+      'renderer workflow completed',
+    ].filter((entry) => !log.includes(entry));
+
+    if (
+      exitCode !== 0 ||
+      timedOut !== undefined ||
+      terminationError !== undefined ||
+      missingEvidence.length > 0
+    ) {
+      throw new Error(
+        `Packaged smoke failed (exit ${String(exitCode)}${timeoutDetails}; missing ${missingEvidence.join(', ') || 'nothing'}).\n${log}`,
+      );
+    }
+
+    await preserveMacOSSmokeDiagnostics(
+      logPath,
+      path.resolve('artifacts', 'smoke', 'packaged', smokeVariant),
+    );
+    if (packagesSmoke) {
+      await fs.cp(
+        path.join(packageDirectory, 'artifacts', 'smoke', 'packages', String(child.pid)),
+        path.resolve('artifacts', 'smoke', 'packaged', 'packages', String(child.pid)),
+        { recursive: true },
+      );
+    }
+    process.stdout.write(log);
+  } catch (error) {
+    await preserveFailureDiagnostics(error, {
+      logPath,
+      projectDirectory,
+      smokeVariant,
+      temporaryRoot,
+    }).catch((diagnosticError) => {
+      process.stderr.write(
+        `[IDE] Could not preserve packaged smoke diagnostics: ${diagnosticError}\n`,
+      );
+    });
+    throw error;
+  } finally {
+    await fs.rm(temporaryRoot, { recursive: true, force: true });
   }
-  process.stdout.write(log);
-} catch (error) {
-  await preserveFailureDiagnostics(error).catch((diagnosticError) => {
-    process.stderr.write(
-      `[IDE] Could not preserve packaged smoke diagnostics: ${diagnosticError}\n`,
-    );
-  });
-  throw error;
-} finally {
-  await fs.rm(temporaryRoot, { recursive: true, force: true });
+}
+
+if (focusedVariant === undefined) {
+  await runPackagedSmoke('standard');
+  await runPackagedSmoke('integrations');
+} else {
+  await runPackagedSmoke(focusedVariant);
 }
