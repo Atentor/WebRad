@@ -716,7 +716,9 @@ export function VisualStyleEditor({
               const definition =
                 family.definitions.find(({ name }) => name === familySelections[familyKey]) ??
                 family.definitions.find(({ name }) => properties[name] !== undefined) ??
-                family.definitions.find(({ name }) => inheritance?.properties[name] !== undefined) ??
+                family.definitions.find(
+                  ({ name }) => inheritance?.properties[name] !== undefined,
+                ) ??
                 family.definitions[0];
               if (definition === undefined) return null;
               const value = properties[definition.name];
@@ -745,33 +747,37 @@ export function VisualStyleEditor({
                     changeProperty(definition.name, undefined);
                   }}
                   onChange={(nextValue) => changeProperty(definition.name, nextValue)}
-                  propertySelector={familyLabel !== undefined && family.definitions.length > 1 ? (
-                    <select
-                      className="wr-style-property-selector"
-                      aria-label={familyLabel}
-                      title={definition.description}
-                      value={definition.name}
-                      onChange={(event) => {
-                        const next = family.definitions.find(
-                          ({ name }) => name === event.target.value,
-                        );
-                        if (!next || next.name === definition.name) return;
-                        selectProperty(next.name);
-                        if (value !== undefined) alternateValues.current[definition.name] = value;
-                        if (properties[next.name] !== undefined) return;
-                        changeProperty(
-                          next.name,
-                          alternateValues.current[next.name] ??
-                            inheritance?.properties[next.name] ??
-                            next.defaultValue,
-                        );
-                      }}
-                    >
-                      {family.definitions.map(({ name, label }) => (
-                        <option key={name} value={name}>{label}</option>
-                      ))}
-                    </select>
-                  ) : undefined}
+                  propertySelector={
+                    familyLabel !== undefined && family.definitions.length > 1 ? (
+                      <select
+                        className="wr-style-property-selector"
+                        aria-label={familyLabel}
+                        title={definition.description}
+                        value={definition.name}
+                        onChange={(event) => {
+                          const next = family.definitions.find(
+                            ({ name }) => name === event.target.value,
+                          );
+                          if (!next || next.name === definition.name) return;
+                          selectProperty(next.name);
+                          if (value !== undefined) alternateValues.current[definition.name] = value;
+                          if (properties[next.name] !== undefined) return;
+                          changeProperty(
+                            next.name,
+                            alternateValues.current[next.name] ??
+                              inheritance?.properties[next.name] ??
+                              next.defaultValue,
+                          );
+                        }}
+                      >
+                        {family.definitions.map(({ name, label }) => (
+                          <option key={name} value={name}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : undefined
+                  }
                 />
               );
             })}

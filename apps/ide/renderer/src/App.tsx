@@ -3298,7 +3298,9 @@ export function App(): ReactElement {
                 onSelect={selectDesignerComponents}
                 onActivate={activateComponent}
                 onDelete={(id) => requestComponentDeletion([id])}
-                onInsert={(type) => addComponentAt(type, { x: 0, y: 0 }, activePage.rootComponentId)}
+                onInsert={(type) =>
+                  addComponentAt(type, { x: 0, y: 0 }, activePage.rootComponentId)
+                }
                 onCancelInsertion={cancelPaletteInsertion}
                 onEditCommand={(command) => executeCommand(command, 'designer')}
               />

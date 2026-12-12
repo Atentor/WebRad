@@ -188,11 +188,7 @@ export type StyleCornerRadii = Readonly<
 >;
 
 export type StylePropertyValue =
-  | string
-  | number
-  | StyleLengthValue
-  | BackgroundGradientValue
-  | StyleCornerRadii;
+  string | number | StyleLengthValue | BackgroundGradientValue | StyleCornerRadii;
 export type TailwindStyleProperties = Readonly<Record<string, StylePropertyValue | undefined>>;
 
 /** Stable, project-owned color identities use bounded CSS custom properties. */
@@ -1014,7 +1010,12 @@ export function resolveStylePropertyCandidate(
     case 'borderGradient':
       return borderGradientClass(value);
     case 'borderRadius': {
-      if (typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'corners') {
+      if (
+        typeof value === 'object' &&
+        value !== null &&
+        'kind' in value &&
+        value.kind === 'corners'
+      ) {
         const corners = STYLE_RADIUS_CORNERS.map((corner) => cornerRadiusCss(value[corner]));
         if (corners.some((radius) => radius === undefined)) return undefined;
         const square = corners.every((radius) => radius === '0px');

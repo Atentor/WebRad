@@ -360,11 +360,7 @@ export interface StyleLengthValue {
 
 export type { StyleCornerRadii, StyleCornerRadius } from '@webrad/runtime/visual';
 export type StylePropertyValue =
-  | string
-  | number
-  | StyleLengthValue
-  | BackgroundGradientValue
-  | StyleCornerRadii;
+  string | number | StyleLengthValue | BackgroundGradientValue | StyleCornerRadii;
 export type ComponentStyleProperties = Readonly<
   Partial<Record<ComponentStylePropertyName, StylePropertyValue>>
 >;

@@ -17,6 +17,13 @@ export async function runIdeIconsSmoke(
         return icon.dataset.brandIcon !== 'openai' || icon.dataset.lucideIcon !== undefined ||
           icon.getAttribute('viewBox') !== '1.5 1.5 13 13' || icon.getAttribute('fill') !== 'currentColor';
       }
+      if (icon.dataset.componentIcon !== undefined) {
+        return icon.dataset.componentIcon !== 'record-navigator' ||
+          icon.dataset.lucideIcon !== undefined || icon.getAttribute('viewBox') !== '0 0 24 24' ||
+          icon.getAttribute('fill') !== 'none' || icon.getAttribute('stroke') !== 'currentColor' ||
+          icon.getAttribute('stroke-width') !== '1.7' || icon.children.length !== 2 ||
+          icon.firstElementChild?.localName !== 'rect' || icon.lastElementChild?.localName !== 'path';
+      }
       return !icon.dataset.lucideIcon || icon.getAttribute('stroke-width') !== '2';
     });
     const native = [...document.querySelectorAll('.codicon')].filter(icon => {

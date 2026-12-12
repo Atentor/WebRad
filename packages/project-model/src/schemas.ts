@@ -1059,13 +1059,15 @@ const styleCornerRadiusSchema = z.union([
   ),
 ]);
 
-const styleCornerRadiiSchema = z.object({
-  kind: z.literal('corners'),
-  topLeft: styleCornerRadiusSchema,
-  topRight: styleCornerRadiusSchema,
-  bottomRight: styleCornerRadiusSchema,
-  bottomLeft: styleCornerRadiusSchema,
-}).strict();
+const styleCornerRadiiSchema = z
+  .object({
+    kind: z.literal('corners'),
+    topLeft: styleCornerRadiusSchema,
+    topRight: styleCornerRadiusSchema,
+    bottomRight: styleCornerRadiusSchema,
+    bottomLeft: styleCornerRadiusSchema,
+  })
+  .strict();
 
 export const StylePropertyValueSchema: z.ZodType<StylePropertyValue> = z.union([
   z.string(),

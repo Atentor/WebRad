@@ -1502,12 +1502,14 @@ async function runMenuSmokeWorkflow(
   await click(
     `[role="treeitem"][data-component-id=${JSON.stringify(interactionPage.rootComponentId)}]`,
   );
-  await click('button[role="tab"][aria-label="Properties"]');
   const floatingPalette = '[data-palette-component-type="WebFloatingMenu"]';
   await ready(`document.querySelector(${JSON.stringify(floatingPalette)}) instanceof HTMLElement`);
   await evaluate(
     `document.querySelector(${JSON.stringify(floatingPalette)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
   );
+  await ready(`document.querySelector('#wr-inspector-tab-nonvisual[aria-selected="true"]') !== null &&
+    document.querySelector('.wr-inspector-selection-info span')?.textContent === 'Floating Menu'`);
+  await click('button[role="tab"][aria-label="Properties"]');
   const inspectorAnchor = `[...document.querySelectorAll('.wr-inspector-row label')]
     .find(label => label.textContent.trim() === 'Anchor component')?.control`;
   await ready(`${inspectorAnchor} instanceof HTMLInputElement &&

@@ -30,14 +30,16 @@ confirms the nine action controls and the registered interactions, and checks ve
 in both regular and floating placements. It verifies the saved orientation
 and placement before removing the temporary component. The browser template test uses the compiled
 Aurora Data page to move through records inside a group and return to the first.
+The IDE icon audit also checks the custom record navigator SVG's metadata,
+shape, and stroke. Other component glyphs use the existing Lucide checks.
 
 ## Floating Menu
 
 Both standard Electron runners require `renderer Floating Menu configurator passed:`
 and `renderer Floating Menu compiled anchors passed:`. Development checks the
 configurator in the IDE session and the compiled anchors in the integrations
-session. The IDE smoke adds the
-component from the palette, types part of the anchor name in the Inspector,
+session. The IDE smoke adds the component from the palette, checks that it opens
+Nonvisual Components, switches to Properties, types part of the anchor name,
 confirms it with Enter and verifies the saved ID after opening the configurator.
 It also saves both signed offset values through Size & position.
 Creating `OnItemClick` through the Inspector displays the two commented row

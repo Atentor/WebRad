@@ -48,8 +48,9 @@ async function expandCategory(
 }
 
 async function configureControl(user: ReturnType<typeof userEvent.setup>, label: string) {
-  const option = [...document.querySelectorAll<HTMLOptionElement>('.wr-style-property-selector option')]
-    .find((item) => item.textContent === label.slice('Configure '.length));
+  const option = [
+    ...document.querySelectorAll<HTMLOptionElement>('.wr-style-property-selector option'),
+  ].find((item) => item.textContent === label.slice('Configure '.length));
   const select = option?.closest('select');
   if (select && option && select.value !== option.value) await user.selectOptions(select, option);
   return screen.getByLabelText(label);
@@ -83,7 +84,6 @@ describe('VisualStyleEditor', () => {
     const user = userEvent.setup();
     const { container } = render(<VisualEditorHarness />);
 
-
     expect(container.querySelector('textarea')).toBeNull();
     expect(screen.queryByText(/Tailwind class/i)).toBeNull();
 
@@ -113,7 +113,10 @@ describe('VisualStyleEditor', () => {
     );
     expect(currentProperties()).toMatchObject({ backgroundColor: '#2563eb' });
 
-    expect(await configureControl(user, 'Configure Background gradient')).toHaveProperty('checked', true);
+    expect(await configureControl(user, 'Configure Background gradient')).toHaveProperty(
+      'checked',
+      true,
+    );
     await user.selectOptions(
       screen.getByLabelText('Background gradient direction'),
       'to-bottom-right',
@@ -164,7 +167,10 @@ describe('VisualStyleEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Clear Background gradient' }));
     expect(currentProperties()).not.toHaveProperty('backgroundGradient');
     expect(currentProperties()).not.toHaveProperty('backgroundColor');
-    expect(await configureControl(user, 'Configure Background color')).toHaveProperty('checked', true);
+    expect(await configureControl(user, 'Configure Background color')).toHaveProperty(
+      'checked',
+      true,
+    );
     expect(currentProperties()).toMatchObject({ backgroundColor: '#2563eb' });
     expect(currentProperties()).not.toHaveProperty('backgroundGradient');
     await user.click(screen.getByRole('button', { name: 'Clear Background color' }));
@@ -176,7 +182,10 @@ describe('VisualStyleEditor', () => {
       target: { value: '#22c55e' },
     });
     expect(currentProperties()).toMatchObject({ borderColor: '#22c55e' });
-    expect(await configureControl(user, 'Configure Border gradient')).toHaveProperty('checked', true);
+    expect(await configureControl(user, 'Configure Border gradient')).toHaveProperty(
+      'checked',
+      true,
+    );
     expect(currentProperties()).toMatchObject({
       borderGradient: {
         kind: 'linear',
@@ -255,7 +264,6 @@ describe('VisualStyleEditor', () => {
   it('exposes Data Grid surfaces and embedded controls on the base state', async () => {
     const user = userEvent.setup();
     const grid = render(<VisualEditorHarness componentType="WebDataGrid" stateName="base" />);
-
 
     await expandCategory(user, 'Lines');
     expect(await configureControl(user, 'Configure Horizontal line visibility')).toBeDefined();
@@ -425,12 +433,13 @@ describe('VisualStyleEditor', () => {
     expect(screen.getByRole('button', { name: /^Motion,/ })).toBeDefined();
   });
 
-
   it('keeps an advanced property available after clearing its value', async () => {
     const user = userEvent.setup();
     render(<VisualEditorHarness initialProperties={{ rotate: 15 }} />);
     await expandCategory(user, 'Motion');
-    expect((await configureControl(user, 'Configure Rotate') as HTMLInputElement).checked).toBe(true);
+    expect(((await configureControl(user, 'Configure Rotate')) as HTMLInputElement).checked).toBe(
+      true,
+    );
     expect(
       (
         screen.getByLabelText('Rotate', {
@@ -440,7 +449,9 @@ describe('VisualStyleEditor', () => {
     ).toBe('15');
     await user.click(screen.getByRole('button', { name: 'Clear Rotate' }));
     expect(currentProperties()).not.toHaveProperty('rotate');
-    expect((await configureControl(user, 'Configure Rotate') as HTMLInputElement).checked).toBe(false);
+    expect(((await configureControl(user, 'Configure Rotate')) as HTMLInputElement).checked).toBe(
+      false,
+    );
   });
 
   it('searches all applicable properties and expands every matching group', async () => {
@@ -474,7 +485,6 @@ describe('VisualStyleEditor', () => {
     expect(screen.queryByLabelText('Configure Image fit')).toBeNull();
   });
 
-
   it.each([
     ['WebPage', 'Appearance', 'Background color'],
     ['WebLabel', 'Text', 'Text gradient'],
@@ -499,45 +509,42 @@ describe('VisualStyleEditor', () => {
     await expandCategory(user, 'Appearance');
     await user.click(screen.getByRole('button', { name: 'Set Background color' }));
     expect(currentProperties()).toMatchObject({ backgroundColor: '#ffffff' });
-    expect((await configureControl(user, 'Configure Background color') as HTMLInputElement).checked).toBe(
-      true,
-    );
+    expect(
+      ((await configureControl(user, 'Configure Background color')) as HTMLInputElement).checked,
+    ).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Clear Background color' }));
     expect(currentProperties()).not.toHaveProperty('backgroundColor');
     expect(screen.getByRole('button', { name: 'Set Background color' })).toBeDefined();
   });
 
-  it(
-    'lets users collapse and reopen groups while retaining the search and values',
-    async () => {
-      const user = userEvent.setup();
-      const properties = { backgroundColor: '#123456', textColor: '#abcdef' };
-      render(<VisualEditorHarness initialProperties={properties} />);
-      await user.type(screen.getByRole('searchbox', { name: 'Search properties' }), 'color');
-      const appearance = screen.getByRole('button', { name: /^Appearance,/ });
-      const text = screen.getByRole('button', { name: /^Text,/ });
-      expect(appearance.getAttribute('aria-expanded')).toBe('true');
-      expect(text.getAttribute('aria-expanded')).toBe('true');
-      await user.click(appearance);
-      expect(appearance.getAttribute('aria-expanded')).toBe('false');
-      expect(screen.queryByLabelText('Configure Background color')).toBeNull();
-      expect(await configureControl(user, 'Configure Text color')).toBeDefined();
-      expect(currentProperties()).toEqual(properties);
-      await user.click(appearance);
-      expect(appearance.getAttribute('aria-expanded')).toBe('true');
-      expect(text.getAttribute('aria-expanded')).toBe('true');
-      expect(
-        (
-          screen.getByLabelText('Background color', {
-            selector: 'input[type="color"]',
-          }) as HTMLInputElement
-        ).value,
-      ).toBe('#123456');
-      expect(currentProperties()).toEqual(properties);
-      expect(
-        (screen.getByRole('searchbox', { name: 'Search properties' }) as HTMLInputElement).value,
-      ).toBe('color');
-      expect(await configureControl(user, 'Configure Border color')).toBeDefined();
-    },
-  );
+  it('lets users collapse and reopen groups while retaining the search and values', async () => {
+    const user = userEvent.setup();
+    const properties = { backgroundColor: '#123456', textColor: '#abcdef' };
+    render(<VisualEditorHarness initialProperties={properties} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search properties' }), 'color');
+    const appearance = screen.getByRole('button', { name: /^Appearance,/ });
+    const text = screen.getByRole('button', { name: /^Text,/ });
+    expect(appearance.getAttribute('aria-expanded')).toBe('true');
+    expect(text.getAttribute('aria-expanded')).toBe('true');
+    await user.click(appearance);
+    expect(appearance.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByLabelText('Configure Background color')).toBeNull();
+    expect(await configureControl(user, 'Configure Text color')).toBeDefined();
+    expect(currentProperties()).toEqual(properties);
+    await user.click(appearance);
+    expect(appearance.getAttribute('aria-expanded')).toBe('true');
+    expect(text.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      (
+        screen.getByLabelText('Background color', {
+          selector: 'input[type="color"]',
+        }) as HTMLInputElement
+      ).value,
+    ).toBe('#123456');
+    expect(currentProperties()).toEqual(properties);
+    expect(
+      (screen.getByRole('searchbox', { name: 'Search properties' }) as HTMLInputElement).value,
+    ).toBe('color');
+    expect(await configureControl(user, 'Configure Border color')).toBeDefined();
+  });
 });

@@ -1388,8 +1388,11 @@ describe('App MVP integration', () => {
     const navigation = screen.getByRole('tablist', { name: 'Document view' });
     expect(navigation.parentElement?.classList.contains('wr-editor-workspace')).toBe(true);
     expect(navigation.nextElementSibling?.classList.contains('wr-editor-content')).toBe(true);
-    expect(within(navigation).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label')))
-      .toEqual(['Design', 'Code']);
+    expect(
+      within(navigation)
+        .getAllByRole('tab')
+        .map((tab) => tab.getAttribute('aria-label')),
+    ).toEqual(['Design', 'Code']);
     expect(
       within(screen.getByRole('navigation', { name: 'Workspace navigation' })).queryByRole('tab'),
     ).toBeNull();
@@ -1621,7 +1624,9 @@ describe('App MVP integration', () => {
     await waitFor(() => {
       expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('ApiClient1');
     });
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'ApiClientes' } });
+    const apiClientName = screen.getByRole('textbox', { name: 'Name' });
+    await user.clear(apiClientName);
+    await user.type(apiClientName, 'ApiClientes{Enter}');
     await user.click(screen.getByRole('tab', { name: 'Nonvisual Components' }));
     await screen.findByRole('button', { name: 'ApiClientes, API Client' });
     await user.click(screen.getByRole('tab', { name: 'Properties' }));
@@ -2244,7 +2249,7 @@ describe('App MVP integration', () => {
       if (category.getAttribute('aria-expanded') !== 'true') await user.click(category);
     };
     const configure = async (label: string): Promise<void> => {
-      const option = screen.queryByRole('option', { name: label, exact: true });
+      const option = screen.queryByRole('option', { name: label });
       const select = option?.closest('select.wr-style-property-selector');
       if (select && option) await user.selectOptions(select, option);
       const control = screen.getByLabelText<HTMLInputElement>(`Configure ${label}`);

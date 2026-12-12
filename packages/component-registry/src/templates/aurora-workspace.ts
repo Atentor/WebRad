@@ -240,7 +240,10 @@ function featureCard(styles: readonly ComponentStyleModel[], youtube: boolean): 
           width: 28,
           height: 28,
           item: { width: 'fixed' },
-          props: { icon: youtube ? 'layout-grid' : 'layers', accessibleLabel: 'Reusable component' },
+          props: {
+            icon: youtube ? 'layout-grid' : 'layers',
+            accessibleLabel: 'Reusable component',
+          },
         },
         {
           ...text('CardTitle', 'REUSABLE CARD', 30),
@@ -587,7 +590,10 @@ function dataControls(tonalChartStyleId?: string): readonly DemoNode[] {
             props: { chartsConfig: { ...chartConfig, title: 'Progress by project' } },
           },
         ])
-      : panel('ChartsPanel', [text('ChartsHeading', 'CHARTS / PROJECT PROGRESS', 30), projectsChart]),
+      : panel('ChartsPanel', [
+          text('ChartsHeading', 'CHARTS / PROJECT PROGRESS', 30),
+          projectsChart,
+        ]),
     status(
       'SelectedProject',
       'Select a grid cell, chart point or repeated card to inspect a project.',
@@ -762,7 +768,9 @@ export function createAuroraWorkspace(
     createProject(name, { pageWidth: 1120, pageHeight: 1200 }),
     themePresetId,
   );
-  const tonalChartStyle = base.styles.find((style) => style.name === YOUTUBE_STYLE_NAMES.tonalCharts);
+  const tonalChartStyle = base.styles.find(
+    (style) => style.name === YOUTUBE_STYLE_NAMES.tonalCharts,
+  );
   const tonalIconStyle = base.styles.find((style) => style.name === YOUTUBE_STYLE_NAMES.tonalIcon);
   const entry = base.pages.find((page) => page.id === base.entryPage);
   const notFound = base.pages.find((page) => page.name === '404');

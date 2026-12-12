@@ -750,8 +750,7 @@ async function exerciseGraphQLBindings(
     `document.querySelector('.wr-inspector-selection strong')?.textContent === ${JSON.stringify(graphQLClientName)}`,
   );
   await click(window, nonvisualTab);
-  const sortedNonvisualNames =
-    `(() => {
+  const sortedNonvisualNames = `(() => {
       const items = [...document.querySelectorAll('.wr-nonvisual-item')];
       const graphQL = items.findIndex(item => item.dataset.nonvisualComponentId === ${JSON.stringify(graphQLClientId)});
       const api = items.findIndex(item => item.dataset.nonvisualComponentId === ${JSON.stringify(client.id)});

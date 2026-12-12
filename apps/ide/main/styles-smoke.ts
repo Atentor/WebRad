@@ -128,10 +128,13 @@ async function selectStyle(window: BrowserWindow, name: string): Promise<void> {
 
 async function createPageSnapshotStyle(window: BrowserWindow): Promise<void> {
   await click(window, '.wr-style-section-heading button');
-  await ready(window, `(() => {
+  await ready(
+    window,
+    `(() => {
     const choices = document.querySelector('.wr-style-create-form select')?.options;
     return Boolean(choices?.length) && !Array.from(choices).some(option => option.value === 'WebGroup');
-  })()`);
+  })()`,
+  );
   await setField(window, '.wr-style-create-form select', 'WebPage');
   await setField(window, '.wr-style-create-form input', 'Page Surface');
   await click(window, '.wr-style-create-form button[type="submit"]');
@@ -152,37 +155,52 @@ async function createPageSnapshotStyle(window: BrowserWindow): Promise<void> {
   await assertSearchReset(window);
 
   const background = labelledControl('Background');
-  await ready(window, `document.querySelector(${JSON.stringify(background)})?.value === 'backgroundColor'`);
+  await ready(
+    window,
+    `document.querySelector(${JSON.stringify(background)})?.value === 'backgroundColor'`,
+  );
   await setField(window, background, 'backgroundGradient');
-  await ready(window, `(() => {
+  await ready(
+    window,
+    `(() => {
     const page = document.querySelector('.wr-style-preview-frame .wr-webpage');
     return document.querySelector('[aria-label="Configure Background gradient"]')?.checked === true &&
       page && getComputedStyle(page).backgroundImage.includes('linear-gradient(');
-  })()`);
+  })()`,
+  );
   await setField(window, background, 'backgroundColor');
   await ready(window, colorInputValueMatches(labelledControl('Background color'), '#f8fbff'));
-  await ready(window, `(() => {
+  await ready(
+    window,
+    `(() => {
     const page = document.querySelector('.wr-style-preview-frame .wr-webpage');
     return page && getComputedStyle(page).backgroundImage === 'none';
-  })()`);
-  await ready(window, `(() => {
+  })()`,
+  );
+  await ready(
+    window,
+    `(() => {
     const borderPaint = document.querySelector('[aria-label="Border color and gradient"]');
     return Array.from(borderPaint?.options ?? [], option => option.value).join(',') === 'borderColor,borderGradient' &&
       ['Border width', 'Border style', 'Border radius'].every(label =>
         document.querySelector('[aria-label="Configure ' + label + '"]') !== null);
-  })()`);
+  })()`,
+  );
   await setField(window, searchSelector, 'border radius');
   await click(window, labelledControl('Configure Border radius'));
   await setField(window, labelledControl('Border radius mode'), 'corners');
   await setField(window, labelledControl('Top left radius value'), '14');
   await setField(window, labelledControl('Bottom right radius value'), '22');
-  await ready(window, `(() => {
+  await ready(
+    window,
+    `(() => {
     const page = document.querySelector('.wr-style-preview-frame .wr-webpage');
     if (!page) return false;
     const css = getComputedStyle(page);
     return css.borderTopLeftRadius === '14px' && css.borderTopRightRadius === '4px' &&
       css.borderBottomRightRadius === '22px' && css.borderBottomLeftRadius === '4px';
-  })()`);
+  })()`,
+  );
   await click(window, labelledControl('Clear Border radius'));
   await click(window, labelledControl('Clear search'));
 }
@@ -342,7 +360,7 @@ export async function runStylesWorkspaceSmoke(
 ): Promise<void> {
   const originalSize = window.getContentSize();
   await ready(window, `${componentOptions}.length > 1`);
-  const expectedComponentLists = await window.webContents.executeJavaScript(
+  const expectedComponentLists = (await window.webContents.executeJavaScript(
     `(() => {
       const input = document.querySelector(${JSON.stringify(componentSearchSelector)});
       const search = input?.parentElement;
@@ -368,14 +386,25 @@ export async function runStylesWorkspaceSmoke(
       return { all, matches };
     })()`,
     true,
-  ) as { all: string[]; matches: string[] };
+  )) as { all: string[]; matches: string[] };
   await setField(window, componentSearchSelector, ' bOx ');
-  await ready(window, `JSON.stringify(${componentOptions}) === ${JSON.stringify(JSON.stringify(expectedComponentLists.matches))}`);
+  await ready(
+    window,
+    `JSON.stringify(${componentOptions}) === ${JSON.stringify(JSON.stringify(expectedComponentLists.matches))}`,
+  );
   await setField(window, componentSearchSelector, 'no such smoke component');
-  await ready(window, `${componentOptions}.length === 0 && document.querySelector('.wr-style-components [role="status"]')?.textContent.trim() === 'No matching components.'`);
+  await ready(
+    window,
+    `${componentOptions}.length === 0 && document.querySelector('.wr-style-components [role="status"]')?.textContent.trim() === 'No matching components.'`,
+  );
   await click(window, '.wr-style-components [aria-label="Clear style component search"]');
-  await ready(window, `JSON.stringify(${componentOptions}) === ${JSON.stringify(JSON.stringify(expectedComponentLists.all))}`);
-  options.log('renderer Styles component search passed: compact transparent field, alphabetical list, case-insensitive filtering, empty state and clear');
+  await ready(
+    window,
+    `JSON.stringify(${componentOptions}) === ${JSON.stringify(JSON.stringify(expectedComponentLists.all))}`,
+  );
+  options.log(
+    'renderer Styles component search passed: compact transparent field, alphabetical list, case-insensitive filtering, empty state and clear',
+  );
 
   for (const componentName of ['Edit', 'Text Area', 'Combo Box', 'List Box']) {
     await window.webContents.executeJavaScript(
@@ -667,7 +696,10 @@ export async function runStylesWorkspaceSmoke(
   await selectStyle(window, 'Default Popup');
   await assertSearchReset(window);
   const allCount = await propertyCount(window);
-  await ready(window, `document.querySelector('.wr-style-category-summary[aria-label^="Layout & size,"]') !== null`);
+  await ready(
+    window,
+    `document.querySelector('.wr-style-category-summary[aria-label^="Layout & size,"]') !== null`,
+  );
   await setField(window, searchSelector, 'display');
   await ready(
     window,

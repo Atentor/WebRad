@@ -8,15 +8,23 @@ the previous value during the same editing session. Properties that can coexist
 keep individual rows. Border radius
 supports linked values and four independent corners in Preview and browser
 output. The Electron smoke checks grouping and the four computed corner radii.
-Validation was not requested or run for this change.
 
 Styles uses a narrower library with registry icons and a simpler selected row.
 The style name and actions share a header. State and editing scope share a row,
 and the property editor has one searchable list with collapsible groups. The
 preview keeps its own theme selector and moves above the property list in
-narrower workspaces. Electron
-smoke coverage checks the layout at 1000, 1275 and 1600 px. Validation was not
-requested or run for this change.
+narrower workspaces. Electron smoke coverage checks the layout at 1000, 1275 and
+1600 px.
+
+The integration test confirms the API Client name with Enter before switching
+Inspector tabs. The Floating Menu smoke follows insertion into Nonvisual
+Components and then opens Properties to verify the anchor and offsets. The IDE
+icon audit verifies the CRUD Toolbar's custom record navigator SVG alongside
+the Lucide icons.
+
+The full Windows x64 validation passed with Chrome enabled, covering 1,839 tests
+in 246 files and all 15 local smoke commands. The packaged update used a
+simulated release. Logs are under `artifacts/full-validation-82c2457/`.
 
 ## Style components sidebar
 
