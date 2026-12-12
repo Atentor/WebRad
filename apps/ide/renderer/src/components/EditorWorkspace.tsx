@@ -2,12 +2,11 @@ import type { ReactElement, ReactNode } from 'react';
 import { applicationIconUrl } from '../application-assets';
 import { Icon } from './Icon';
 
-export type ViewMode = 'design' | 'code' | 'nonvisual';
+export type ViewMode = 'design' | 'code';
 
 const documentViews = [
   { view: 'design', label: 'Design', icon: 'layout' },
   { view: 'code', label: 'Code', icon: 'code' },
-  { view: 'nonvisual', label: 'Nonvisual Components', icon: 'layers' },
 ] as const;
 
 export interface DocumentTab {
@@ -42,13 +41,7 @@ export function EditorWorkspace({
     activeDocument?.kind === 'restgo' ||
     activeDocument?.kind === 'asset';
   const hasDocumentViews = activeDocument !== undefined && !stylesDocumentActive;
-  const views = documentViews.filter(
-    ({ view }) =>
-      view !== 'nonvisual' ||
-      activeDocument?.kind === 'page' ||
-      activeDocument?.kind === 'reusable',
-  );
-  const enabledViews = views.filter(
+  const enabledViews = documentViews.filter(
     ({ view }) => view !== 'design' || activeDocument?.kind !== 'code',
   );
 
@@ -65,15 +58,15 @@ export function EditorWorkspace({
     >
       {hasDocumentViews && (
         <div className="wr-view-tabs" role="tablist" aria-label="Document view">
-          {views.map(({ view, label, icon }) => (
+          {documentViews.map(({ view, label, icon }) => (
             <button
               key={view}
               id={`wr-view-tab-${view}`}
               type="button"
               role="tab"
               aria-label={label}
-              title={view === 'nonvisual' ? label : `${label} (F12)`}
-              aria-keyshortcuts={view === 'nonvisual' ? undefined : 'F12'}
+              title={`${label} (F12)`}
+              aria-keyshortcuts="F12"
               aria-controls="wr-document-view-panel"
               aria-selected={activeView === view}
               tabIndex={activeView === view ? 0 : -1}

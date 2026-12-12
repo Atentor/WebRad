@@ -292,7 +292,8 @@
   line-height: 1.45;
 }
 
-.wr-inspector-grid {
+.wr-inspector-grid,
+.wr-inspector-nonvisual {
   min-width: 0;
   min-height: 0;
   overflow: auto;

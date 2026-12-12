@@ -1,5 +1,47 @@
 # WebRAD delivery plan
 
+## Style components sidebar
+
+The sidebar sorts components by display name and keeps the compact Canvas search
+field visible above the scrolling list. The Electron smoke covers the field
+appearance, filtering, the empty state, and clearing the search. Validation was
+not requested or run for this change.
+
+## Windows validation on 2026-12-12
+
+`npm run validate` passed 1,842 tests in 246 files with Chrome enabled and
+packaged the Windows x64 application. All 15 local Electron smoke commands
+passed, including the simulated packaged update. Logs are under
+`artifacts/validation-2026-12-12/`.
+
+## YouTube application theme
+
+New Project offers the YouTube preset for both templates. It seeds editable
+Light and Dark palettes, neutral buttons, raised surfaces and a neutral tutorial
+menu. The Windows development and packaged Electron smokes passed the preset,
+swatches, previews, seeded radii and tutorial menu settings.
+
+The next revision adds monochrome icons, a round Icon Button style, and Default
+and Tonal chart styles. The tutorial uses two plots backed by the same local
+project data. The updated smoke checks the computed SVG styles. Validation has
+not been run for this revision.
+
+## New Project dialog
+
+The theme combobox sits beside the project name on wide screens and below it on
+narrow screens. The dialog grows to fit the full template cards and the larger
+Light and Dark theme preview. If the viewport is shorter than the dialog, the
+backdrop scrolls so all controls remain reachable. The Electron smoke measures
+the cards, preview, fields, and actions and records their bounds on failure.
+Validation was not requested or run for this change.
+
+## IDE modal appearance
+
+Removed the outer shadow from the shared IDE modal style. The standard Electron
+smoke checks the computed shadow on About WebRAD and New Project, alongside the
+existing native component-deletion confirmation check. Validation was not
+requested or run.
+
 ## Packaged release smoke
 
 Run the standard IDE flow and Native Build and RestGO integrations in separate
@@ -15,6 +57,10 @@ suggestions and record focus, cursor position, and visible labels on timeout.
 The fix awaits hosted verification.
 
 ## CRUD Toolbar
+
+The component uses a record navigator icon with a horizontal frame and
+directional controls. The Electron smoke checks the icon in the palette.
+Validation was not requested for this change.
 
 Register a standalone browser toolbar for navigating and editing one record.
 Keep regular Designer placement as the default and offer top docking through
@@ -115,9 +161,19 @@ require the Page Tabs configuration smoke result. Validation was not requested.
 Configure Tabs stores the strip position, alignment, and density for Designer
 and runtime. The editor smoke checks the saved controls and canvas rail.
 
+Page Tabs uses Lucide `app-window` for its tabbed-window icon. The Electron
+smoke checks the icon in the palette. Validation was not requested for this change.
+
 Page Tabs shares a compact, transparent strip across Designer, Styles, and the browser.
-The default preset uses theme colors and a rounded frame. The Styles smoke
-checks the frame, active treatment, close control, and caption fit.
+The default preset uses a transparent background and a rounded, borderless
+frame. The Styles smoke checks the frame, active indicator, close
+control, and caption fit.
+
+Linked pages use the tab panel as their viewport and keep their fit-content
+axes and bounds. The active panel contributes to intrinsic control sizing and
+owns scrolling for constrained tabs. Shared styles scope strip layout to each
+control. Both Windows integration smokes passed compiled desktop and mobile
+geometry, tab switching, and collapse after closing the last visible tab.
 
 ## Component packages (2026-12-07)
 
@@ -322,15 +378,17 @@ targets to the Popup and its contents. A backdrop click keeps the Popup open.
 Escape closes it from the canvas and restores page interaction. The Electron
 smoke covers background focus and pointer selection. Validation was not requested.
 
-## Nonvisual Components document view
+## Nonvisual Components in the Inspector
 
-Pages and reusable definitions have a Nonvisual Components tab next to Design
-and Code. The tab supports palette drops, Inspector selection and existing
-component actions. It sorts entries by the component type's display name.
-Each entry has a Delete action, and the Delete key confirms removal of the
-current selection. Selecting a Popup and switching to Design opens its floating
-editor. The Design canvas fills the editor area down to the Output dock when it
-is open. The Electron smoke interactions were updated. Validation was not requested.
+Pages and reusable definitions have a Nonvisual Components tab alongside Visual
+and Interaction in the right Inspector. Design and Code remain independent of
+the Inspector tabs. The list sorts and filters by the name assigned to each
+instance. It accepts palette drops and preserves activation and confirmed
+deletion. Visual and Interaction show the selected component's properties and
+events. A selected Popup opens on the Design
+canvas while the list remains available. The Electron smoke checks the tab's
+placement and keyboard navigation with the canvas visible. Validation was not
+requested.
 
 The Delete confirmation uses a flat surface with aligned content, a highlighted
 component name, and a dedicated action footer.

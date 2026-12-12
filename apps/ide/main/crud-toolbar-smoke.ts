@@ -32,7 +32,9 @@ export async function runCrudToolbarInspectorSmoke(
   await click('button[aria-label="Design"]');
   await click(root);
   await click(properties);
-  await ready(`Boolean(${palette}?.querySelector('[data-lucide-icon="list-restart"]'))`);
+  await ready(
+    `Boolean(${palette}?.querySelector('svg[data-component-icon="record-navigator"] > path'))`,
+  );
   await evaluate(`${palette}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   const selection = `document.querySelector('.wr-inspector-selection')`;
   await ready(
@@ -85,6 +87,6 @@ export async function runCrudToolbarInspectorSmoke(
     throw new Error('CRUD Toolbar was not removed from the saved project.');
   }
   log(
-    'renderer CRUD Toolbar Inspector passed: palette, nine actions, typed events, vertical geometry and saved top placement',
+    'renderer CRUD Toolbar Inspector passed: record navigator palette icon, nine actions, typed events, vertical geometry and saved top placement',
   );
 }

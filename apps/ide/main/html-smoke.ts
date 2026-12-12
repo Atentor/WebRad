@@ -731,13 +731,9 @@ async function runDesignerEditingSmoke(
   await insertFromPalette('WebPopup');
   await ready(
     window,
-    `document.querySelector('#wr-view-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
-      document.querySelector('.wr-nonvisual-item[aria-label$=", Popup"][aria-pressed="true"]') !== null`,
-  );
-  await click(window, '#wr-view-tab-design');
-  await ready(
-    window,
-    `document.querySelector('.wr-popup-designer-editor [data-component-type="WebPopup"]') !== null`,
+    `document.querySelector('#wr-inspector-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
+      document.querySelector('.wr-nonvisual-item[aria-label$=", Popup"][aria-pressed="true"]') !== null &&
+      document.querySelector('.wr-popup-designer-editor [data-component-type="WebPopup"]') !== null`,
   );
   const popupId: unknown = await window.webContents.executeJavaScript(
     `document.querySelector('.wr-popup-designer-editor')?.dataset.designerNodeId`,

@@ -439,10 +439,6 @@ export class WebPageTabs extends WebComponent<HTMLElement> {
     const caption = options.caption ?? (instance.page.caption || route.name);
     const closable = options.closable ?? this.closable;
     const visible = options.visible ?? true;
-    // Page roots default to the viewport height with inline !important, which CSS
-    // cannot override. A tab page fills its panel instead.
-    instance.page.element.style.setProperty('height', '100%', 'important');
-    instance.page.element.style.setProperty('min-height', '0', 'important');
     const header = document.createElement('div');
     header.className = 'wr-page-tabs-tab';
     header.hidden = !visible;

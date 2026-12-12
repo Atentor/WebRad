@@ -153,7 +153,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { IdeShell } from './components/IdeShell';
 import { WindowTitleBar } from './components/WindowTitleBar';
 import { NewProjectDialog } from './components/NewProjectDialog';
-import { ObjectInspector } from './components/ObjectInspector';
+import { NONVISUAL_INSPECTOR_TAB_ID, ObjectInspector } from './components/ObjectInspector';
 import { PreviewWorkspace } from './components/PreviewWorkspace';
 import { ProjectExplorer } from './components/ProjectExplorer';
 import { normalizeHistoryDocument } from './state/project-history';
@@ -314,6 +314,7 @@ export function App(): ReactElement {
 
   const [activeWorkspace, setActiveWorkspace] = useState<ActiveWorkspace>('page');
   const [activeView, setActiveView] = useState<ViewMode>('design');
+  const [nonvisualPanelPageId, setNonvisualPanelPageId] = useState<string | null>(null);
   const [componentDeletion, setComponentDeletion] = useState<{
     readonly pageId: string;
     readonly components: readonly Pick<ComponentNode, 'id' | 'name'>[];
@@ -477,6 +478,10 @@ export function App(): ReactElement {
     () => selectionNodes(activePage, selection.ids),
     [activePage, selection.ids],
   );
+  const hasSelectedNonvisualComponent = selectedComponents.some(({ type }) => {
+    const definition = componentRegistry.get(type);
+    return definition !== undefined && resolveComponentDesignerPresentation(definition) === 'tray';
+  });
   const primaryComponent =
     activePage && selection.primaryId
       ? (activePage.components.find((component) => component.id === selection.primaryId) ?? null)
@@ -638,6 +643,7 @@ export function App(): ReactElement {
 
       setActiveWorkspace('page');
       setActiveView('design');
+      setNonvisualPanelPageId(null);
       selectionManager.clear();
       designerController.clear();
       setPreviewUrl(null);
@@ -757,6 +763,7 @@ export function App(): ReactElement {
       setActivePageId(pageId);
       setActiveWorkspace('page');
       setActiveView(project?.sourceFiles?.some((file) => file.id === pageId) ? 'code' : 'design');
+      setNonvisualPanelPageId(null);
       setSelectedPaletteType(null);
       selectionManager.clear();
     },
@@ -855,11 +862,12 @@ export function App(): ReactElement {
         );
         setSelectedPaletteType(null);
         selectionManager.selectSingle(node.id);
-        setActiveView((current) => {
-          if (openInDesigner) return 'design';
-          if (!appearsOnCanvas) return 'nonvisual';
-          return current === 'nonvisual' ? 'design' : current;
-        });
+        if (openInDesigner) setActiveView('design');
+        setNonvisualPanelPageId(!appearsOnCanvas && !openInDesigner ? activePage.id : null);
+        if (!appearsOnCanvas && !openInDesigner) {
+          setVisiblePanels((current) => ({ ...current, inspector: true }));
+          setCodexOpen(false);
+        }
         addOutput('DESIGNER', `Added ${node.name}.`);
       } catch (error) {
         reportError(error, 'DESIGNER');
@@ -1087,7 +1095,7 @@ export function App(): ReactElement {
     deleteReturnFocusRef.current = null;
     window.requestAnimationFrame(() => {
       if (returnFocus?.isConnected && returnFocus !== document.body) returnFocus.focus();
-      else document.getElementById('wr-view-tab-nonvisual')?.focus();
+      else document.getElementById(NONVISUAL_INSPECTOR_TAB_ID)?.focus();
     });
   };
 
@@ -2669,10 +2677,16 @@ export function App(): ReactElement {
         return;
       }
       if (target !== 'designer' && command.startsWith('edit.')) {
+        const focusedElement = document.activeElement;
+        const nonvisualFocused = Boolean(
+          focusedElement?.closest(`.wr-inspector-nonvisual, #${NONVISUAL_INSPECTOR_TAB_ID}`),
+        );
         const editTarget = editCommandTarget(
-          codeEditorVisible,
-          activeWorkspace === 'page' && activePage !== null && activeView !== 'code',
-          document.activeElement,
+          codeEditorVisible && !nonvisualFocused,
+          activeWorkspace === 'page' &&
+            activePage !== null &&
+            (activeView === 'design' || nonvisualFocused),
+          focusedElement,
         );
         if (editTarget === 'editor') {
           window.dispatchEvent(new CustomEvent('webrad:editor-command', { detail: command }));
@@ -2720,7 +2734,7 @@ export function App(): ReactElement {
           pasteSelection();
           break;
         case 'edit.delete':
-          if (activeView === 'nonvisual') requestComponentDeletion(selection.ids);
+          if (hasSelectedNonvisualComponent) requestComponentDeletion(selection.ids);
           else deleteSelection();
           break;
         case 'search.find':
@@ -2837,6 +2851,7 @@ export function App(): ReactElement {
       copySelection,
       deleteSelection,
       requestComponentDeletion,
+      hasSelectedNonvisualComponent,
       selection.ids,
       openNewProjectDialog,
       openProject,
@@ -2874,7 +2889,8 @@ export function App(): ReactElement {
       if (event.defaultPrevented || event.isComposing || event.repeat || modalOpen) return;
       if (
         event.key === 'Delete' &&
-        activeView === 'nonvisual' &&
+        (activeView === 'design' || document.activeElement?.id === NONVISUAL_INSPECTOR_TAB_ID) &&
+        hasSelectedNonvisualComponent &&
         activeWorkspace === 'page' &&
         activePage !== null &&
         !isTextEditingElement(document.activeElement) &&
@@ -2943,6 +2959,7 @@ export function App(): ReactElement {
     activeSourceFile,
     activeAsset,
     executeCommand,
+    hasSelectedNonvisualComponent,
     modalOpen,
   ]);
 
@@ -3267,6 +3284,29 @@ export function App(): ReactElement {
     }
   };
 
+  const nonvisualPanel =
+    activePage !== null && activeDocumentKind !== 'menu'
+      ? {
+          active: nonvisualPanelPageId === activePage.id,
+          onActiveChange: (active: boolean) =>
+            setNonvisualPanelPageId(active ? activePage.id : null),
+          content: (
+            <ErrorBoundary area="Nonvisual Components">
+              <NonvisualComponents
+                page={activePage}
+                selectedIds={selection.ids}
+                onSelect={selectDesignerComponents}
+                onActivate={activateComponent}
+                onDelete={(id) => requestComponentDeletion([id])}
+                onInsert={(type) => addComponentAt(type, { x: 0, y: 0 }, activePage.rootComponentId)}
+                onCancelInsertion={cancelPaletteInsertion}
+                onEditCommand={(command) => executeCommand(command, 'designer')}
+              />
+            </ErrorBoundary>
+          ),
+        }
+      : undefined;
+
   const pageEditorContent = stylesActive ? (
     <ErrorBoundary area="Styles">
       <StylesWorkspace
@@ -3335,14 +3375,17 @@ export function App(): ReactElement {
         selectedPaletteType={selectedPaletteType}
         onCancelInsertion={cancelPaletteInsertion}
         zoom={zoom}
-        onSelect={selectDesignerComponents}
+        onSelect={(ids, primaryId) => {
+          setNonvisualPanelPageId(null);
+          selectDesignerComponents(ids, primaryId);
+        }}
         onAddComponent={addComponentAt}
         onAddReusableElement={addReusableElementAt}
         onMoveComponents={moveComponents}
         onReorderComponents={reorderComponents}
         onReparentComponents={reparentComponents}
         onResizeComponent={resizeComponent}
-        onDeleteSelection={deleteSelection}
+        onDeleteSelection={() => executeCommand('edit.delete', 'designer')}
         onCopy={copySelection}
         onPaste={pasteSelection}
         onUndo={undo}
@@ -3355,19 +3398,6 @@ export function App(): ReactElement {
         viewportName={viewportName}
         onViewportChange={setViewportName}
         showToolbar={false}
-      />
-    </ErrorBoundary>
-  ) : activeView === 'nonvisual' ? (
-    <ErrorBoundary area="Nonvisual Components">
-      <NonvisualComponents
-        page={activePage}
-        selectedIds={selection.ids}
-        onSelect={selectDesignerComponents}
-        onActivate={activateComponent}
-        onDelete={(id) => requestComponentDeletion([id])}
-        onInsert={(type) => addComponentAt(type, { x: 0, y: 0 }, activePage.rootComponentId)}
-        onCancelInsertion={cancelPaletteInsertion}
-        onEditCommand={(command) => executeCommand(command, 'designer')}
       />
     </ErrorBoundary>
   ) : (
@@ -3712,6 +3742,7 @@ export function App(): ReactElement {
                 !activeAsset ? (
                 <ErrorBoundary area="Object Inspector">
                   <ObjectInspector
+                    nonvisualPanel={nonvisualPanel}
                     selection={selectedComponents.map(
                       (node) =>
                         designerPage?.components.find((entry) => entry.id === node.id) ?? node,

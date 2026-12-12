@@ -28,6 +28,13 @@ tab height and padding. For example, choose **Left**, **Start**, and **Compact**
 for a vertical navigation rail. The layout applies to static tabs and tabs
 opened at runtime.
 
+## Responsive sizing
+
+A linked page keeps the `fit-content` dimensions and min/max values set on
+its root. On the other axes, it fills the tab's content area. Set the Page
+Tabs control itself to `fit-content` to size it from the active page and the
+tab strip. A bounded tab panel scrolls when its page needs more space.
+
 ## Properties
 
 | Property         | Default | Meaning                                                             |
@@ -93,10 +100,11 @@ and they are not exposed through `page.params`.
 
 The default style `Default PageTabs` adds `tabsActiveColor`, `tabsInactiveColor`,
 `tabsLineColor` and `tabsIndicatorThickness` to the usual text, background and
-border properties. The default frame uses the project theme's surface and
-border. The selected tab uses the theme's primary color and a tinted background.
-Projects receive the current default when their style library has no Page Tabs
-default. Previously saved styles retain their project values.
+border properties. The default frame has rounded corners and no outline.
+The frame, tab strip, and selected tab have transparent backgrounds.
+The selected tab uses the theme's primary color for its caption and indicator.
+Existing Page Tabs defaults adopt the transparent background and borderless
+frame where they still use the original seeded fill and border.
 
 ## Limits
 

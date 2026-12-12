@@ -28,15 +28,13 @@ export function ProjectTemplatePicker({
           '--wr-template-text': colors.heading.light,
           '--wr-template-primary': colors.primary.light,
           '--wr-template-accent': colors.accent.light,
-          '--wr-template-radius': '8px',
+          '--wr-template-radius': themePresetId === 'youtube' ? '12px' : '8px',
           '--wr-template-fill':
-            themePresetId === 'flat' || themePresetId === 'webrad'
-              ? colors.primary.light
-              : 'linear-gradient(135deg, ' +
-                colors.primary.light +
-                ', ' +
-                colors.accent.light +
-                ')',
+            themePresetId === 'youtube'
+              ? colors.accent.light
+              : themePresetId === 'flat' || themePresetId === 'webrad'
+                ? colors.primary.light
+                : `linear-gradient(135deg, ${colors.primary.light}, ${colors.accent.light})`,
         } as CSSProperties);
 
   return (
@@ -77,7 +75,6 @@ export function ProjectTemplatePicker({
                       Tutorial <i />
                     </span>
                     <span className="wr-template-hero">
-                      <small>EXPLORE / EDIT / RUN</small>
                       <strong>Learn by building.</strong>
                       <i />
                     </span>

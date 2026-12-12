@@ -7,6 +7,7 @@ import {
   type ResolvedThemeMode,
 } from './project-themes.js';
 import { parseProject } from './schemas.js';
+import { createComponentStyle } from './factories.js';
 import {
   COMPONENT_STYLE_STATE_NAMES,
   type ComponentStyleModel,
@@ -15,8 +16,13 @@ import {
   type WebRadProject,
 } from './types.js';
 
-export const PROJECT_THEME_PRESET_IDS = ['aurora', 'prism', 'flat', 'webrad'] as const;
+export const PROJECT_THEME_PRESET_IDS = ['aurora', 'prism', 'flat', 'webrad', 'youtube'] as const;
 export type ProjectThemePresetId = (typeof PROJECT_THEME_PRESET_IDS)[number];
+
+export const YOUTUBE_STYLE_NAMES = {
+  tonalCharts: 'YouTube Charts Tonal',
+  tonalIcon: 'YouTube Icon Button',
+} as const;
 
 const pair = (light: string, dark: string): ProjectThemeColor => ({ light, dark });
 
@@ -153,6 +159,60 @@ const WEBRAD_THEMES: ProjectThemeSettings = {
   ],
 };
 
+const YOUTUBE_THEMES: ProjectThemeSettings = {
+  ...DEFAULT_PROJECT_THEMES,
+  colors: {
+    background: pair('#ffffff', '#0f0f0f'),
+    'background-end': pair('#ffffff', '#0f0f0f'),
+    surface: pair('#ffffff', '#272727'),
+    'surface-end': pair('#ffffff', '#272727'),
+    'surface-muted': pair('#f2f2f2', '#272727'),
+    input: pair('#ffffff', '#121212'),
+    'input-end': pair('#ffffff', '#121212'),
+    'control-thumb': pair('#ffffff', '#f1f1f1'),
+    text: pair('#0f0f0f', '#f1f1f1'),
+    'text-muted': pair('#606060', '#aaaaaa'),
+    heading: pair('#0f0f0f', '#f1f1f1'),
+    border: pair('#d9d9d9', '#303030'),
+    'border-accent': pair('#909090', '#717171'),
+    primary: pair('#065fd4', '#3ea6ff'),
+    'primary-hover': pair('#0555bf', '#65b8ff'),
+    'primary-active': pair('#03499f', '#2b98ee'),
+    'on-primary': pair('#ffffff', '#0f0f0f'),
+    accent: pair('#cc0027', '#ff335c'),
+    'accent-hover': pair('#b50023', '#ff6684'),
+    'accent-active': pair('#a0001f', '#ff1a47'),
+    'on-accent': pair('#ffffff', '#0f0f0f'),
+    focus: pair('#065fd4', '#3ea6ff'),
+    'disabled-surface': pair('#f2f2f2', '#282828'),
+    'disabled-text': pair('#606060', '#aaaaaa'),
+    success: pair('#087443', '#61d994'),
+    warning: pair('#865400', '#ffca67'),
+    danger: pair('#b50023', '#ff6684'),
+    overlay: pair('#0f0f0f', '#000000'),
+    'scrollbar-track': pair('#ffffff', '#0f0f0f'),
+    'scrollbar-thumb': pair('#909090', '#717171'),
+    'scrollbar-thumb-hover': pair('#717171', '#909090'),
+    'scrollbar-thumb-active': pair('#606060', '#aaaaaa'),
+    'media-background': pair('#0f0f0f', '#0f0f0f'),
+    'media-background-end': pair('#0f0f0f', '#0f0f0f'),
+    'on-media': pair('#ffffff', '#ffffff'),
+  },
+  customColors: [
+    { id: 'youtube-red', name: 'YouTube red', ...pair('#ff0033', '#ff0033') },
+    { id: 'youtube-chart-grid', name: 'Chart grid', ...pair('#dddddd', '#343434') },
+    { id: 'youtube-button', name: 'Button fill', ...pair('#f2f2f2', '#272727') },
+    { id: 'youtube-button-hover', name: 'Button hover', ...pair('#e5e5e5', '#3f3f3f') },
+    { id: 'youtube-button-active', name: 'Button pressed', ...pair('#d9d9d9', '#515151') },
+    { id: 'youtube-button-emphasis', name: 'Emphasized action', ...pair('#0f0f0f', '#f1f1f1') },
+    {
+      id: 'youtube-button-emphasis-text',
+      name: 'Emphasized action text',
+      ...pair('#ffffff', '#0f0f0f'),
+    },
+  ],
+};
+
 export const PROJECT_THEME_PRESETS: readonly {
   readonly id: ProjectThemePresetId;
   readonly label: string;
@@ -183,6 +243,12 @@ export const PROJECT_THEME_PRESETS: readonly {
     description: 'The IDE palette, solid surfaces and 8px cards and buttons.',
     themes: WEBRAD_THEMES,
   },
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    description: 'White and near-black surfaces, blue actions and red highlights.',
+    themes: YOUTUBE_THEMES,
+  },
 ];
 
 function presetProperties(
@@ -206,7 +272,15 @@ function presetProperties(
   }
   const { backgroundGradient, borderGradient, textGradient, ...solid } = properties;
   const square = preset === 'webrad';
-  const radius = cardOrButton ? 8 : square ? 0 : 6;
+  const youtube = preset === 'youtube';
+  const youtubeButton = youtube && componentType === 'WebButton';
+  const radius = youtubeButton ? 24 : youtube ? 12 : cardOrButton ? 8 : square ? 0 : 6;
+  const youtubeButtonFill =
+    state === 'active'
+      ? 'youtube-button-active'
+      : state === 'hover'
+        ? 'youtube-button-hover'
+        : 'youtube-button';
   return {
     ...solid,
     ...(typeof backgroundGradient === 'object' && 'from' in backgroundGradient
@@ -223,9 +297,38 @@ function presetProperties(
       : { borderRadius: { value: radius, unit: 'px' } }),
     ...(properties.dataGridButtonBorderRadius === undefined
       ? {}
-      : { dataGridButtonBorderRadius: { value: 8, unit: 'px' } }),
+      : { dataGridButtonBorderRadius: { value: youtube ? 18 : 8, unit: 'px' } }),
     ...(properties.boxShadow === undefined ? {} : { boxShadow: 'none' }),
     ...(properties.scale === undefined ? {} : { scale: 100 }),
+    ...(youtube && componentType === 'WebIcon' && properties.textColor !== undefined
+      ? { textColor: themeColorReference('text') }
+      : {}),
+    ...(youtube && componentType === 'WebCharts' && state === 'base'
+      ? {
+          backgroundColor: themeColorReference('background'),
+          chartGridColor: customThemeColorReference('youtube-chart-grid'),
+          chartAxisColor: themeColorReference('text-muted'),
+          chartLineWidth: { value: 1.75, unit: 'px' },
+          chartPointOpacity: 30,
+        }
+      : {}),
+    ...(youtubeButton && backgroundGradient !== undefined
+      ? {
+          backgroundColor: customThemeColorReference(youtubeButtonFill),
+          borderColor: customThemeColorReference(youtubeButtonFill),
+          textColor: themeColorReference('text'),
+        }
+      : {}),
+    ...(youtubeButton && state === 'disabled'
+      ? {
+          backgroundColor: themeColorReference('disabled-surface'),
+          borderColor: themeColorReference('disabled-surface'),
+          textColor: themeColorReference('disabled-text'),
+        }
+      : {}),
+    ...(youtubeButton && properties.translateY !== undefined
+      ? { translateY: { value: 0, unit: 'px' } }
+      : {}),
     ...(square && componentType === 'WebButton' && properties.textColor !== undefined
       ? { textColor: themeColorReference(state === 'disabled' ? 'disabled-text' : 'text') }
       : {}),
@@ -247,6 +350,42 @@ function presetProperties(
       ? { borderColor: themeColorReference('border-accent') }
       : {}),
   };
+}
+
+function youtubeStyles(
+  projectId: string,
+  styles: readonly ComponentStyleModel[],
+): readonly ComponentStyleModel[] {
+  const charts = styles.find(
+    (style) => style.componentType === 'WebCharts' && style.preset === 'default',
+  );
+  const icon = styles.find(
+    (style) => style.componentType === 'WebIcon' && style.preset === 'default',
+  );
+  if (charts === undefined || icon === undefined) return [];
+  return [
+    createComponentStyle(YOUTUBE_STYLE_NAMES.tonalCharts, 'WebCharts', {
+      idFactory: () => `${projectId}:youtube-style:charts-tonal`,
+      states: {
+        ...charts.states,
+        base: { ...charts.states.base, backgroundColor: themeColorReference('surface') },
+      },
+    }),
+    createComponentStyle(YOUTUBE_STYLE_NAMES.tonalIcon, 'WebIcon', {
+      idFactory: () => `${projectId}:youtube-style:icon-button`,
+      states: {
+        ...icon.states,
+        base: {
+          ...icon.states.base,
+          backgroundColor: themeColorReference('surface-muted'),
+          borderRadius: { value: 20, unit: 'px' },
+        },
+        hover: { backgroundColor: customThemeColorReference('youtube-button-hover') },
+        active: { backgroundColor: customThemeColorReference('youtube-button-active') },
+        focus: { ringWidth: { value: 2, unit: 'px' }, ringColor: themeColorReference('focus') },
+      },
+    }),
+  ];
 }
 
 /** Materialize a new project's preset as editable settings and styles, with stable IDs. */
@@ -284,6 +423,7 @@ export function applyProjectThemePreset(
       ...(Object.keys(overrides).length === 0 ? {} : { themeOverrides: overrides }),
     };
   };
+  const styles = project.styles.map(styleForPreset);
   return parseProject({
     ...project,
     settings: {
@@ -299,6 +439,6 @@ export function applyProjectThemePreset(
           }
         : {}),
     },
-    styles: project.styles.map(styleForPreset),
+    styles: presetId === 'youtube' ? [...styles, ...youtubeStyles(project.id, styles)] : styles,
   });
 }

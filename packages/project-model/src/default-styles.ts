@@ -550,11 +550,8 @@ export const DEFAULT_COMPONENT_STYLE_DEFINITIONS = [
     componentType: 'WebPageTabs',
     states: {
       base: {
-        backgroundColor: 'var(--wr-theme-surface)',
+        backgroundColor: 'transparent',
         textColor: 'var(--wr-theme-text)',
-        borderColor: 'var(--wr-theme-border)',
-        borderWidth: px(1),
-        borderStyle: 'solid',
         borderRadius: px(8),
         fontFamily: 'roboto',
         fontSize: px(14),

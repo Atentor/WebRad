@@ -1,7 +1,8 @@
 import { defaultComponentRegistry } from '@webrad/component-registry';
 import type { ComponentStyleModel } from '@webrad/project-model';
-import type { ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { ComponentIcon } from './ComponentIcon';
+import { Icon } from './Icon';
 import { Panel } from './Panel';
 
 interface StyleComponentListProps {
@@ -15,6 +16,9 @@ export function StyleComponentList({
   selectedType,
   onSelect,
 }: StyleComponentListProps): ReactElement {
+  const [search, setSearch] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const query = search.trim().toLocaleLowerCase();
   const definitions = defaultComponentRegistry.list().filter((definition) => definition.visual);
   const types = [
     ...new Set([
@@ -22,12 +26,47 @@ export function StyleComponentList({
       ...styles.map((style) => style.componentType),
     ]),
   ];
+  const components = types
+    .map((type) => {
+      const definition = defaultComponentRegistry.get(type);
+      return { type, label: definition?.displayName ?? type, icon: definition?.icon };
+    })
+    .filter(({ label }) => label.toLocaleLowerCase().includes(query))
+    .sort((left, right) => left.label.localeCompare(right.label));
+
   return (
-    <Panel title="Style components">
-      <div className="wr-style-list" role="listbox" aria-label="Style components">
-        {types.map((type) => {
-          const definition = defaultComponentRegistry.get(type);
-          return (
+    <Panel title="Style components" className="wr-style-components">
+      <div className="wr-palette-search wr-palette-search-compact">
+        <span className="wr-palette-search-icon" aria-hidden="true">
+          <Icon name="search" />
+        </span>
+        <input
+          ref={searchInput}
+          type="search"
+          aria-label="Search style components"
+          placeholder="Search components..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          spellCheck={false}
+        />
+        {search.length > 0 && (
+          <button
+            type="button"
+            className="wr-palette-clear"
+            aria-label="Clear style component search"
+            title="Clear search"
+            onClick={() => {
+              searchInput.current?.focus();
+              setSearch('');
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
+      <div className="wr-style-components-results">
+        <div className="wr-style-list" role="listbox" aria-label="Style components">
+          {components.map(({ type, label, icon }) => (
             <button
               key={type}
               type="button"
@@ -38,14 +77,19 @@ export function StyleComponentList({
               onClick={() => onSelect(type)}
             >
               <span className="wr-style-component-glyph" aria-hidden="true">
-                <ComponentIcon icon={definition?.icon} />
+                <ComponentIcon icon={icon} />
               </span>
               <span>
-                <strong>{definition?.displayName ?? type}</strong>
+                <strong>{label}</strong>
               </span>
             </button>
-          );
-        })}
+          ))}
+        </div>
+        {components.length === 0 && (
+          <p className="wr-style-components-empty" role="status">
+            No matching components.
+          </p>
+        )}
       </div>
     </Panel>
   );

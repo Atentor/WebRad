@@ -70,6 +70,11 @@ export async function runPageTabsConfigurationSmoke(
       category?.click();
     })()`);
     await ready(`Boolean(${palette})`);
+    const icon = await evaluate(
+      `${palette}.querySelector('svg[data-lucide-icon]')?.dataset.lucideIcon`,
+    );
+    if (icon !== 'app-window')
+      throw new Error(`Unexpected Page Tabs palette icon: ${String(icon)}`);
     await evaluate(`${palette}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
     await ready(`Boolean(${query(configure)})`);
     const id = await evaluate(`${query('.wr-inspector-selection')}?.getAttribute('title')`);
@@ -222,6 +227,6 @@ export async function runPageTabsConfigurationSmoke(
   )
     throw new Error('The temporary Page Tabs component remained in the saved project.');
   log(
-    'renderer Page Tabs configuration passed: responsive editor, keyboard selection, saved tab options and layout, compact right rail with end alignment, reopen and cancel',
+    'renderer Page Tabs configuration passed: tabbed-window palette icon, responsive editor, keyboard selection, saved tab options and layout, compact right rail with end alignment, reopen and cancel',
   );
 }

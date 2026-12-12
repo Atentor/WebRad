@@ -4,6 +4,7 @@ import { BrowserWindow } from 'electron';
 import { compileProjectToMemory } from './compiler-service';
 import { popupLayoutEvidence, popupSmokeProject, popupSmokeSources } from './popup-smoke-fixture';
 import { runMessageDialogRuntimeSmoke } from './message-dialog-runtime-smoke';
+import { addPageTabsSmokePages, runPageTabsRuntimeSmoke } from './page-tabs-runtime-smoke';
 import { publishPreviewHtml, revokePreview } from './preview-server';
 import { trackSmokeRendererHealth } from './smoke-renderer-health';
 
@@ -16,7 +17,7 @@ export async function runPopupLayoutSmoke(
     log(`renderer Popup smoke ${phase}: ${String(Date.now() - started)}ms`);
   };
   logPhase('compile started');
-  const project = popupSmokeProject();
+  const project = addPageTabsSmokePages(popupSmokeProject());
   const result = await compileProjectToMemory(project, {
     userSources: popupSmokeSources,
   });
@@ -39,7 +40,8 @@ export async function runPopupLayoutSmoke(
   });
   const assertHealthy = trackSmokeRendererHealth(browser.webContents);
   try {
-    await browser.loadURL(await publishPreviewHtml(ownerId, result.previewHtml));
+    const previewUrl = await publishPreviewHtml(ownerId, result.previewHtml);
+    await browser.loadURL(previewUrl);
     logPhase('loaded');
     await browser.webContents.executeJavaScript(
       `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
@@ -234,6 +236,7 @@ export async function runPopupLayoutSmoke(
     log(`renderer nested responsive layout passed: ${JSON.stringify(nestedLayout)}`);
     await runMessageDialogRuntimeSmoke(browser, log);
     await runFloatingMenuSmoke(browser, log);
+    await runPageTabsRuntimeSmoke(browser, previewUrl, log);
     log(
       'renderer application themes runtime passed: Light / Dark / System / typed change event / open Popup and page state retained / remembered choice before OnCreate / reset; ' +
         JSON.stringify(themeEvidence),

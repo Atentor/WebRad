@@ -27,6 +27,25 @@ interface ComponentIconProps {
 }
 
 export function ComponentIcon({ icon }: ComponentIconProps): ReactElement {
+  if (icon === 'record-navigator') {
+    return (
+      <svg
+        className="wr-icon"
+        data-component-icon={icon}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        focusable="false"
+        aria-hidden="true"
+      >
+        <rect x="1.5" y="6" width="21" height="12" rx="2" />
+        <path d="M5 9v6 M10 9l-3 3 3 3 M14 9l3 3-3 3 M19 9v6" />
+      </svg>
+    );
+  }
   const name =
     icon !== undefined && (isLucideIconName(icon) || isWebRadIconName(icon))
       ? icon

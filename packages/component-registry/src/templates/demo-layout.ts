@@ -13,6 +13,7 @@ export interface DemoNode {
   readonly type: string;
   readonly name: string;
   readonly id?: string;
+  readonly styleId?: string;
   readonly width?: number;
   readonly height?: number;
   readonly props?: Readonly<Record<string, unknown>>;
@@ -22,7 +23,7 @@ export interface DemoNode {
   readonly children?: readonly DemoNode[];
 }
 
-/** Compose ordinary registered nodes, binding only the protected default style library. */
+/** Compose ordinary registered nodes using an explicit style or the protected default style. */
 export function composeDemoDocument(
   document: PageModel,
   styles: readonly ComponentStyleModel[],
@@ -51,6 +52,7 @@ export function composeDemoDocument(
     components[index] = applyDefaultComponentStyle(
       {
         ...node,
+        ...(spec.styleId === undefined ? {} : { styleId: spec.styleId }),
         children: childIds,
         layout: {
           container: definition.canHaveChildren

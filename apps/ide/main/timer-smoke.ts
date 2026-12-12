@@ -33,6 +33,7 @@ export async function runTimerSmoke(
     `Array.from(document.querySelectorAll('.wr-palette-item')).find(e => e.querySelector('.wr-palette-item-caption')?.textContent?.trim() === 'Timer').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
   );
   await ready(`document.querySelector('.wr-inspector-selection strong')?.textContent === 'Timer1'`);
+  await click('button[role="tab"][aria-label="Properties"]');
   await ready(`document.querySelector('.wr-inspector-integration-warning') === null`);
   const id = await evaluate(
     `document.querySelector('.wr-inspector-selection').getAttribute('title')`,
@@ -100,6 +101,7 @@ export async function runTimerSmoke(
   await ready(
     `document.querySelector('.wr-inspector-selection strong')?.textContent === 'Payments1'`,
   );
+  await click('button[role="tab"][aria-label="Properties"]');
   const integrationWarning = original.project.settings.restGo.enabled
     ? `document.querySelector('.wr-inspector-integration-warning') === null`
     : `document.querySelector('.wr-inspector-integration-warning')?.textContent?.includes('Payments requires RestGo integration') === true`;
@@ -172,7 +174,7 @@ export async function runTimerSmoke(
   const fileDownloadPalette =
     "[...document.querySelectorAll('.wr-palette-item')].find(item => item.querySelector('.wr-palette-item-caption')?.textContent?.trim() === 'File Download')";
   await ready(`Boolean(${fileDownloadPalette})`);
-  await click('#wr-view-tab-nonvisual');
+  await click('#wr-inspector-tab-nonvisual');
   const dropAccepted = await evaluate(`(() => {
     const item = ${fileDownloadPalette};
     const panel = document.querySelector('.wr-nonvisual-components');
@@ -199,9 +201,10 @@ export async function runTimerSmoke(
   if (typeof fileDownloadId !== 'string') throw new Error('File Download has no stable ID.');
   const downloadItem = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(fileDownloadId)}]`;
   await click(root);
+  await click('#wr-inspector-tab-nonvisual');
   await click(downloadItem);
   await ready(
-    `document.querySelector('#wr-view-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
+    `document.querySelector('#wr-inspector-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
       document.querySelector(${JSON.stringify(downloadItem)})?.getAttribute('aria-pressed') === 'true' &&
       document.querySelector('.wr-inspector-selection')?.getAttribute('title') === ${JSON.stringify(fileDownloadId)}`,
   );

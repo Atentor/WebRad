@@ -1388,6 +1388,8 @@ describe('App MVP integration', () => {
     const navigation = screen.getByRole('tablist', { name: 'Document view' });
     expect(navigation.parentElement?.classList.contains('wr-editor-workspace')).toBe(true);
     expect(navigation.nextElementSibling?.classList.contains('wr-editor-content')).toBe(true);
+    expect(within(navigation).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label')))
+      .toEqual(['Design', 'Code']);
     expect(
       within(screen.getByRole('navigation', { name: 'Workspace navigation' })).queryByRole('tab'),
     ).toBeNull();
@@ -1397,6 +1399,13 @@ describe('App MVP integration', () => {
     await user.click(editor);
     const source = (editor as HTMLTextAreaElement).value + '\n// Keep authored edits across F12';
     fireEvent.change(editor, { target: { value: source } });
+    const inspectorTabs = within(screen.getByRole('tablist', { name: 'Inspector view' }));
+    const nonvisualTab = inspectorTabs.getByRole('tab', { name: 'Nonvisual Components' });
+    await user.click(nonvisualTab);
+    expect(nonvisualTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('textbox', { name: 'Mock Monaco editor' })).toBe(editor);
+    await user.click(inspectorTabs.getByRole('tab', { name: 'Properties' }));
+    await user.click(editor);
     const monacoHandler = vi.fn((event: Event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1615,6 +1624,7 @@ describe('App MVP integration', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'ApiClientes' } });
     await user.click(screen.getByRole('tab', { name: 'Nonvisual Components' }));
     await screen.findByRole('button', { name: 'ApiClientes, API Client' });
+    await user.click(screen.getByRole('tab', { name: 'Properties' }));
     await user.click(screen.getByLabelText('Base URL'));
     fireEvent.change(screen.getByLabelText('Base URL'), {
       target: { value: 'https://api.example.test/v1' },
@@ -1631,6 +1641,7 @@ describe('App MVP integration', () => {
     await user.click(screen.getByRole('treeitem', { name: 'index' }));
     await user.dblClick(screen.getByRole('button', { name: 'File Upload' }));
     const uploadTrayItem = await screen.findByRole('button', { name: 'FileUpload1, File Upload' });
+    await user.click(screen.getByRole('tab', { name: 'Properties' }));
     await waitFor(() => {
       expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('FileUpload1');
     });

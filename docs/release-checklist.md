@@ -1,10 +1,17 @@
 # Release checklist for agents and maintainers
 
+## Style components search
+
+Both standard Electron runners require `renderer Styles component search passed:`.
+The Styles smoke verifies the compact, transparent search field and alphabetical
+order by display name. It filters the sidebar with a mixed-case search, checks
+the empty state, and clears the field to restore the full list.
+
 ## CRUD Toolbar
 
 Both standard Electron runners require `renderer CRUD Toolbar Inspector passed:`.
-The smoke inserts the toolbar from the palette, confirms the nine action
-controls and the registered interactions, and checks vertical button geometry
+The smoke checks the record navigator icon in the palette, inserts the toolbar,
+confirms the nine action controls and the registered interactions, and checks vertical button geometry
 in both regular and floating placements. It verifies the saved orientation
 and placement before removing the temporary component. The browser template test uses the compiled
 Aurora Data page to move through records inside a group and return to the first.
@@ -127,6 +134,7 @@ width and equal content host and Label widths.
 ## Page Tabs configuration
 
 Both Electron runners require `renderer Page Tabs configuration passed:`.
+Check the tabbed-window icon in the component palette before inserting Page Tabs.
 Open Configure Tabs from the Inspector and add two tabs. Check the list and
 selected tab editor side by side at desktop width and stacked at 390 px, with
 visible Save and Cancel actions and no horizontal overflow. Select tabs with
@@ -138,10 +146,16 @@ the isolated fixture before continuing.
 Save a right-side strip with End alignment and Compact density. Verify the
 rail geometry and density in Designer and the three values after reopening.
 
+Both integration runners require `renderer Page Tabs responsive runtime passed:`.
+Use the compiled Preview at desktop and mobile widths. Check intrinsic page
+and control bounds, panel scrolling, fill sizing, and the original mounted
+page after switching tabs. Check that a nested strip keeps its own density
+and that closing the last visible tab collapses the strip.
+
 Both runners also require `renderer Page Tabs style preview passed:`. Open
-Default PageTabs in Styles and check the rounded frame, transparent strip,
-active background and indicator, close control size, and both captions fitting
-in the preview.
+Default PageTabs in Styles and check the rounded, borderless frame, transparent
+backgrounds on the frame, strip, and selected tab, the active indicator, close
+control size, and both captions fitting in the preview.
 
 ## Data Grid configuration tabs
 
@@ -670,18 +684,22 @@ and the selected tab's background and bottom border matching the editor surface.
 Both runners now require the navigation evidence marker. These checks have not
 been run; rendered appearance remains unverified.
 
-Pages and reusable definitions now include **Nonvisual Components** beside
-**Design** and **Code**. The document navigation smoke uses End to open the new
-tab and Home to return to Design. It checks three aligned tabs and the matching
-dirty indicators. The Output dock smoke checks that the canvas fills the editor
-above the dock. The File Download smoke drops a component into the tab and
-selects it there. The delete icon, Edit menu, and Delete key open the same
+Pages and reusable definitions include **Nonvisual Components** beside **Visual**
+and **Interaction** in the right Inspector. The navigation smoke uses End to open
+the list and Home to return to Visual. It verifies that Design stays selected
+and the canvas keeps its bounds. The document header displays Design and Code
+with matching dirty indicators. The Output dock smoke checks that the canvas
+fills the editor above the dock. The File Download smoke drops a component into
+the right tab, opens Interaction, and returns to the list to select it. The
+delete icon, Edit menu, and Delete key open the same
 confirmation. The smoke verifies aligned content, buttons at least 34 px high,
 a shadow-free modal, Cancel focus, focus restoration, cancellation with both
-Cancel and Escape, and removal after confirmation. The API Client smoke keeps its
-icon and tester checks, and the Popup smoke returns to Design to check the
-floating editor. The existing markers remain required. These interactions have
-not been run.
+Cancel and Escape, and removal after confirmation. The API Client smoke renames
+the GraphQL Client to verify sorting by instance name. It checks case-insensitive
+search, the empty state, and clearing the field, alongside its icon and tester
+checks. The Popup smoke checks that its selected list entry
+and floating editor are visible together. The existing markers remain required.
+These interactions have not been run.
 
 ## Workbench divider release (2026-11-19)
 
@@ -1251,13 +1269,29 @@ popup-alignment evidence. Preserve the stable ID, existing deadlines and fatal
 renderer error handling. These interactions have not been executed for this change.
 
 Default style typography evidence must retain centered Button icon/caption
-content, Roboto 15px/20px normal text (400), 22px icons, and 8px corners in all four
-theme presets and both project templates. The existing Designer/Preview button
+content, Roboto 15px/20px normal text (400), and 22px icons in all presets and
+both project templates. Check 8px card and button corners for the original
+presets and 12px card, 24px button and 18px Data Grid button corners for YouTube.
+Check the YouTube tutorial menu's neutral selection colors. The existing Designer/Preview button
 parity flow also compares vertical alignment, typography and spacing. Both
 runners require the updated template-chooser and button-parity evidence strings.
 The bundled examples carry these saved defaults; existing user projects keep
 their authored typography. These smoke definitions have not been executed as
 part of the 2026-11-02 polish.
+
+The template chooser smoke verifies that the YouTube preset seeds two editable
+style variants, neutral icons and both tutorial charts. The Charts editor smoke
+checks the computed grid color, axis label color, line width and point opacity
+on its line plot. Both runners require `computed plot styles` in the Charts
+configuration evidence.
+
+The template chooser smoke uses the **Application theme** combobox to select all
+five presets. It checks the Light and Dark swatches and both template previews
+after each change. At the standard viewport it checks that both template cards
+fit without internal scrolling, the larger theme preview fits beside the
+combobox, and the aligned fields and creation actions remain visible.
+The New Project and About WebRAD checks also require a computed modal
+`box-shadow` of `none`.
 
 Project Settings draft-protection evidence must include the discard confirmation
 with both actions inset from its edges, buttons at least 34 px tall, no horizontal

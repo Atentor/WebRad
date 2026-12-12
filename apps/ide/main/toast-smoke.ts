@@ -35,6 +35,7 @@ export async function runToastSmoke(
     `Array.from(document.querySelectorAll('.wr-palette-item')).find(e => e.querySelector('.wr-palette-item-caption')?.textContent?.trim() === 'Toast').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
   );
   await ready(`document.querySelector('.wr-inspector-selection strong')?.textContent === 'Toast1'`);
+  await click('button[role="tab"][aria-label="Properties"]');
   const id = await evaluate(
     `document.querySelector('.wr-inspector-selection').getAttribute('title')`,
   );

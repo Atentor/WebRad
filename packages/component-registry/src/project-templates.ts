@@ -41,10 +41,8 @@ export function createProjectFromTemplate(
         project: applyProjectThemePreset(createProject(name), themePresetId),
         userSources: {},
       };
-    case 'aurora-workspace': {
-      const result = createAuroraWorkspace(name);
-      return { ...result, project: applyProjectThemePreset(result.project, themePresetId) };
-    }
+    case 'aurora-workspace':
+      return createAuroraWorkspace(name, themePresetId);
     default:
       throw new Error('Unknown project template: ' + String(templateId));
   }

@@ -162,11 +162,11 @@ assets and resources remain unchanged. Save persists the copy normally.
 
 **File > New Project** offers **Blank project** (the default) and **Examples &
 Tutorial**, each with a visual preview. Its independent **Application theme**
-selector offers **Aurora**, **Prism**, **Flat** and **WebRAD**, each with Light and Dark
-palettes. The choice is materialized into `settings.themes` and Default styles;
-no preset identifier or new project format is required. Template previews follow
-the selected theme. The name, location hint and creation actions remain visible
-while the template/theme options scroll. Creation failures are separate from
+selector offers **Aurora**, **Prism**, **Flat**, **WebRAD** and **YouTube**, each
+with Light and Dark palettes. The choice is materialized into `settings.themes`
+and Default styles. Template previews follow the selected theme. The theme
+selector, project name, location hint and creation actions remain visible while
+the template options scroll. Creation failures are separate from
 project-name validation. The Aurora tutorial demonstrates the registered visual
 and nonvisual components, using only the protected **Default**
 styles. It creates `index`, `Forms`, `Data`, `Media`, `Pokemon`, `Timer`, `Files`,
@@ -183,10 +183,16 @@ All project templates and theme presets seed Default Button with centered
 content: the icon precedes the caption, with `justifyContent: 'center'`,
 `alignItems: 'center'` and `textAlign: 'center'`. A 6px gap, 22px icon and
 6px vertical / 10px horizontal padding fit the initial 100 by 36px button.
-All four presets share Roboto Normal (400) button text at 15px/20px. Aurora
+All presets share Roboto Normal (400) button text at 15px/20px. Aurora
 and Prism retain their gradients and adaptive foreground colors; Prism Light
 brightens its violet/coral fills on hover. WebRAD retains neutral IDE button
 fills and uses its editable Selection color for a distinct pressed state.
+YouTube seeds solid surfaces, 12px panel corners, and 24px button corners with
+editable fills for the normal, hover and pressed states.
+It also seeds editable Icon Button and Charts Tonal styles. Its tutorial uses
+distinct line and bar chart instances with the same local API data. Chart styles
+can persist `chartGridColor`, `chartAxisColor`, `chartLineWidth`, and
+`chartPointOpacity` in the same state maps as the other style properties.
 This is saved style metadata, so Designer and compiled applications use the
 same alignment and users can customize it in Styles. The bundled examples use
 this alignment as well; existing user projects retain their saved styles.

@@ -17,6 +17,7 @@ import { resizeSmokeViewport } from './smoke-viewport';
 import { capturePresentedSmokePage } from './smoke-capture';
 import type { RestGoAdminEndpoint } from '../shared/restgo-admin';
 import { loadProjectFiles } from './project-files';
+import { confirmInspectorDrafts } from './smoke-inspector-drafts';
 
 interface ApiClientDesignerSmokeOptions {
   readonly projectPath: string;
@@ -729,14 +730,50 @@ async function exerciseGraphQLBindings(
     return componentId;
   };
   const graphQLClientId = await insert('GraphQL Client');
+  const nonvisualTab = '#wr-inspector-tab-nonvisual';
+  const nonvisualSearch = 'input[aria-label="Search nonvisual components"]';
+  const graphQLClientName = 'A0NonvisualSearch';
+  await click(window, 'button[role="tab"][aria-label="Properties"]');
+  const nameField: unknown = await window.webContents.executeJavaScript(
+    `(() => {
+      const control = [...document.querySelectorAll('.wr-object-inspector label')]
+        .find((label) => label.textContent.trim() === 'Name')?.control;
+      return control ? '#' + CSS.escape(control.id) : null;
+    })()`,
+    true,
+  );
+  if (typeof nameField !== 'string') throw new Error('Missing GraphQL Client name field.');
+  await setControl(window, nameField, graphQLClientName);
+  await confirmInspectorDrafts(window);
   await ready(
     window,
-    `(() => {
-      const types = [...document.querySelectorAll('.wr-nonvisual-item small')].map(item => item.textContent.trim());
-      return types.includes('API Client') && types.includes('GraphQL Client') &&
-        types.every((type, index) => index === 0 || types[index - 1].localeCompare(type) <= 0);
-    })()`,
+    `document.querySelector('.wr-inspector-selection strong')?.textContent === ${JSON.stringify(graphQLClientName)}`,
   );
+  await click(window, nonvisualTab);
+  const sortedNonvisualNames =
+    `(() => {
+      const items = [...document.querySelectorAll('.wr-nonvisual-item')];
+      const graphQL = items.findIndex(item => item.dataset.nonvisualComponentId === ${JSON.stringify(graphQLClientId)});
+      const api = items.findIndex(item => item.dataset.nonvisualComponentId === ${JSON.stringify(client.id)});
+      const names = items.map(item => item.querySelector('strong').textContent.trim());
+      return graphQL >= 0 && graphQL < api && names.every((name, index) => index === 0 ||
+        names[index - 1].localeCompare(name, undefined, { sensitivity: 'base', numeric: true }) <= 0);
+    })()`;
+  await ready(window, sortedNonvisualNames);
+  await setControl(window, nonvisualSearch, ' a0NONVISUAL ');
+  await ready(
+    window,
+    `document.querySelectorAll('.wr-nonvisual-item').length === 1 &&
+      document.querySelector('.wr-nonvisual-item')?.dataset.nonvisualComponentId === ${JSON.stringify(graphQLClientId)}`,
+  );
+  await setControl(window, nonvisualSearch, 'no matching smoke component');
+  await ready(
+    window,
+    `document.querySelectorAll('.wr-nonvisual-item').length === 0 &&
+      document.querySelector('.wr-nonvisual-components [role="status"]')?.textContent.trim() === 'No matching components.'`,
+  );
+  await click(window, 'button[aria-label="Clear nonvisual component search"]');
+  await ready(window, sortedNonvisualNames);
   const dataGridId = await insert('Data Grid');
   const graphQLClientTree = `[role="treeitem"][data-component-id=${JSON.stringify(graphQLClientId)}]`;
   const dataGridTree = `[role="treeitem"][data-component-id=${JSON.stringify(dataGridId)}]`;
@@ -847,7 +884,7 @@ async function exerciseGraphQLBindings(
       await click(window, graphQLSave);
       await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
 
-      await click(window, '#wr-view-tab-nonvisual');
+      await click(window, '#wr-inspector-tab-nonvisual');
       const clientButton = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(client.id)}]`;
       await ready(
         window,
@@ -866,6 +903,7 @@ async function exerciseGraphQLBindings(
       await ready(window, `document.querySelector('.wr-api-client-dialog') === null`);
       await click(window, '#wr-view-tab-design');
       await click(window, treeItem);
+      await click(window, 'button[role="tab"][aria-label="Properties"]');
       await click(window, configure);
       await setControl(window, sourceType, 'graphql-client');
     }
@@ -1075,6 +1113,7 @@ async function exerciseGraphQLBindings(
   await click(window, graphQLSave);
   await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
   await window.webContents.send('webrad:menu-command', 'edit.delete');
+  await click(window, '.wr-delete-components-dialog[open] .wr-confirm-component-delete');
   await ready(window, `document.querySelector(${JSON.stringify(graphQLClientTree)}) === null`);
   await window.webContents.send('webrad:menu-command', 'file.save');
   await ready(window, `document.querySelector('[data-project-save-state="Saved"]') !== null`);
@@ -2109,7 +2148,7 @@ export async function runApiClientDesignerSmoke(
     await clickText(window, 'Save API Client');
     await ready(window, `document.querySelector('.wr-api-client-dialog') === null`);
     const openClient = async (): Promise<void> => {
-      await click(window, '#wr-view-tab-nonvisual');
+      await click(window, '#wr-inspector-tab-nonvisual');
       await ready(
         window,
         `(() => {

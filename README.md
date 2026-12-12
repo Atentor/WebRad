@@ -27,7 +27,7 @@ application replacement. See [releases and updates](docs/releases.md).
 ## Create your first application
 
 1. Open **New Project**, choose **Blank project** or **Examples & Tutorial**, and
-   select **Aurora**, **Prism**, **Flat**, or **WebRAD** as the application theme.
+   select **Aurora**, **Prism**, **Flat**, **WebRAD**, or **YouTube** as the application theme.
    Each offers Light and Dark modes. Enter a name and select the parent directory
    for the project folder.
 2. In **Builder**, drag components onto the canvas. Select them in the tree or on

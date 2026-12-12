@@ -94,7 +94,7 @@ export function ToolPalette({
   };
   const contents = (
     <>
-      <div className="wr-palette-search">
+      <div className={`wr-palette-search${compact ? ' wr-palette-search-compact' : ''}`}>
         <span className="wr-palette-search-icon" aria-hidden="true">
           <Icon name="search" />
         </span>

@@ -1,6 +1,6 @@
 # Application themes
 
-When creating a project, **Application theme** offers four built-in presets,
+When creating a project, the **Application theme** dropdown offers five built-in presets,
 independently of **Blank project** or **Examples & Tutorial**:
 
 - **Aurora**: soft blue and violet gradients, the existing default.
@@ -11,8 +11,17 @@ independently of **Blank project** or **Examples & Tutorial**:
 - **WebRAD**: the IDE's Light/Dark palette, solid
   surfaces and square corners. Default styles, nested Menu controls, Data Grid
   buttons and scrollbar corners use radius zero. Button surfaces and hover colors match the IDE.
+- **YouTube**: white and near-black canvases, blue action colors, red highlights,
+  and rounded controls. Default buttons use neutral fills with distinct hover
+  and pressed states. The tutorial menu uses neutral selection colors. Brand red
+  and inverted colors for emphasized actions are available as custom colors.
+  **Default Icons** uses the theme's text color. **YouTube Icon Button** adds a
+  round surface with hover, pressed and keyboard focus states. **Default Charts**
+  uses the canvas color, subtle grid lines and thin plot lines. **YouTube Charts
+  Tonal** uses the raised surface color. The Data example shows violet line and
+  bar charts with both styles.
 
-All four presets use Roboto by default and preserve the same text sizes and
+All presets use Roboto by default and preserve the same text sizes and
 weights in Light and Dark. Presets do not replace style typography. The project
 surface also uses bundled Roboto for text without an explicit font family.
 Explicit font choices and authored per-theme typography overrides remain supported.
@@ -27,12 +36,13 @@ interface and the `ide` font choice also use bundled Roboto. Saved project
 typography and custom font choices are retained; the new seeded dimensions and
 alignment are not a migration of existing styles.
 
-Every preset includes Light and Dark palettes, with both shown in the chooser.
+The swatches beside the dropdown show the selected preset's Light and Dark palettes.
+Both template previews also update when you choose a preset.
 The selected preset is materialized as ordinary project theme settings and
 editable Default styles. It adds no template dependency or persisted preset ID;
 save/reopen, Designer, Styles, Preview/F9 and exported applications use the same
 saved values. Aurora remains selected initially. Existing projects are unchanged.
-Use `Theme.mode` or `Theme.toggle()` at runtime for all four presets.
+Use `Theme.mode` or `Theme.toggle()` at runtime for every preset.
 
 Projects have Light and Dark themes, independent of the IDE appearance. Open
 **Styles > Themes** to edit the colors side by side, select the initial

@@ -39,6 +39,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from 'react';
 import { ProjectThemeContext, useProjectColorResolver } from '../project-theme';
 import { Icon } from './Icon';
@@ -60,6 +61,15 @@ const MULTIPLE_VALUES_LABEL = '(multiple values)';
 const MULTIPLE_OPTION_VALUE = '\u0000webrad-multiple-values';
 
 type InspectorTab = 'properties' | 'events';
+export const NONVISUAL_INSPECTOR_TAB_ID = 'wr-inspector-tab-nonvisual';
+
+interface InspectorTabItem {
+  readonly view: InspectorTab | 'nonvisual';
+  readonly id: string;
+  readonly panel: string;
+  readonly label: string;
+  readonly caption: string;
+}
 
 interface CategorizedItem {
   readonly category?: string;
@@ -95,6 +105,11 @@ export interface ObjectInspectorProps {
   onEventDoubleClick: (eventName: string, definition: ComponentEventDefinition) => void;
   /** Allows hosts that intentionally have no authored-code surface to hide events. */
   eventsEnabled?: boolean;
+  nonvisualPanel?: {
+    readonly active: boolean;
+    readonly content: ReactNode;
+    readonly onActiveChange: (active: boolean) => void;
+  };
   /** Runs a Registry-declared design-time workflow for the selected component. */
   onDesignerAction?: (
     action: ComponentDesignerAction,
@@ -1318,6 +1333,7 @@ export function ObjectInspector({
   onEventChange,
   onEventDoubleClick,
   eventsEnabled = true,
+  nonvisualPanel,
   onDesignerAction,
   onIconPickerOpenChange,
   styles = [],
@@ -1416,7 +1432,40 @@ export function ObjectInspector({
   const eventsTabId = `${tabId}-events-tab`;
   const propertiesPanelId = `${tabId}-properties-panel`;
   const eventsPanelId = `${tabId}-events-panel`;
-  const activeInspectorTab: InspectorTab = eventsEnabled ? activeTab : 'properties';
+  const nonvisualPanelId = `${tabId}-nonvisual-panel`;
+  const tabs: InspectorTabItem[] = [
+    {
+      view: 'properties',
+      id: propertiesTabId,
+      panel: propertiesPanelId,
+      label: 'Properties',
+      caption: 'Visual',
+    },
+  ];
+  if (eventsEnabled) {
+    tabs.push({
+      view: 'events',
+      id: eventsTabId,
+      panel: eventsPanelId,
+      label: 'Events',
+      caption: 'Interaction',
+    });
+  }
+  if (nonvisualPanel) {
+    tabs.push({
+      view: 'nonvisual',
+      id: NONVISUAL_INSPECTOR_TAB_ID,
+      panel: nonvisualPanelId,
+      label: 'Nonvisual Components',
+      caption: 'Nonvisual Components',
+    });
+  }
+  const inspectorTab = eventsEnabled ? activeTab : 'properties';
+  const activeInspectorTab = nonvisualPanel?.active ? 'nonvisual' : inspectorTab;
+  const selectTab = (view: InspectorTabItem['view']): void => {
+    nonvisualPanel?.onActiveChange(view === 'nonvisual');
+    if (view !== 'nonvisual') setActiveTab(view);
+  };
   const showStyle =
     primaryDefinition?.supportsStyles !== false &&
     styleComponentType !== undefined &&
@@ -1462,35 +1511,49 @@ export function ObjectInspector({
           )}
 
           <div className="wr-inspector-tabs" role="tablist" aria-label="Inspector view">
-            <button
-              id={propertiesTabId}
-              aria-label="Properties"
-              type="button"
-              role="tab"
-              aria-selected={activeInspectorTab === 'properties'}
-              aria-controls={propertiesPanelId}
-              className={activeInspectorTab === 'properties' ? 'active' : ''}
-              onClick={() => setActiveTab('properties')}
-            >
-              Visual
-            </button>
-            {eventsEnabled && (
+            {tabs.map(({ view, id, panel, label, caption }, index) => (
               <button
-                id={eventsTabId}
-                aria-label="Events"
+                key={id}
+                id={id}
+                aria-label={label}
                 type="button"
                 role="tab"
-                aria-selected={activeInspectorTab === 'events'}
-                aria-controls={eventsPanelId}
-                className={activeInspectorTab === 'events' ? 'active' : ''}
-                onClick={() => setActiveTab('events')}
+                aria-selected={activeInspectorTab === view}
+                aria-controls={panel}
+                className={activeInspectorTab === view ? 'active' : ''}
+                tabIndex={activeInspectorTab === view ? 0 : -1}
+                onClick={() => selectTab(view)}
+                onKeyDown={(event) => {
+                  const offset = event.key === 'ArrowRight' ? 1 : -1;
+                  const next =
+                    event.key === 'Home'
+                      ? tabs[0]
+                      : event.key === 'End'
+                        ? tabs.at(-1)
+                        : event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+                          ? tabs[(index + offset + tabs.length) % tabs.length]
+                          : undefined;
+                  if (!next) return;
+                  event.preventDefault();
+                  selectTab(next.view);
+                  document.getElementById(next.id)?.focus();
+                }}
               >
-                Interaction
+                <span title={caption}>{caption}</span>
               </button>
-            )}
+            ))}
           </div>
 
-          {activeInspectorTab === 'properties' ? (
+          {activeInspectorTab === 'nonvisual' ? (
+            <div
+              id={nonvisualPanelId}
+              className="wr-inspector-nonvisual"
+              role="tabpanel"
+              aria-labelledby={NONVISUAL_INSPECTOR_TAB_ID}
+            >
+              {nonvisualPanel?.content}
+            </div>
+          ) : activeInspectorTab === 'properties' ? (
             <div
               id={propertiesPanelId}
               className="wr-inspector-grid"

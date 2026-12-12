@@ -3,7 +3,7 @@ import {
   resolveComponentDesignerPresentation,
 } from '@webrad/component-registry';
 import type { PageModel } from '@webrad/project-model';
-import type { ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { designerEditCommandFromKey, type DesignerEditCommand } from '../workbench-commands';
 import { ComponentIcon } from './ComponentIcon';
 import { Icon } from './Icon';
@@ -40,12 +40,21 @@ export function NonvisualComponents({
   onEditCommand,
 }: NonvisualComponentsProps): ReactElement {
   const dropFeedback = useDesignerDropFeedback<boolean>(page.id, onCancelInsertion);
-  const items = page.components
-    .flatMap((node) => {
-      const definition = nonvisualDefinition(node.type);
-      return node.id !== page.rootComponentId && definition ? [{ node, definition }] : [];
-    })
-    .sort((left, right) => left.definition.displayName.localeCompare(right.definition.displayName));
+  const [search, setSearch] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const query = search.trim().toLocaleLowerCase();
+  const items = page.components.flatMap((node) => {
+    const definition = nonvisualDefinition(node.type);
+    return node.id !== page.rootComponentId && definition ? [{ node, definition }] : [];
+  });
+  const matches = items
+    .filter(({ node }) => node.name.toLocaleLowerCase().includes(query))
+    .sort((left, right) =>
+      left.node.name.localeCompare(right.node.name, undefined, {
+        sensitivity: 'base',
+        numeric: true,
+      }),
+    );
 
   return (
     <div
@@ -77,22 +86,58 @@ export function NonvisualComponents({
         event.preventDefault();
         onInsert(type);
       }}
-      onKeyDown={(event) => {
-        if (event.repeat || event.nativeEvent.isComposing) return;
-        const command = designerEditCommandFromKey(event);
-        if (command === undefined) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onEditCommand(command);
-      }}
     >
+      <div className="wr-palette-search wr-palette-search-compact">
+        <span className="wr-palette-search-icon" aria-hidden="true">
+          <Icon name="search" />
+        </span>
+        <input
+          ref={searchInput}
+          type="search"
+          aria-label="Search nonvisual components"
+          placeholder="Search by name..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          spellCheck={false}
+        />
+        {search.length > 0 && (
+          <button
+            type="button"
+            className="wr-palette-clear"
+            aria-label="Clear nonvisual component search"
+            title="Clear search"
+            onClick={() => {
+              searchInput.current?.focus();
+              setSearch('');
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
       {items.length === 0 ? (
         <p className="wr-nonvisual-empty">
           Drag a nonvisual component here or double-click it in the palette.
         </p>
+      ) : matches.length === 0 ? (
+        <p className="wr-nonvisual-empty" role="status">
+          No matching components.
+        </p>
       ) : (
-        <ul className="wr-nonvisual-items" role="list" aria-label="Nonvisual Components">
-          {items.map(({ node, definition }) => {
+        <ul
+          className="wr-nonvisual-items"
+          role="list"
+          aria-label="Nonvisual Components"
+          onKeyDown={(event) => {
+            if (event.repeat || event.nativeEvent.isComposing) return;
+            const command = designerEditCommandFromKey(event);
+            if (command === undefined) return;
+            event.preventDefault();
+            event.stopPropagation();
+            onEditCommand(command);
+          }}
+        >
+          {matches.map(({ node, definition }) => {
             const selected = selectedIds.includes(node.id);
             return (
               <li className={`wr-nonvisual-card${selected ? ' selected' : ''}`} key={node.id}>

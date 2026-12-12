@@ -792,6 +792,26 @@ export const COMPONENT_STYLE_PROPERTY_DEFINITIONS: readonly ComponentStyleProper
     description:
       'Donut stroke width in the 100-unit graphic. Scales with the component dimensions.',
   },
+  colorProperty('chartGridColor', 'Grid line color', 'Colors', {
+    componentTypes: ['WebCharts'],
+    defaultValue: '#80808030',
+  }),
+  colorProperty('chartAxisColor', 'Axis label color', 'Colors', {
+    componentTypes: ['WebCharts'],
+    defaultValue: '#737373',
+  }),
+  lengthProperty('chartLineWidth', 'Plot line width', 'Border', {
+    units: ['px'],
+    min: 1,
+    max: 8,
+    defaultValue: { value: 2.5, unit: 'px' },
+    componentTypes: ['WebCharts'],
+  }),
+  {
+    ...numberProperty('chartPointOpacity', 'Plot point opacity', 'Effects', 0, 100, 1, '%'),
+    defaultValue: 100,
+    componentTypes: ['WebCharts'],
+  },
   colorProperty('tabsActiveColor', 'Active tab color', 'Colors', {
     componentTypes: ['WebPageTabs'],
     defaultValue: '#2563eb',

@@ -1521,6 +1521,7 @@ export function mountPage(
         parentContainer,
         {
           isPageRoot,
+          isEmbeddedPageRoot: isPageRoot && host.dataset.webradPageScope !== undefined,
           isReusableRoot: node.reusableRoot,
           reusableRootFitContent,
         },

@@ -89,6 +89,8 @@ export interface RuntimeLayoutProjection {
 export interface ApplyRuntimeLayoutOptions {
   /** The root owns the viewport instead of taking its legacy bounds. */
   readonly isPageRoot?: boolean;
+  /** The page viewport is provided by an embedding control. */
+  readonly isEmbeddedPageRoot?: boolean;
   /** A reusable definition root fills its placement instance. */
   readonly isReusableRoot?: boolean;
   /** Fit axes of the placement that owns a reusable definition root. */
@@ -1316,10 +1318,12 @@ export function applyRuntimeLayout(
               height: INTRINSIC_CONTENT_SIZE,
               ...axisMinMaxStyles('vertical', item.minHeight, item.maxHeight),
             }
-          : {
-              height: '100dvh',
-              'min-height': '100dvh',
-            }),
+          : options.isEmbeddedPageRoot
+            ? { height: '100%', 'min-height': '0px' }
+            : {
+                height: '100dvh',
+                'min-height': '100dvh',
+              }),
       }
     : options.isReusableRoot
       ? {

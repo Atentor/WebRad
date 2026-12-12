@@ -814,6 +814,34 @@ export async function runChartsConfigurationSmoke(
         window,
         `document.querySelector(${JSON.stringify(selector)})?.getAttribute('aria-pressed') === 'true' && document.querySelector('.wr-charts-preview svg.wr-charts-svg') !== null`,
       );
+      if (type === 'line') {
+        await ready(
+          window,
+          `(() => {
+            const svg = document.querySelector('.wr-charts-preview svg.wr-charts-svg');
+            const point = svg?.querySelector('.wr-chart-line-point:not(:hover,:focus-visible)');
+            const line = svg?.querySelector('path[stroke-width*="--wr-chart-line-width"]');
+            const grid = svg?.querySelector('line[stroke^="var(--wr-chart-grid-color"]');
+            const axis = svg?.querySelector('text[fill*="--wr-chart-axis-color"]');
+            if (!point || !line || !grid || !axis) return false;
+            const variables = {
+              '--wr-chart-grid-color': '#343434',
+              '--wr-chart-axis-color': '#aaaaaa',
+              '--wr-chart-line-width': '1.75px',
+              '--wr-chart-point-opacity': '30%',
+            };
+            for (const [name, value] of Object.entries(variables)) svg.style.setProperty(name, value);
+            try {
+              return getComputedStyle(grid).stroke === 'rgb(52, 52, 52)'
+                && getComputedStyle(axis).fill === 'rgb(170, 170, 170)'
+                && getComputedStyle(line).strokeWidth === '1.75px'
+                && getComputedStyle(point).opacity === '0.3';
+            } finally {
+              for (const name of Object.keys(variables)) svg.style.removeProperty(name);
+            }
+          })()`,
+        );
+      }
     }
     await click(window, `${chartsDialog} button[aria-label="Data"]`);
     for (let index = 0; index < 5; index++)
@@ -920,7 +948,7 @@ export async function runChartsConfigurationSmoke(
       'renderer Charts typography and title icon passed: native color input/change; independent fonts and text/title/subtitle/legend colors; Lucide icon; shared SVG; save/reopen/cancel',
     );
     log(
-      `renderer Charts configuration passed: chart-no-axes-combined palette icon; eight chart types; five-source limit; invalid-source guard; save, reopen, cancel; screenshots ${screenshots.join(', ')}`,
+      `renderer Charts configuration passed: chart-no-axes-combined palette icon; eight chart types; computed plot styles; five-source limit; invalid-source guard; save, reopen, cancel; screenshots ${screenshots.join(', ')}`,
     );
   } finally {
     if (chartId !== undefined && !window.isDestroyed()) {

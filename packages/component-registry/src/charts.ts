@@ -25,6 +25,10 @@ export function createWebChartsDefinition(
       essentialProperties: [
         'backgroundColor',
         'textColor',
+        'chartGridColor',
+        'chartAxisColor',
+        'chartLineWidth',
+        'chartPointOpacity',
         'fontFamily',
         'fontSize',
         'fontWeight',

@@ -9,6 +9,8 @@ The **Examples & Tutorial** project includes an editable chart on its **Data**
 page. It observes the bundled projects request alongside the Data Grid and
 Repeating Group, plots project progress and reports the selected point through
 the typed `OnPointClick` handler. Its data works without an external service.
+With the YouTube preset, the Data page shows the same projects in a line chart
+and a bar chart, with independently selectable styles.
 
 ## Sources and configuration
 
@@ -52,8 +54,12 @@ The icon appears beside a nonempty title and follows its color.
 The same configuration renders in the Designer, editor preview, compiled Preview
 and exported browser application. Selected font files and their licenses are
 included in generated output. Shared **Styles** supply typography when no chart
-override is selected, plus surface, border, radius and shadow. The protected **Default
-Charts** style follows the project theme and uses Roboto. Designer and the editor
+override is selected, plus surface, border, radius and shadow. Charts styles can
+also set the grid line and axis label colors, line and area plot width, and resting
+point opacity. The opacity setting preserves point activation and allows the point
+to become prominent on hover or keyboard focus. Each series color is set in the
+Charts editor. The protected **Default Charts** style follows the project theme
+and uses Roboto. Designer and the editor
 show an explicitly identified sample illustration; Preview and exports show
 actual data or the configured empty state.
 

@@ -12,6 +12,8 @@ interface StylesSmokeOptions {
 
 const editorSelector = '.wr-style-visual-editor';
 const searchSelector = `${editorSelector} input[type="search"]`;
+const componentSearchSelector = '.wr-style-components input[type="search"]';
+const componentOptions = `Array.from(document.querySelectorAll('[aria-label="Style components"] [role="option"] strong'), (label) => label.textContent.trim())`;
 
 function labelledControl(label: string): string {
   switch (label) {
@@ -270,6 +272,39 @@ export async function runStylesWorkspaceSmoke(
   options: StylesSmokeOptions,
 ): Promise<void> {
   const originalSize = window.getContentSize();
+  await ready(window, `${componentOptions}.length > 1`);
+  const expectedComponentLists = await window.webContents.executeJavaScript(
+    `(() => {
+      const input = document.querySelector(${JSON.stringify(componentSearchSelector)});
+      const search = input?.parentElement;
+      if (!search) throw new Error('Missing Style components search');
+      const fieldStyle = getComputedStyle(input);
+      const layout = {
+        height: search.getBoundingClientRect().height,
+        background: fieldStyle.backgroundColor,
+        borderWidth: fieldStyle.borderTopWidth,
+      };
+      if (layout.height !== 36 || layout.background !== 'rgba(0, 0, 0, 0)' || layout.borderWidth !== '0px') {
+        throw new Error('Style components search must use the compact Canvas layout: ' + JSON.stringify(layout));
+      }
+      const all = ${componentOptions};
+      if (all.some((name, index) => index > 0 && all[index - 1].localeCompare(name) > 0)) {
+        throw new Error('Style components are out of alphabetical order: ' + all.join(', '));
+      }
+      const matches = all.filter((name) => name.toLocaleLowerCase().includes('box'));
+      if (matches.length === 0 || matches.length === all.length) throw new Error('Missing Style component search fixtures');
+      return { all, matches };
+    })()`,
+    true,
+  ) as { all: string[]; matches: string[] };
+  await setField(window, componentSearchSelector, ' bOx ');
+  await ready(window, `JSON.stringify(${componentOptions}) === ${JSON.stringify(JSON.stringify(expectedComponentLists.matches))}`);
+  await setField(window, componentSearchSelector, 'no such smoke component');
+  await ready(window, `${componentOptions}.length === 0 && document.querySelector('.wr-style-components [role="status"]')?.textContent.trim() === 'No matching components.'`);
+  await click(window, '.wr-style-components [aria-label="Clear style component search"]');
+  await ready(window, `JSON.stringify(${componentOptions}) === ${JSON.stringify(JSON.stringify(expectedComponentLists.all))}`);
+  options.log('renderer Styles component search passed: compact transparent field, alphabetical list, case-insensitive filtering, empty state and clear');
+
   for (const componentName of ['Edit', 'Text Area', 'Combo Box', 'List Box']) {
     await window.webContents.executeJavaScript(
       `(() => {
@@ -539,20 +574,23 @@ export async function runStylesWorkspaceSmoke(
       const close = inactive?.querySelector('.wr-page-tabs-close');
       if (!tabs || !strip || !active || !inactive || !close) return false;
       const activePaint = getComputedStyle(active);
-      const inactivePaint = getComputedStyle(inactive);
       const framePaint = getComputedStyle(tabs);
+      const transparent = 'rgba(0, 0, 0, 0)';
       return active.querySelector('[role="tab"]')?.textContent === 'Home' &&
         inactive.querySelector('[role="tab"]')?.textContent === 'Details' &&
-        getComputedStyle(strip).backgroundColor === 'rgba(0, 0, 0, 0)' &&
-        activePaint.backgroundColor !== inactivePaint.backgroundColor &&
+        framePaint.backgroundColor === transparent &&
+        getComputedStyle(strip).backgroundColor === transparent &&
+        activePaint.backgroundColor === transparent &&
         activePaint.borderBottomColor === activePaint.color &&
-        framePaint.borderTopStyle === 'solid' && parseFloat(framePaint.borderTopLeftRadius) > 0 &&
+        [framePaint.borderTopWidth, framePaint.borderRightWidth,
+          framePaint.borderBottomWidth, framePaint.borderLeftWidth].every(width => width === '0px') &&
+        parseFloat(framePaint.borderTopLeftRadius) > 0 &&
         close.getBoundingClientRect().width === 24 && close.getBoundingClientRect().height === 24 &&
         strip.scrollWidth <= strip.clientWidth;
     })()`,
   );
   options.log(
-    'renderer Page Tabs style preview passed: themed frame, transparent strip, active background and indicator, close size and fitted captions',
+    'renderer Page Tabs style preview passed: borderless transparent frame, transparent strip and active tab, active indicator, close size and fitted captions',
   );
   await selectStyle(window, 'Default Popup');
   await assertDefaultFilters(window);

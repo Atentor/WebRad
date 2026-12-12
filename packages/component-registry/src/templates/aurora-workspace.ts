@@ -1,6 +1,7 @@
 import {
   createDefaultApiClientConfiguration,
   applyDefaultComponentStyle,
+  applyProjectThemePreset,
   createDefaultDataGridConfiguration,
   createDefaultChartsConfiguration,
   createDefaultRepeatingGroupConfiguration,
@@ -9,10 +10,13 @@ import {
   createReusableElement,
   defaultIdFactory,
   parseProject,
+  themeColorReference,
+  YOUTUBE_STYLE_NAMES,
   type ApiClientResponseSchema,
   type ComponentStyleModel,
   type PageModel,
   type ProjectAsset,
+  type ProjectThemePresetId,
   type WebRadProject,
 } from '@webrad/project-model';
 import { createDefaultWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
@@ -81,8 +85,17 @@ function projectResponseSchema(): ApiClientResponseSchema {
   };
 }
 
-function navigationMenu(name: string, pages: readonly PageModel[], activeId: string): DemoNode {
+function navigationMenu(
+  name: string,
+  pages: readonly PageModel[],
+  activeId: string,
+  themePresetId: ProjectThemePresetId,
+): DemoNode {
   const defaults = createDefaultWebMenuConfiguration();
+  const pageIcons =
+    themePresetId === 'youtube'
+      ? (['layout-dashboard', 'square-pen', 'chart-no-axes-column', 'list-video'] as const)
+      : (['house', 'square-pen', 'table', 'play'] as const);
   const home = pages[0];
   if (!home) throw new Error('Demo home is missing.');
   return {
@@ -96,6 +109,17 @@ function navigationMenu(name: string, pages: readonly PageModel[], activeId: str
       floatingVerticalAnchor: 'top',
       configuration: {
         ...defaults,
+        appearance:
+          themePresetId === 'youtube'
+            ? {
+                ...defaults.appearance,
+                background: themeColorReference('background'),
+                activeForeground: themeColorReference('text'),
+                accent: themeColorReference('text-muted'),
+                badgeForeground: themeColorReference('text'),
+                itemRadius: 12,
+              }
+            : defaults.appearance,
         orientation: 'vertical',
         collapsible: false,
         selectedItemId: activeId,
@@ -116,7 +140,7 @@ function navigationMenu(name: string, pages: readonly PageModel[], activeId: str
             id: page.id,
             page: page.id,
             label: ['Overview', 'Forms', 'Data', 'Media'][index] ?? page.name,
-            icon: (['house', 'square-pen', 'table', 'play'] as const)[index] ?? 'house',
+            icon: pageIcons[index] ?? 'house',
           })),
           {
             id: 'aurora-nonvisual',
@@ -162,11 +186,12 @@ function sharedNavigation(
   name: string,
   pages: readonly PageModel[],
   styles: readonly ComponentStyleModel[],
+  themePresetId: ProjectThemePresetId,
 ): PageModel {
   const template = REUSABLE_COMPONENT_TEMPLATES.find((entry) => entry.id === 'navigation-menu');
   if (!template) throw new Error('Responsive menu template is missing.');
   const definition = template.create('AuroraMenu');
-  const spec = navigationMenu(name, pages, pages[0]?.id ?? '');
+  const spec = navigationMenu(name, pages, pages[0]?.id ?? '', themePresetId);
   return {
     ...definition,
     width: 264,
@@ -203,7 +228,7 @@ function navigationPlacement(definitionId: string): DemoNode {
   };
 }
 
-function featureCard(styles: readonly ComponentStyleModel[]): PageModel {
+function featureCard(styles: readonly ComponentStyleModel[], youtube: boolean): PageModel {
   return composeDemoDocument(
     createReusableElement('FeatureCard', { width: 440, height: 312 }),
     styles,
@@ -215,7 +240,7 @@ function featureCard(styles: readonly ComponentStyleModel[]): PageModel {
           width: 28,
           height: 28,
           item: { width: 'fixed' },
-          props: { icon: 'layers', accessibleLabel: 'Reusable component' },
+          props: { icon: youtube ? 'layout-grid' : 'layers', accessibleLabel: 'Reusable component' },
         },
         {
           ...text('CardTitle', 'REUSABLE CARD', 30),
@@ -455,7 +480,7 @@ function pageTabsPanel(pages: readonly { readonly id: string; readonly name: str
   ]);
 }
 
-function dataControls(): readonly DemoNode[] {
+function dataControls(tonalChartStyleId?: string): readonly DemoNode[] {
   const clientId = defaultIdFactory();
   const operationId = defaultIdFactory();
   const api = createDefaultApiClientConfiguration();
@@ -463,6 +488,34 @@ function dataControls(): readonly DemoNode[] {
   const grid = createDefaultDataGridConfiguration();
   const column = grid.columns[0];
   if (!request || !column) throw new Error('Default data configuration is incomplete.');
+  const studioCharts = tonalChartStyleId !== undefined;
+  const chartConfig = {
+    ...createDefaultChartsConfiguration(),
+    title: 'Project progress',
+    subtitle: studioCharts ? '' : 'Select a bar to inspect a project.',
+    valueSuffix: '%',
+    showLabels: !studioCharts,
+    showLegend: !studioCharts,
+    series: [
+      {
+        id: defaultIdFactory(),
+        name: 'Progress',
+        color: studioCharts ? '#615bff' : '#6366f1',
+        apiClientId: clientId,
+        operationId,
+        listPath: '/projects',
+        labelField: '/name',
+        valueField: '/progress',
+      },
+    ],
+  };
+  const projectsChart: DemoNode = {
+    type: 'WebCharts',
+    name: 'ProjectsChart',
+    height: 320,
+    props: { chartsConfig: chartConfig },
+    events: { OnPointClick: 'SelectChartProject' },
+  };
   return [
     text('DataHeading', 'PROJECTS / DATA COMPONENTS', 30),
     paragraph(
@@ -517,36 +570,24 @@ function dataControls(): readonly DemoNode[] {
         events: { OnCellClick: 'SelectGridProject' },
       },
     ]),
-    panel('ChartsPanel', [
-      text('ChartsHeading', 'CHARTS / PROJECT PROGRESS', 30),
-      {
-        type: 'WebCharts',
-        name: 'ProjectsChart',
-        height: 320,
-        props: {
-          chartsConfig: {
-            ...createDefaultChartsConfiguration(),
-            title: 'Project progress',
-            subtitle: 'Select a bar to inspect a project.',
-            valueSuffix: '%',
-            showLabels: true,
-            series: [
-              {
-                id: defaultIdFactory(),
-                name: 'Progress',
-                color: '#6366f1',
-                apiClientId: clientId,
-                operationId,
-                listPath: '/projects',
-                labelField: '/name',
-                valueField: '/progress',
-              },
-            ],
+    studioCharts
+      ? row('ChartsRow', [
+          {
+            ...projectsChart,
+            width: 460,
+            item: { width: 'fixed', grow: 2, shrink: true },
+            props: { chartsConfig: { ...chartConfig, type: 'line', smooth: false } },
           },
-        },
-        events: { OnPointClick: 'SelectChartProject' },
-      },
-    ]),
+          {
+            ...projectsChart,
+            name: 'ProjectsBarChart',
+            width: 300,
+            styleId: tonalChartStyleId,
+            item: { width: 'fixed', grow: 1, shrink: true },
+            props: { chartsConfig: { ...chartConfig, title: 'Progress by project' } },
+          },
+        ])
+      : panel('ChartsPanel', [text('ChartsHeading', 'CHARTS / PROJECT PROGRESS', 30), projectsChart]),
     status(
       'SelectedProject',
       'Select a grid cell, chart point or repeated card to inspect a project.',
@@ -624,7 +665,7 @@ function dataControls(): readonly DemoNode[] {
   ];
 }
 
-function mediaControls(): readonly DemoNode[] {
+function mediaControls(tonalIconStyleId?: string): readonly DemoNode[] {
   const stop = button('StopVideoButton', 'Stop playback', 'StopVideo', 'stop');
   return [
     text('MediaHeading', 'MEDIA / IMAGES, ICONS AND VIDEO', 30),
@@ -653,6 +694,7 @@ function mediaControls(): readonly DemoNode[] {
             {
               type: 'WebIcon',
               name: 'FavoriteIcon',
+              ...(tonalIconStyleId === undefined ? {} : { styleId: tonalIconStyleId }),
               width: 32,
               height: 32,
               item: { width: 'fixed' },
@@ -709,11 +751,19 @@ function mediaControls(): readonly DemoNode[] {
 }
 
 /** An editable, self-contained showcase of every registered visual component. */
-export function createAuroraWorkspace(name: string): {
+export function createAuroraWorkspace(
+  name: string,
+  themePresetId: ProjectThemePresetId = 'aurora',
+): {
   readonly project: WebRadProject;
   readonly userSources: Readonly<Record<string, string>>;
 } {
-  const base = createProject(name, { pageWidth: 1120, pageHeight: 1200 });
+  const base = applyProjectThemePreset(
+    createProject(name, { pageWidth: 1120, pageHeight: 1200 }),
+    themePresetId,
+  );
+  const tonalChartStyle = base.styles.find((style) => style.name === YOUTUBE_STYLE_NAMES.tonalCharts);
+  const tonalIconStyle = base.styles.find((style) => style.name === YOUTUBE_STYLE_NAMES.tonalIcon);
   const entry = base.pages.find((page) => page.id === base.entryPage);
   const notFound = base.pages.find((page) => page.name === '404');
   if (!entry || !notFound) throw new Error('Demo requires the mandatory index and 404 pages.');
@@ -730,8 +780,8 @@ export function createAuroraWorkspace(name: string): {
       ...AURORA_RESTGO_PAGES,
     ].map((pageName) => createPage(pageName, { width: 1120, height: 1200 })),
   ];
-  const reusable = featureCard(base.styles);
-  const menu = sharedNavigation(name, pages, base.styles);
+  const reusable = featureCard(base.styles, themePresetId === 'youtube');
+  const menu = sharedNavigation(name, pages, base.styles, themePresetId);
   const tabPages = ['Forms', 'Media'].map((pageName) => {
     const page = pages.find((candidate) => candidate.name === pageName);
     if (page === undefined) throw new Error(`Demo page ${pageName} is missing.`);
@@ -765,8 +815,8 @@ export function createAuroraWorkspace(name: string): {
       defaultComponentRegistry.list().filter((definition) => !definition.visual).length,
     ),
     formControls(),
-    [...dataControls(), pageTabsPanel(tabPages), quickLinksButton],
-    mediaControls(),
+    [...dataControls(tonalChartStyle?.id), pageTabsPanel(tabPages), quickLinksButton],
+    mediaControls(tonalIconStyle?.id),
     pokemonControls(),
     timerControls(),
     fileControls(),

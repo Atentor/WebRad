@@ -32,7 +32,7 @@ Activation, password policy and permission to sign in remain server decisions.
   return URL, and customize all request/reset headings, links, buttons and feedback.
 
 New configurations use the compatible protected default Styles from the project,
-including its Aurora/Prism/Flat/WebRAD palette, typography, borders, gradients,
+including its application palette, typography, borders, gradients,
 shadows and interaction states. Text links/close actions initially use None;
 assigning a Button style gives them that style's full appearance. Selected styles
 own their paint and take precedence over the template's layout defaults, including

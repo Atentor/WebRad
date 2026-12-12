@@ -93,7 +93,7 @@ export function NewProjectDialog({
     if (event.key !== 'Tab') return;
     const focusable = [
       ...(dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled)',
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled)',
       ) ?? []),
     ];
     const first = focusable[0];
@@ -120,10 +120,7 @@ export function NewProjectDialog({
         aria-busy={busy}
       >
         <header className="wr-modal-header">
-          <div>
-            <span className="wr-modal-eyebrow">File / New Project</span>
-            <h2 id={titleId}>Create a new project</h2>
-          </div>
+          <h2 id={titleId}>Create a new project</h2>
           <button
             type="button"
             className="wr-modal-close"
@@ -145,34 +142,36 @@ export function NewProjectDialog({
                 onClearError();
               }}
             />
-            <ProjectThemePresetPicker
-              value={themePresetId}
-              disabled={busy}
-              onChange={(value) => {
-                setThemePresetId(value);
-                onClearError();
-              }}
-            />
           </div>
           <div className="wr-new-project-details">
-            <label className="wr-modal-field">
-              <span>Project name</span>
-              <input
-                ref={inputRef}
-                type="text"
-                value={name}
-                aria-invalid={localError !== null}
-                aria-describedby={localError === null ? descriptionId : errorId}
+            <div className="wr-new-project-fields">
+              <label className="wr-modal-field">
+                <span>Project name</span>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={name}
+                  aria-invalid={localError !== null}
+                  aria-describedby={localError === null ? descriptionId : errorId}
+                  disabled={busy}
+                  maxLength={80}
+                  spellCheck={false}
+                  onChange={(event) => {
+                    setName(event.currentTarget.value);
+                    setLocalError(null);
+                    onClearError();
+                  }}
+                />
+              </label>
+              <ProjectThemePresetPicker
+                value={themePresetId}
                 disabled={busy}
-                maxLength={80}
-                spellCheck={false}
-                onChange={(event) => {
-                  setName(event.currentTarget.value);
-                  setLocalError(null);
+                onChange={(value) => {
+                  setThemePresetId(value);
                   onClearError();
                 }}
               />
-            </label>
+            </div>
             <p id={descriptionId} className="wr-modal-description">
               Choose a location next. WebRAD will create a folder with this project name.
             </p>

@@ -4,6 +4,8 @@ import { runCrudToolbarInspectorSmoke } from './crud-toolbar-smoke';
 import { runCodexPanelSmoke } from './codex-panel-smoke';
 import { createProjectFromTemplate } from '@webrad/component-registry';
 import { parseWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
+import { parseWebMenuConfiguration } from '@webrad/runtime/menu-model';
+import { ChartsConfigurationSchema, YOUTUBE_STYLE_NAMES } from '@webrad/project-model';
 import { createUpdateSmokeService, runUpdateSmoke } from './update-smoke';
 import { createApplicationUpdates, scheduleUpdateChecks } from './application-updates';
 import { registerUpdateIpc } from './update-ipc';
@@ -1036,12 +1038,12 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
         const tabs = workspace?.querySelector(':scope > .wr-view-tabs');
         const content = workspace?.querySelector(':scope > .wr-editor-content');
         const buttons = tabs?.querySelectorAll('button');
-        if (!workspace || !tabs || !content || buttons?.length !== 3) return false;
+        if (!workspace || !tabs || !content || buttons?.length !== 2) return false;
         const outer = workspace.getBoundingClientRect();
         const bar = tabs.getBoundingClientRect();
         const body = content.getBoundingClientRect();
         const first = buttons[0].getBoundingClientRect();
-        const last = buttons[2].getBoundingClientRect();
+        const last = buttons[1].getBoundingClientRect();
         const selected = tabs.querySelector('[aria-selected="true"]');
         const selectedStyle = getComputedStyle(selected);
         const inactiveStyle = getComputedStyle(buttons[1]);
@@ -1058,7 +1060,9 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
         const sidebarTabsMatch = ['.wr-builder-tabs', '.wr-inspector-tabs'].every(selector => {
           const group = document.querySelector(selector);
           const controls = [...(group?.querySelectorAll(':scope > button[role="tab"]') ?? [])];
-          if (!(group instanceof HTMLElement) || controls.length !== 2) return false;
+          const inspector = selector === '.wr-inspector-tabs';
+          if (!(group instanceof HTMLElement) || controls.length !== (inspector ? 3 : 2) ||
+            (inspector && controls[2]?.id !== 'wr-inspector-tab-nonvisual')) return false;
           const groupBounds = group.getBoundingClientRect();
           const active = controls.find(button => button.getAttribute('aria-selected') === 'true');
           if (!active) return false;
@@ -1066,13 +1070,11 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
           const content = group.nextElementSibling;
           if (!(content instanceof HTMLElement)) return false;
           const contentColor = getComputedStyle(content).backgroundColor;
-          const firstBounds = controls[0].getBoundingClientRect();
-          const secondBounds = controls[1].getBoundingClientRect();
-          return Math.abs(secondBounds.left - firstBounds.right) <= 1 &&
-            controls.every(button => {
+          return controls.every((button, index) => {
               const style = getComputedStyle(button);
               const bounds = button.getBoundingClientRect();
-              return bounds.height === 32 && Math.abs(bounds.bottom - groupBounds.bottom) < 0.1 &&
+              return (index === 0 || Math.abs(bounds.left - controls[index - 1].getBoundingClientRect().right) <= 1) &&
+                bounds.height === 32 && Math.abs(bounds.bottom - groupBounds.bottom) < 0.1 &&
                 parseFloat(style.borderTopLeftRadius) > 0 && parseFloat(style.borderTopRightRadius) > 0 &&
                 parseFloat(style.borderBottomLeftRadius) === 0 && parseFloat(style.borderBottomRightRadius) === 0;
             }) && activeStyle.backgroundColor === contentColor &&
@@ -1115,31 +1117,37 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
           tabs.querySelector('[aria-label="Design"][aria-selected="true"]') !== null &&
           document.querySelector('.wr-activity-bar [role="tab"]') === null;
       })()`,
-    'Design, Code and Nonvisual Components controls centered above the canvas',
+    'Design and Code centered above the canvas with Nonvisual Components in the right Inspector',
     (value) => value === true,
   );
   await window.webContents.executeJavaScript(
-    `document.querySelector('#wr-view-tab-design').focus()`,
+    `document.querySelector('.wr-inspector-tabs [aria-label="Properties"]').focus()`,
+    true,
+  );
+  const canvasBounds = await window.webContents.executeJavaScript(
+    `JSON.stringify(document.querySelector('.wr-designer-scroll').getBoundingClientRect().toJSON())`,
     true,
   );
   sendRendererKey(window, 'End');
   await waitForRendererResult(
     window,
-    `document.activeElement?.id === 'wr-view-tab-nonvisual' &&
+    `document.activeElement?.id === 'wr-inspector-tab-nonvisual' &&
       document.activeElement.getAttribute('aria-selected') === 'true' &&
-      document.querySelector('#wr-document-view-panel .wr-nonvisual-components') !== null &&
-      document.querySelector('.wr-designer-scroll') === null`,
-    'keyboard navigation to the dedicated Nonvisual Components tab',
+      document.querySelector('.wr-object-inspector-slot [role="tabpanel"][aria-labelledby="wr-inspector-tab-nonvisual"] .wr-nonvisual-components') !== null &&
+      document.querySelector('#wr-document-view-panel .wr-nonvisual-components') === null &&
+      document.querySelector('#wr-view-tab-design')?.getAttribute('aria-selected') === 'true' &&
+      JSON.stringify(document.querySelector('.wr-designer-scroll')?.getBoundingClientRect().toJSON()) === ${JSON.stringify(canvasBounds)}`,
+    'keyboard navigation to Nonvisual Components while the Design canvas stays visible',
     (value) => value === true,
   );
   sendRendererKey(window, 'Home');
   await waitForRendererResult(
     window,
-    `document.activeElement?.id === 'wr-view-tab-design' &&
+    `document.activeElement?.getAttribute('aria-label') === 'Properties' &&
       document.activeElement.getAttribute('aria-selected') === 'true' &&
       document.querySelector('.wr-designer-scroll') !== null &&
       document.querySelector('.wr-nonvisual-components') === null`,
-    'keyboard return to the full-height Design canvas',
+    'keyboard return to the Visual inspector tab',
     (value) => value === true,
   );
   smokeLog('renderer document view navigation passed');
@@ -1763,6 +1771,7 @@ dialog.querySelector('a.wr-about-website[href="https://webrad.atentor.com"]') !=
 websiteBounds !== undefined && addressBounds !== undefined &&
 Math.abs((websiteBounds.left + websiteBounds.right) - (addressBounds.left + addressBounds.right)) < 2 &&
 dialog.textContent.includes('Version ') && bounds !== undefined && bounds.width > 0 && bounds.height > 0 &&
+getComputedStyle(dialog).boxShadow === 'none' &&
 icon instanceof HTMLImageElement && icon.complete && icon.naturalWidth > 0 &&
 document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(document.activeElement);
 })()`,
@@ -1790,32 +1799,57 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
       const blank = dialog?.querySelector('input[value="blank"]');
       const template = dialog?.querySelector('input[value="aurora-workspace"]');
       const cards = [...(dialog?.querySelectorAll('.wr-project-template-grid .wr-project-template-card') ?? [])];
-      const themes = [...(dialog?.querySelectorAll('input[name="project-theme"]') ?? [])];
+      const theme = dialog?.querySelector('select[name="project-theme"]');
       const bounds = dialog?.getBoundingClientRect();
       const options = dialog?.querySelector('.wr-new-project-options');
+      const optionsBounds = options?.getBoundingClientRect();
       const details = dialog?.querySelector('.wr-new-project-details');
+      const detailsBounds = details?.getBoundingClientRect();
       const name = details?.querySelector('input[type="text"]');
       const actions = details?.querySelector('.wr-modal-actions')?.getBoundingClientRect();
       const nameBounds = name?.getBoundingClientRect();
-      return dialog?.querySelector('.wr-template-sidebar') !== null && dialog?.textContent?.includes('Examples & Tutorial') === true && blank instanceof HTMLInputElement && blank.checked && template instanceof HTMLInputElement
-        && dialog.textContent.includes('Learn WebRAD with editable examples')
-        && dialog.textContent.includes('API requests') && dialog.textContent.includes('13 pages') && dialog.textContent.includes('RestGO accounts')
-        && dialog.textContent.includes('reusable menus')
-        && dialog.querySelector('.wr-template-sidebar .wr-template-user') !== null
-        && cards.length === 2 && cards.every(card => card.getBoundingClientRect().width > 100)
-        && themes.length === 4 && themes.map(theme => theme.value).join(',') === 'aurora,prism,flat,webrad'
-        && themes[0].checked && dialog.querySelectorAll('.wr-project-theme-sample').length === 8
-        && dialog.querySelectorAll('.wr-project-template-preview[data-theme="aurora"]').length === 2
-        && options instanceof HTMLElement && getComputedStyle(options).overflowY === 'auto'
-        && details instanceof HTMLElement && !options.contains(details)
-        && name instanceof HTMLInputElement && name.getAttribute('aria-invalid') === 'false'
-        && bounds !== undefined && bounds.left >= 0 && bounds.right <= innerWidth
-        && bounds.top >= 0 && bounds.bottom <= innerHeight
-        && actions !== undefined && actions.height > 0 && actions.bottom <= bounds.bottom
-        && nameBounds !== undefined && nameBounds.top > bounds.top && nameBounds.bottom < actions.top
-        && dialog.contains(document.activeElement) && document.querySelector('.wr-ide-modal-host')?.inert === true;
+      const themeBounds = theme?.getBoundingClientRect();
+      const previewBounds = details?.querySelector('.wr-project-theme-preview')?.getBoundingClientRect();
+      if (!dialog || !bounds || !options || !optionsBounds || !detailsBounds ||
+          !actions || !nameBounds || !themeBounds || !previewBounds) return { mounted: false };
+      const templateText = dialog.textContent;
+      const themeValues = theme instanceof HTMLSelectElement ? Array.from(theme.options, option => option.value) : [];
+      const boxShadow = getComputedStyle(dialog).boxShadow;
+      const checks = {
+        shadowFree: boxShadow === 'none',
+        templates: blank instanceof HTMLInputElement && blank.checked && template instanceof HTMLInputElement &&
+          cards.length === 2 && cards.every(card => card.getBoundingClientRect().width > 100) &&
+          dialog.querySelector('.wr-template-sidebar .wr-template-user') !== null &&
+          ['Examples & Tutorial', 'Learn WebRAD with editable examples', 'API requests', '13 pages',
+            'RestGO accounts', 'reusable menus'].every(text => templateText.includes(text)),
+        combobox: theme instanceof HTMLSelectElement &&
+          theme.labels[0]?.querySelector('span')?.textContent === 'Application theme' &&
+          themeValues.join(',') === 'aurora,prism,flat,webrad,youtube' && theme.value === 'aurora',
+        previews: dialog.querySelectorAll('.wr-project-theme-sample').length === 2 &&
+          dialog.querySelectorAll('.wr-project-template-preview[data-theme="aurora"]').length === 2,
+        viewport: bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 &&
+          bounds.bottom <= innerHeight && bounds.width <= 600,
+        fullTemplates: getComputedStyle(options).overflowY === 'visible' &&
+          options.scrollHeight === options.clientHeight &&
+          cards.every(card => card.getBoundingClientRect().bottom <= optionsBounds.bottom) &&
+          optionsBounds.bottom <= detailsBounds.top,
+        enlargedThemePreview: previewBounds.height >= 58 && previewBounds.width >= 140 &&
+          previewBounds.left >= themeBounds.right && previewBounds.right <= detailsBounds.right &&
+          previewBounds.bottom < actions.top,
+        actions: actions.height > 0 && actions.bottom <= bounds.bottom,
+        fields: nameBounds.top > bounds.top && nameBounds.bottom < actions.top &&
+          themeBounds.height === nameBounds.height && themeBounds.bottom < actions.top &&
+          (innerWidth <= 480 ? themeBounds.top > nameBounds.bottom : Math.abs(themeBounds.top - nameBounds.top) < 1),
+        focus: name instanceof HTMLInputElement && name.getAttribute('aria-invalid') === 'false' &&
+          name === document.activeElement && document.querySelector('.wr-ide-modal-host')?.inert === true,
+      };
+      return Object.values(checks).every(Boolean) || {
+        checks, boxShadow, themeValues, viewport: [innerWidth, innerHeight], dialog: bounds.toJSON(),
+        options: optionsBounds.toJSON(), details: detailsBounds.toJSON(), preview: previewBounds.toJSON(),
+        name: nameBounds.toJSON(), theme: themeBounds.toJSON(), actions: actions.toJSON(),
+      };
     })()`,
-    'the accessible blank/template project chooser',
+    'the scroll-free project chooser with full template cards and a larger theme preview',
     (value) => value === true,
   );
   const flatProject = createProjectFromTemplate('FlatThemeSmoke', 'blank', 'flat').project;
@@ -1937,7 +1971,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     throw new Error('Examples & Tutorial did not wire its Floating Menu anchor and page links.');
   }
   smokeLog('renderer Aurora Floating Menu example passed: anchor button and project page link');
-  for (const themeId of ['prism', 'flat', 'webrad', 'aurora'] as const) {
+  for (const themeId of ['prism', 'flat', 'webrad', 'youtube', 'aurora'] as const) {
     for (const templateId of ['blank', 'aurora-workspace'] as const) {
       const project = createProjectFromTemplate('AlignmentSmoke', templateId, themeId).project;
       const button = project.styles.find(
@@ -1983,69 +2017,140 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
       ) {
         throw new Error('WebRAD buttons must distinguish pressed, hover and normal fills.');
       }
+      if (themeId === 'youtube') {
+        const colors = project.settings.themes.colors;
+        const defaultIcon = project.styles.find(
+          (style) => style.componentType === 'WebIcon' && style.preset === 'default',
+        );
+        const tonalIcon = project.styles.find(
+          (style) => style.name === YOUTUBE_STYLE_NAMES.tonalIcon,
+        );
+        const tonalChart = project.styles.find(
+          (style) => style.name === YOUTUBE_STYLE_NAMES.tonalCharts,
+        );
+        if (
+          defaultIcon?.states.base.textColor !== 'var(--wr-theme-text)' ||
+          tonalIcon?.states.hover.backgroundColor === undefined ||
+          tonalChart?.states.base.chartPointOpacity !== 30
+        ) {
+          throw new Error('YouTube must seed reusable icon and chart styles.');
+        }
+        const buttonFills = [button.states.base, button.states.hover, button.states.active].map(
+          (state) => state.backgroundColor,
+        );
+        if (
+          colors.background.light !== '#ffffff' ||
+          colors.background.dark !== '#0f0f0f' ||
+          colors.surface.dark !== '#272727' ||
+          colors.primary.light !== '#065fd4' ||
+          colors.primary.dark !== '#3ea6ff' ||
+          buttonFills.some((fill) => fill === undefined) ||
+          new Set(buttonFills).size !== 3
+        ) {
+          throw new Error(
+            'YouTube projects must materialize both palettes and three button fills.',
+          );
+        }
+        if (templateId === 'aurora-workspace') {
+          const menu = project.reusableElements
+            .find((definition) => definition.name === 'AuroraMenu')
+            ?.components.find((node) => node.type === 'WebMenu');
+          const { appearance, items } = parseWebMenuConfiguration(menu?.props.configuration);
+          if (
+            appearance.background !== 'var(--wr-theme-background)' ||
+            appearance.activeForeground !== 'var(--wr-theme-text)' ||
+            appearance.accent !== 'var(--wr-theme-text-muted)' ||
+            items[2]?.icon !== 'chart-no-axes-column'
+          ) {
+            throw new Error('The YouTube tutorial menu must use neutral project colors.');
+          }
+          const data = project.pages.find((page) => page.name === 'Data');
+          const line = data?.components.find((node) => node.name === 'ProjectsChart');
+          const bars = data?.components.find((node) => node.name === 'ProjectsBarChart');
+          const favorite = project.pages
+            .find((page) => page.name === 'Media')
+            ?.components.find((node) => node.name === 'FavoriteIcon');
+          const lineConfig = ChartsConfigurationSchema.parse(line?.props.chartsConfig);
+          const barConfig = ChartsConfigurationSchema.parse(bars?.props.chartsConfig);
+          if (
+            lineConfig.type !== 'line' ||
+            barConfig.type !== 'bar' ||
+            barConfig.series[0]?.color !== '#615bff' ||
+            bars?.styleId !== tonalChart.id ||
+            favorite?.styleId !== tonalIcon.id
+          ) {
+            throw new Error(
+              'The YouTube tutorial must demonstrate both chart plots and the icon style.',
+            );
+          }
+        }
+      }
       const card = project.styles.find(
         (style) => style.componentType === 'WebPanel' && style.preset === 'default',
       );
       const grid = project.styles.find(
         (style) => style.componentType === 'WebDataGrid' && style.preset === 'default',
       );
-      for (const radius of [
-        button.states.base.borderRadius,
-        card?.states.base.borderRadius,
-        grid?.states.base.dataGridButtonBorderRadius,
-      ]) {
+      for (const [radius, youtubeRadius] of [
+        [button.states.base.borderRadius, 24],
+        [card?.states.base.borderRadius, 12],
+        [grid?.states.base.dataGridButtonBorderRadius, 18],
+      ] as const) {
         if (
           typeof radius !== 'object' ||
           !('value' in radius) ||
-          radius.value !== 8 ||
+          radius.value !== (themeId === 'youtube' ? youtubeRadius : 8) ||
           radius.unit !== 'px'
         ) {
-          throw new Error('All project templates must give cards and buttons 8px corners.');
+          throw new Error(
+            'Project templates must use the card and button radii of the selected preset.',
+          );
         }
       }
     }
-    await clickRendererControl(
-      window,
-      `input[name="project-theme"][value="${themeId}"]`,
-      `${themeId} application theme`,
-    );
-    await waitForRendererResult(
-      window,
-      `(() => {
-        const theme = document.querySelector('input[name="project-theme"][value="${themeId}"]');
-        const samples = [...(theme?.closest('label')?.querySelectorAll('.wr-project-theme-sample') ?? [])];
-        const surfaces = samples.map(sample => sample.querySelector('.wr-project-theme-surface'));
-        return theme?.checked === true && samples.length === 2
-          && samples[0].textContent.includes('Light') && samples[1].textContent.includes('Dark')
-          && getComputedStyle(samples[0]).color !== getComputedStyle(samples[1]).color
-          && surfaces.every(surface => surface instanceof HTMLElement && surface.getBoundingClientRect().width > 20)
-          && (!['flat', 'webrad'].includes(${JSON.stringify(themeId)}) || surfaces.every(surface => getComputedStyle(surface).boxShadow === 'none'))
-          && surfaces.every(surface => getComputedStyle(surface).borderRadius === '8px')
-          && (${JSON.stringify(themeId)} !== 'webrad' || getComputedStyle(samples[1]).backgroundColor === 'rgb(30, 30, 30)');
-      })()`,
-      'the selected application theme with Light and Dark samples',
-      (value) => value === true,
-    );
+    await window.webContents.executeJavaScript(`(() => {
+      const select = document.querySelector('.wr-project-creation-dialog select[name="project-theme"]');
+      if (!(select instanceof HTMLSelectElement) || select.disabled) {
+        throw new Error('Missing enabled Application theme combobox.');
+      }
+      select.focus();
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${JSON.stringify(themeId)});
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
     await waitForRendererResult(
       window,
       `(() => {
         const dialog = document.querySelector('.wr-project-creation-dialog');
-        const theme = dialog?.querySelector('input[name="project-theme"]:checked');
+        const theme = dialog?.querySelector('select[name="project-theme"]');
         const previews = [...(dialog?.querySelectorAll('.wr-project-template-preview') ?? [])];
-        const samples = [...(theme?.closest('label')?.querySelectorAll('.wr-project-theme-sample') ?? [])];
+        const themePreview = dialog?.querySelector('.wr-project-theme-preview');
+        const samples = [...(themePreview?.querySelectorAll('.wr-project-theme-sample') ?? [])];
         const surfaces = samples.map(sample => sample.querySelector('.wr-project-theme-surface'));
         const sample = surfaces[0]?.querySelector('i');
         const user = dialog?.querySelector('.wr-template-user');
         const options = dialog?.querySelector('.wr-new-project-options');
         const details = dialog?.querySelector('.wr-new-project-details')?.getBoundingClientRect();
         const actions = dialog?.querySelector('.wr-modal-actions')?.getBoundingClientRect();
-        if (!(options instanceof HTMLElement) || !(sample instanceof HTMLElement) || !(user instanceof HTMLElement)) return false;
-        options.scrollTop = options.scrollHeight;
+        if (!(options instanceof HTMLElement) || !(sample instanceof HTMLElement) || !(user instanceof HTMLElement)
+          || theme?.value !== ${JSON.stringify(themeId)} || themePreview?.dataset.theme !== theme.value
+          || samples.length !== 2 || surfaces.some(surface => !(surface instanceof HTMLElement))) return false;
         return previews.length === 2 && previews.every(preview => preview.dataset.theme === theme.value)
+          && options.scrollHeight === options.clientHeight
+          && samples[0].textContent.includes('Light') && samples[1].textContent.includes('Dark')
+          && getComputedStyle(samples[0]).color !== getComputedStyle(samples[1]).color
+          && surfaces.every(surface => surface.getBoundingClientRect().width > 20 && getComputedStyle(surface).borderRadius === '8px')
+          && (!['flat', 'webrad', 'youtube'].includes(theme.value) || surfaces.every(surface => getComputedStyle(surface).boxShadow === 'none'))
+          && (theme.value !== 'webrad' || getComputedStyle(samples[1]).backgroundColor === 'rgb(30, 30, 30)')
+          && (theme.value !== 'youtube' || (
+            getComputedStyle(samples[0]).backgroundColor === 'rgb(255, 255, 255)'
+            && getComputedStyle(samples[1]).backgroundColor === 'rgb(15, 15, 15)'
+            && getComputedStyle(surfaces[1]).backgroundColor === 'rgb(39, 39, 39)'
+            && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(62, 166, 255)'
+            && getComputedStyle(dialog.querySelector('.wr-template-hero i')).backgroundColor === 'rgb(204, 0, 39)'
+          ))
           && getComputedStyle(user).backgroundColor === getComputedStyle(sample).backgroundColor
           && (theme.value !== 'flat' || (
-            surfaces.every(surface => surface instanceof HTMLElement && getComputedStyle(surface).borderRadius === '8px')
-            && previews.every(preview => getComputedStyle(preview).getPropertyValue('--wr-template-radius').trim() === '8px')
+            previews.every(preview => getComputedStyle(preview).getPropertyValue('--wr-template-radius').trim() === '8px')
             && getComputedStyle(sample).backgroundColor === 'rgb(55, 119, 218)'
             && getComputedStyle(surfaces[0].querySelectorAll('i')[1]).backgroundColor === 'rgb(0, 133, 119)'
             && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(55, 119, 218)'
@@ -2057,7 +2162,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
           && details !== undefined && actions !== undefined && actions.height > 0
           && details.top >= 0 && details.bottom <= innerHeight && actions.bottom <= details.bottom;
       })()`,
-      'template previews following the theme with visible creation actions after scrolling',
+      `the ${themeId} combobox selection, updated theme previews and visible creation actions`,
       (value) => value === true,
     );
   }
@@ -2091,7 +2196,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     (value) => value === true,
   );
   smokeLog(
-    'renderer New Project template chooser passed: blank and Aurora Workspace / all visual components / Default styles / vertical left sidebar / progress bars, rings and circles / visible user profile / Nonvisual and PokeAPI / RestGO account lifecycle / shared AuroraMenu / Aurora, Prism, Flat and WebRAD Light/Dark themes / WebRAD square controls / theme-aware previews / fixed creation actions / HTML example / Flat white and graphite surfaces, softer blue and 8px cards/buttons / Flat brighter blue hover / centered template buttons / all-theme Roboto 15px normal button text and 22px icons / Prism brighter hover / WebRAD pressed state',
+    'renderer New Project template chooser passed: blank and Aurora Workspace / all visual components / Default styles / vertical left sidebar / progress bars, rings and circles / visible user profile / Nonvisual and PokeAPI / RestGO account lifecycle / shared AuroraMenu / Aurora, Prism, Flat, WebRAD and YouTube Light/Dark themes / WebRAD square controls / theme-aware previews / visible creation actions / HTML example / Flat white and graphite surfaces, softer blue and 8px cards/buttons / Flat brighter blue hover / centered template buttons / all-theme Roboto 15px normal button text and 22px icons / Prism brighter hover / WebRAD pressed state / scroll-free templates, enlarged theme preview and theme combobox / YouTube rounded controls',
   );
 
   if (smokeProjectPath === undefined) return;

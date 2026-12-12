@@ -254,6 +254,39 @@ function normalizeMenuDefaultShadow(styles: readonly unknown[]): readonly unknow
   });
 }
 
+/** Update the original Page Tabs fill and outline. */
+function normalizePageTabsDefaultPaint(styles: readonly unknown[]): readonly unknown[] {
+  return styles.map((style) => {
+    if (
+      !isDefaultStyleForComponent(style, 'WebPageTabs') ||
+      !isRecord(style) ||
+      !isRecord(style.states)
+    )
+      return style;
+    const base = style.states.base;
+    if (!isRecord(base)) return style;
+    const hadDefaultFill =
+      base.backgroundColor === 'var(--wr-theme-surface)' && base.backgroundGradient === undefined;
+    const hadDefaultBorder =
+      base.borderColor === 'var(--wr-theme-border)' &&
+      base.borderStyle === 'solid' &&
+      base.borderGradient === undefined &&
+      isRecord(base.borderWidth) &&
+      base.borderWidth.value === 1 &&
+      base.borderWidth.unit === 'px';
+    if (!hadDefaultFill && !hadDefaultBorder) return style;
+
+    const updated = { ...base };
+    if (hadDefaultFill) updated.backgroundColor = 'transparent';
+    if (hadDefaultBorder) {
+      delete updated.borderColor;
+      delete updated.borderWidth;
+      delete updated.borderStyle;
+    }
+    return { ...style, states: { ...style.states, base: updated } };
+  });
+}
+
 /** Adopt Roboto for generic default fonts while retaining explicit font choices. */
 function normalizeDefaultStyleFonts(styles: readonly unknown[]): readonly unknown[] {
   return styles.map((style) => {
@@ -453,15 +486,14 @@ function materializeProjectDefaults(input: unknown): unknown {
       ['WebToast'],
       palette.success ? palette.data : [],
     ).styles;
-    styles = normalizeDefaultStyleFonts(
-      materializeComponentDefaultStyle(
-        candidate.id,
-        messageDialogStyles,
-        'WebPageTabs',
-        ['WebProgressBar'],
-        palette.success ? palette.data : [],
-      ).styles,
-    );
+    const pageTabsStyles = materializeComponentDefaultStyle(
+      candidate.id,
+      messageDialogStyles,
+      'WebPageTabs',
+      ['WebProgressBar'],
+      palette.success ? palette.data : [],
+    ).styles;
+    styles = normalizeDefaultStyleFonts(normalizePageTabsDefaultPaint(pageTabsStyles));
   }
   const applicationName =
     typeof candidate.name === 'string' ? candidate.name : DEFAULT_PROJECT_SETTINGS.applicationName;

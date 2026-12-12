@@ -85,7 +85,7 @@ function line(
   y1: number,
   x2: number,
   y2: number,
-  opacity = 0.12,
+  baseline = false,
 ): void {
   root.append(
     svgElement(root.ownerDocument, 'line', {
@@ -93,8 +93,9 @@ function line(
       y1,
       x2,
       y2,
-      stroke: 'currentColor',
-      'stroke-opacity': opacity,
+      stroke: baseline
+        ? 'color-mix(in srgb, var(--wr-chart-grid-color, transparent) 76%, currentColor)'
+        : 'var(--wr-chart-grid-color, color-mix(in srgb, currentColor 12%, transparent))',
       'stroke-width': 1,
     }),
   );
@@ -266,11 +267,15 @@ function drawCartesian(
       shorten(formatAxisValue(value, unit, configuration), 13),
       horizontal ? position : area.x - 10,
       horizontal ? area.y + area.height + 23 : position + 4,
-      { 'text-anchor': horizontal ? 'middle' : 'end', opacity: 0.62, 'font-size': 10 },
+      {
+        'text-anchor': horizontal ? 'middle' : 'end',
+        fill: 'var(--wr-chart-axis-color, color-mix(in srgb, currentColor 62%, transparent))',
+        'font-size': 10,
+      },
     );
   }
-  if (horizontal) line(root, zero, area.y, zero, area.y + area.height, 0.24);
-  else line(root, area.x, zero, area.x + area.width, zero, 0.24);
+  if (horizontal) line(root, zero, area.y, zero, area.y + area.height, true);
+  else line(root, area.x, zero, area.x + area.width, zero, true);
   const slot = (horizontal ? area.height : area.width) / labels.length;
   const labelCapacity = Math.max(
     2,
@@ -285,7 +290,11 @@ function drawCartesian(
       shorten(category.label, horizontal ? 15 : Math.max(4, Math.floor((slot * labelEvery) / 7))),
       horizontal ? area.x - 10 : position,
       horizontal ? position + 4 : area.y + area.height + 23,
-      { 'text-anchor': horizontal ? 'end' : 'middle', opacity: 0.72, 'font-size': 10 },
+      {
+        'text-anchor': horizontal ? 'end' : 'middle',
+        fill: 'var(--wr-chart-axis-color, color-mix(in srgb, currentColor 72%, transparent))',
+        'font-size': 10,
+      },
     );
   });
   const positives = new Map<string, number>();
@@ -373,7 +382,7 @@ function drawCartesian(
           d: path,
           fill: 'none',
           stroke: series.color,
-          'stroke-width': 2.5,
+          'stroke-width': 'var(--wr-chart-line-width, 2.5px)',
           'stroke-linejoin': 'round',
         }),
       );
@@ -389,6 +398,7 @@ function drawCartesian(
           'stroke-opacity': 0.2,
           'stroke-width': 1.5,
         });
+        circle.classList.add('wr-chart-line-point');
         activate(circle, series, mark.point, mark.index, configuration, options);
         root.append(circle);
         if (configuration.showLabels)
@@ -591,8 +601,7 @@ function drawRadar(
         svgElement(root.ownerDocument, 'polygon', {
           points: vertices.map((point) => point.join(',')).join(' '),
           fill: 'none',
-          stroke: 'currentColor',
-          'stroke-opacity': 0.12,
+          stroke: 'var(--wr-chart-grid-color, color-mix(in srgb, currentColor 12%, transparent))',
         }),
       );
     }
@@ -604,7 +613,7 @@ function drawRadar(
     text(root, shorten(category.label, 18), label[0], label[1] + 3, {
       'text-anchor': label[0] < cx - 4 ? 'end' : label[0] > cx + 4 ? 'start' : 'middle',
       'font-size': 10,
-      opacity: 0.72,
+      fill: 'var(--wr-chart-axis-color, color-mix(in srgb, currentColor 72%, transparent))',
     });
   });
   if (minimum < 0)
@@ -706,7 +715,9 @@ export function renderChartsSvg(
   root.style.overflow = 'hidden';
   const stylesheet = svgElement(document, 'style');
   stylesheet.textContent =
-    '.wr-charts-svg [role="button"]:focus-visible{outline:none;stroke:currentColor;stroke-width:3;paint-order:stroke fill}.wr-charts-svg [role="button"]:hover{opacity:.8}';
+    '.wr-charts-svg [role="button"]:focus-visible{outline:none;stroke:currentColor;stroke-width:3;paint-order:stroke fill}' +
+    '.wr-charts-svg [role="button"]:hover{opacity:.8}' +
+    '.wr-charts-svg .wr-chart-line-point:not(:hover,:focus-visible){opacity:var(--wr-chart-point-opacity,1)}';
   root.append(stylesheet);
   let headerHeight = 12;
   if (configuration.title) {

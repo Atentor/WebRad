@@ -880,6 +880,16 @@ export function resolveStylePropertyCandidate(
       return cssVariableClass('--wr-line-icon-color', cssColorValue(value));
     case 'lineContentGap':
       return cssVariableClass('--wr-line-content-gap', cssLengthValue(value));
+    case 'chartGridColor':
+      return cssVariableClass('--wr-chart-grid-color', cssColorValue(value));
+    case 'chartAxisColor':
+      return cssVariableClass('--wr-chart-axis-color', cssColorValue(value));
+    case 'chartLineWidth':
+      return cssVariableClass('--wr-chart-line-width', cssLengthValue(value));
+    case 'chartPointOpacity':
+      return typeof value === 'number' && Number.isFinite(value)
+        ? cssVariableClass('--wr-chart-point-opacity', `${String(value)}%`)
+        : undefined;
     case 'progressColor':
       return cssVariableClass('--wr-progress-color', cssColorValue(value));
     case 'toastSucessBackgroundColor':
@@ -1786,7 +1796,7 @@ ${WEB_LOGIN_CSS}
   background: transparent;
   box-shadow: inset 0 -1px 0 var(--wr-tabs-line-color, var(--wr-theme-border, #cbd5e1));
 }
-.wr-page-tabs-strip:empty { display: none; }
+.wr-page-tabs-strip:not(:has(> .wr-page-tabs-tab:not([hidden]))) { display: none; }
 .wr-page-tabs-tab {
   display: flex; flex: none; align-items: center; min-width: 0; max-width: min(100%, 18rem);
   border-radius: var(--wr-square-radius, 6px) var(--wr-square-radius, 6px) 0 0;
@@ -1798,7 +1808,7 @@ ${WEB_LOGIN_CSS}
 .wr-page-tabs-tab[data-webrad-active='true'] {
   border-bottom-color: var(--wr-tabs-active-color, var(--wr-theme-primary, #2563eb));
   color: var(--wr-tabs-active-color, var(--wr-theme-primary, #2563eb));
-  background: color-mix(in srgb, currentColor 10%, var(--wr-theme-surface, Canvas));
+  background: transparent;
 }
 .wr-page-tabs-label, .wr-page-tabs-close { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .wr-page-tabs-label:focus-visible, .wr-page-tabs-close:focus-visible { outline: 2px solid var(--wr-tabs-active-color, var(--wr-theme-primary, #2563eb)); outline-offset: -2px; }
@@ -1814,7 +1824,7 @@ ${WEB_LOGIN_CSS}
   padding: 0 6px 6px;
   box-shadow: inset 0 1px 0 var(--wr-tabs-line-color, var(--wr-theme-border, #cbd5e1));
 }
-.wr-webpagetabs[data-tab-position='bottom'] .wr-page-tabs-tab {
+.wr-webpagetabs[data-tab-position='bottom'] > .wr-page-tabs-strip > .wr-page-tabs-tab {
   border-radius: 0 0 var(--wr-square-radius, 6px) var(--wr-square-radius, 6px);
   border-top: var(--wr-tabs-indicator-thickness, 2px) solid transparent;
   border-bottom: 0;
@@ -1828,25 +1838,30 @@ ${WEB_LOGIN_CSS}
 .wr-webpagetabs[data-tab-position='right'] > .wr-page-tabs-strip {
   box-shadow: inset 1px 0 0 var(--wr-tabs-line-color, var(--wr-theme-border, #cbd5e1));
 }
-.wr-webpagetabs:is([data-tab-position='left'], [data-tab-position='right']) .wr-page-tabs-tab {
+.wr-webpagetabs:is([data-tab-position='left'], [data-tab-position='right']) > .wr-page-tabs-strip > .wr-page-tabs-tab {
   max-width: 100%; border-radius: var(--wr-square-radius, 6px);
   border: 0; border-inline-start: var(--wr-tabs-indicator-thickness, 2px) solid transparent;
 }
-.wr-webpagetabs[data-tab-position='bottom'] .wr-page-tabs-tab[data-webrad-active='true'] {
+.wr-webpagetabs[data-tab-position='bottom'] > .wr-page-tabs-strip > .wr-page-tabs-tab[data-webrad-active='true'] {
   border-top-color: currentColor;
 }
-.wr-webpagetabs:is([data-tab-position='left'], [data-tab-position='right']) .wr-page-tabs-tab[data-webrad-active='true'] {
+.wr-webpagetabs:is([data-tab-position='left'], [data-tab-position='right']) > .wr-page-tabs-strip > .wr-page-tabs-tab[data-webrad-active='true'] {
   border-inline-start-color: currentColor;
 }
 .wr-webpagetabs[data-tab-alignment='center'] > .wr-page-tabs-strip { justify-content: safe center; }
 .wr-webpagetabs[data-tab-alignment='end'] > .wr-page-tabs-strip { justify-content: safe end; }
 .wr-webpagetabs[data-tab-alignment='stretch'] > .wr-page-tabs-strip > .wr-page-tabs-tab { flex-grow: 1; max-width: 100%; }
 .wr-page-tabs-label { flex-grow: 1; }
-.wr-webpagetabs[data-tab-density='compact'] .wr-page-tabs-label { min-height: 28px; padding: 4px 8px; }
-.wr-page-tabs-body { position: relative; flex: 1; min-width: 0; min-height: 0; }
-.wr-page-tabs-panel { position: absolute; inset: 0; overflow: auto; }
+.wr-webpagetabs[data-tab-density='compact'] > .wr-page-tabs-strip > .wr-page-tabs-tab > .wr-page-tabs-label { min-height: 28px; padding: 4px 8px; }
+/* The active panel contributes to fit-content and can also shrink to a bounded tab body. */
+.wr-page-tabs-body {
+  position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.wr-page-tabs-panel { position: relative; min-width: 0; min-height: 0; overflow: auto; }
 .wr-page-tabs-panel[hidden] { display: none; }
-/* A page paints a viewport-sized fixed background; inside a tab it must stay within the page. */
+/* The tab panel owns overflow and the embedded background stays inside the page. */
+.wr-page-tabs-panel > .wr-webpage[data-webrad-page-id] { overflow: visible; }
 .wr-page-tabs-panel > .wr-webpage[data-webrad-page-id]::before { position: absolute; }
 
 .wr-data-grid-toggle { display: inline-block; width: 48px; height: 24px; vertical-align: middle; margin: 0; border-radius: var(--wr-square-radius, 6px); background: linear-gradient(to bottom, var(--wr-theme-surface-muted, #e2e8f0), var(--wr-theme-border, #cbd5e1)); border-color: var(--wr-theme-border, #bfdbfe); }

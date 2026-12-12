@@ -1,6 +1,6 @@
 # Project fonts
 
-Every built-in Default style uses Roboto in its base state across all four
+Every built-in Default style uses Roboto in its base state across all
 application theme presets. When opening
 an existing project, protected Default styles with an omitted or generic `sans`
 base font adopt `roboto`; explicit alternative families, interaction-state
