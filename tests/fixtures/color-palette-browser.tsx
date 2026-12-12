@@ -231,7 +231,6 @@ async function smoke(): Promise<void> {
   await textButton('Apply changes');
   await click('Predefined colors for Background Color color picker');
   await click('Use theme Aurora Blue for Background Color color picker');
-  await textButton('All properties');
   const textCategory = document.querySelector<HTMLButtonElement>(
     '.wr-style-category-summary[aria-label^="Text,"]',
   )!;
@@ -290,7 +289,6 @@ async function smoke(): Promise<void> {
   await setHex('Color aurora-blue name', 'Rose');
   await setHex('light aurora-blue value', '#e11d48');
   await textButton('Save themes');
-  await textButton('All properties');
   const updatedAppearance = document.querySelector<HTMLButtonElement>(
     '.wr-style-category-summary[aria-label^="Appearance,"]',
   )!;

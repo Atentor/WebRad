@@ -98,7 +98,7 @@ describe('StylesWorkspace', () => {
     expect(screen.getByText('No styles yet')).toBeDefined();
   });
 
-  it('offers every registered visual type, including Page, and excludes nonvisual types', async () => {
+  it('offers only registered visual types that support styles', async () => {
     const user = userEvent.setup();
     render(
       <StylesWorkspace
@@ -116,6 +116,7 @@ describe('StylesWorkspace', () => {
     expect(labels).toContain('Page');
     expect(labels).toContain('Button');
     expect(labels).toContain('Popup');
+    expect(labels).not.toContain('Group');
     expect(labels).not.toContain('API Client');
   });
 
@@ -402,7 +403,7 @@ describe('StylesWorkspace', () => {
     expect(onUpdateStyle).not.toHaveBeenCalled();
   });
 
-  it('passes registered essentials into the editor and saves property changes in the selected style state', async () => {
+  it('shows the full catalog with custom registry metadata and saves changes in the selected state', async () => {
     const user = userEvent.setup();
     const style = createComponentStyle('Custom Essentials', 'WebButton', {
       idFactory: () => 'custom-essentials',
@@ -424,14 +425,15 @@ describe('StylesWorkspace', () => {
         onDeleteStyle={vi.fn()}
       />,
     );
-    expect(screen.getByLabelText('Configure Rotate')).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^Appearance,/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Appearance,/ })).toBeDefined();
     await user.click(screen.getByRole('tab', { name: 'Hover' }));
+    await user.click(screen.getByRole('button', { name: /^Motion,/ }));
+    const configureRotate = screen.getByLabelText('Configure Rotate');
     expect(
       screen.getByRole('button', { name: 'Set Rotate' }).getAttribute('data-style-inherited-from'),
     ).toBe('Shared / Base');
     expect(screen.getByRole('button', { name: 'Set Rotate' }).textContent).toContain('15');
-    await user.click(screen.getByLabelText('Configure Rotate'));
+    await user.click(configureRotate);
     expect(onUpdateStyle).toHaveBeenCalledWith({
       ...style,
       states: { ...style.states, hover: { rotate: 15 } },

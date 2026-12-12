@@ -16,6 +16,7 @@ import {
 } from '@webrad/project-model';
 import { resolveComponentStylePreviewClassName } from '@webrad/runtime/visual';
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
+import { ComponentIcon } from './ComponentIcon';
 import { Icon } from './Icon';
 import { VisualStyleEditor } from './VisualStyleEditor';
 import { StylesThemesPanel } from './StylesThemesPanel';
@@ -49,8 +50,6 @@ const STYLE_STATES: readonly StyleStateDefinition[] = [
     label: 'Disabled',
   },
 ] as const;
-
-const DEFAULT_STYLE_STATE = STYLE_STATES[0]!;
 
 function createPreviewProps(
   componentType: string,
@@ -130,7 +129,7 @@ function componentGlyph(definition: ComponentDefinition | undefined): ReactEleme
       data-icon={definition?.icon ?? 'component-unknown'}
       aria-hidden="true"
     >
-      {(definition?.palette.caption ?? '?').slice(0, 1).toLocaleUpperCase()}
+      <ComponentIcon icon={definition?.icon} />
     </span>
   );
 }
@@ -163,9 +162,12 @@ function StyleNameEditor({ style, styles, onCommit }: StyleNameEditorProps): Rea
 
   return (
     <div className="wr-style-name-field">
-      <label htmlFor={`style-name-${style.id}`}>Style name</label>
+      <Icon name="edit" />
       <input
-        id={`style-name-${style.id}`}
+        aria-label="Style name"
+        title="Rename style"
+        aria-invalid={error !== null || undefined}
+        aria-describedby={error !== null ? `style-name-error-${style.id}` : undefined}
         value={draft}
         spellCheck={false}
         onChange={(event) => {
@@ -195,7 +197,11 @@ function StyleNameEditor({ style, styles, onCommit }: StyleNameEditorProps): Rea
           }
         }}
       />
-      {error !== null && <small role="alert">{error}</small>}
+      {error !== null && (
+        <small id={`style-name-error-${style.id}`} role="alert">
+          {error}
+        </small>
+      )}
     </div>
   );
 }
@@ -251,8 +257,6 @@ export function StylesWorkspace({
   const selectedStyle = visibleStyles.find((style) => style.id === selectedId) ?? visibleStyles[0];
   const selectedDefinition =
     selectedStyle === undefined ? undefined : registry.get(selectedStyle.componentType);
-  const activeStateDefinition =
-    STYLE_STATES.find((state) => state.key === activeState) ?? DEFAULT_STYLE_STATE;
   const [previewChoiceValue, setPreviewChoiceValue] = useState('');
   const previewChoice = selectedDefinition?.styleEditor?.previewChoice;
   const previewOption =
@@ -281,7 +285,9 @@ export function StylesWorkspace({
   const beginCreate = (): void => {
     setEditLayer('shared');
     setEditingThemes(false);
-    const definition = registry.get(selectedComponentType ?? draftType) ?? visualDefinitions[0];
+    const definition =
+      visualDefinitions.find(({ type }) => type === (selectedComponentType ?? draftType)) ??
+      visualDefinitions[0];
     const componentType = definition?.type ?? '';
     setDraftType(componentType);
     setDraftName(suggestedStyleName(definition, styles));
@@ -335,28 +341,10 @@ export function StylesWorkspace({
         <style data-webrad-project-styles>{compiledCss}</style>
         <style data-webrad-project-themes>{projectThemeCss(themes, { layered: true })}</style>
         <SharedComponentStyles />
-        <div className="wr-styles-theme-toolbar">
-          <span>Application appearance</span>
-          <label>
-            Preview theme
-            <select
-              aria-label="Styles preview theme"
-              value={previewTheme}
-              onChange={(event) => changePreviewTheme(event.target.value as ResolvedThemeMode)}
-            >
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-        </div>
-
         <div className="wr-styles-body">
           <aside className="wr-style-library" aria-label="Style library">
             <div className="wr-style-section-heading">
-              <div>
-                <span>Project</span>
-                <h2>Style library</h2>
-              </div>
+              <h2>Style library</h2>
               <button type="button" onClick={beginCreate} disabled={visualDefinitions.length === 0}>
                 <Icon name="add" />
                 New style
@@ -377,12 +365,10 @@ export function StylesWorkspace({
                 >
                   <Icon name="palette" />
                   <span>Themes</span>
-                  <small>Light / Dark</small>
                 </button>
               )}
               {creating && (
                 <form className="wr-style-create-form" onSubmit={submitCreate}>
-                  <strong>Create style</strong>
                   <label htmlFor={createTypeId}>Component type</label>
                   <select
                     id={createTypeId}
@@ -428,16 +414,12 @@ export function StylesWorkspace({
               )}
 
               {visibleStyles.length === 0 && !creating ? (
-                <div className="wr-style-library-empty">
-                  <Icon name="layers" />
-                  <strong>No styles yet</strong>
-                  <p>Create a reusable style for the selected component type.</p>
-                </div>
+                <p className="wr-style-library-empty">No styles yet</p>
               ) : (
                 <div className="wr-style-list" role="listbox" aria-label="Project styles">
                   {visibleStyles.map((style) => {
                     const definition = registry.get(style.componentType);
-                    const selected = selectedStyle?.id === style.id;
+                    const selected = !editingThemes && selectedStyle?.id === style.id;
                     return (
                       <button
                         type="button"
@@ -455,10 +437,9 @@ export function StylesWorkspace({
                         {componentGlyph(definition)}
                         <span>
                           <strong>{style.name}</strong>
-                          <small>
-                            {style.preset === 'default' ? 'Default · ' : ''}
-                            {definition?.displayName ?? style.componentType}
-                          </small>
+                          {selectedComponentType === undefined && (
+                            <small>{definition?.displayName ?? style.componentType}</small>
+                          )}
                         </span>
                       </button>
                     );
@@ -477,19 +458,7 @@ export function StylesWorkspace({
               />
             ) : selectedStyle === undefined ? (
               <div className="wr-style-configurator-empty">
-                <Icon name="style" />
-                <h2>Create your first component style</h2>
-                <p>
-                  Choose a component type, customize its visual states, then assign the style from
-                  the Object Inspector.
-                </p>
-                <button
-                  type="button"
-                  onClick={beginCreate}
-                  disabled={visualDefinitions.length === 0}
-                >
-                  New style
-                </button>
+                <p>Select a style or create one in the library.</p>
               </div>
             ) : (
               <>
@@ -519,7 +488,6 @@ export function StylesWorkspace({
                         }}
                       >
                         <Icon name="copy" />
-                        Duplicate
                       </button>
                     )}
                     <button
@@ -543,35 +511,39 @@ export function StylesWorkspace({
                   </div>
                 </div>
 
-                <div className="wr-style-state-strip" role="tablist" aria-label="Style states">
-                  {STYLE_STATES.map((state) => (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-label={state.label}
-                      aria-selected={activeState === state.key}
-                      className={activeState === state.key ? 'active' : ''}
-                      key={state.key}
-                      onClick={() => setActiveState(state.key)}
-                    >
-                      {state.label}
-                      {Object.keys(
-                        editLayer === 'shared'
-                          ? selectedStyle.states[state.key]
-                          : (selectedStyle.themeOverrides?.[editLayer]?.[state.key] ?? {}),
-                      ).length > 0 && (
-                        <span title={`${state.label} configured`} aria-hidden="true" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="wr-style-editor-layout">
+                <div className="wr-style-context-bar">
+                  <div className="wr-style-state-strip" role="tablist" aria-label="Style states">
+                    {STYLE_STATES.map((state) => (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-label={state.label}
+                        aria-selected={activeState === state.key}
+                        className={activeState === state.key ? 'active' : ''}
+                        key={state.key}
+                        onClick={() => setActiveState(state.key)}
+                      >
+                        {state.label}
+                        {Object.keys(
+                          editLayer === 'shared'
+                            ? selectedStyle.states[state.key]
+                            : (selectedStyle.themeOverrides?.[editLayer]?.[state.key] ?? {}),
+                        ).length > 0 && (
+                          <span title={`${state.label} configured`} aria-hidden="true" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
                   <div className="wr-style-theme-layer">
                     <label>
                       Edit values
                       <select
                         aria-label="Style theme layer"
+                        title={
+                          editLayer === 'shared'
+                            ? 'Shared values apply to both themes.'
+                            : 'Clear a value to inherit it from Shared.'
+                        }
                         value={editLayer}
                         onChange={(event) => {
                           const value = event.target.value as typeof editLayer;
@@ -584,12 +556,10 @@ export function StylesWorkspace({
                         <option value="dark">Dark overrides</option>
                       </select>
                     </label>
-                    <span>
-                      {editLayer === 'shared'
-                        ? 'Shared values apply to both themes.'
-                        : 'Configured values override Shared. Clear a value to inherit it.'}
-                    </span>
                   </div>
+                </div>
+
+                <div className="wr-style-editor-layout">
                   <VisualStyleEditor
                     key={`${selectedStyle.id}-${activeState}-${editLayer}`}
                     componentType={selectedStyle.componentType}
@@ -626,7 +596,6 @@ export function StylesWorkspace({
                             }),
                       })
                     }
-                    registry={registry}
                   />
 
                   <section
@@ -634,10 +603,19 @@ export function StylesWorkspace({
                     aria-label="Component style preview"
                   >
                     <div className="wr-style-preview-heading">
-                      <div>
-                        <span>Live preview</span>
-                        <h3>{selectedDefinition?.displayName ?? selectedStyle.componentType}</h3>
-                      </div>
+                      <h3>Preview</h3>
+                      <select
+                        className="wr-style-preview-theme"
+                        aria-label="Styles preview theme"
+                        title="Preview theme"
+                        value={previewTheme}
+                        onChange={(event) =>
+                          changePreviewTheme(event.target.value as ResolvedThemeMode)
+                        }
+                      >
+                        <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                      </select>
                       {previewChoice !== undefined && previewOption !== undefined && (
                         <select
                           className="wr-style-preview-choice"
@@ -652,7 +630,6 @@ export function StylesWorkspace({
                           ))}
                         </select>
                       )}
-                      <span>{activeStateDefinition.label}</span>
                     </div>
                     <div className="wr-style-preview-canvas">
                       <div

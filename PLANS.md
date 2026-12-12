@@ -1,6 +1,28 @@
 # WebRAD delivery plan
 
+## Compact Styles workspace
+
+Mutually exclusive solid colors and gradients share a combobox for background,
+border, and text. Switching options applies the value immediately and remembers
+the previous value during the same editing session. Properties that can coexist
+keep individual rows. Border radius
+supports linked values and four independent corners in Preview and browser
+output. The Electron smoke checks grouping and the four computed corner radii.
+Validation was not requested or run for this change.
+
+Styles uses a narrower library with registry icons and a simpler selected row.
+The style name and actions share a header. State and editing scope share a row,
+and the property editor has one searchable list with collapsible groups. The
+preview keeps its own theme selector and moves above the property list in
+narrower workspaces. Electron
+smoke coverage checks the layout at 1000, 1275 and 1600 px. Validation was not
+requested or run for this change.
+
 ## Style components sidebar
+
+The sidebar follows the Component Registry's style support flag and excludes
+Group. Existing styles for unregistered types remain accessible. The Electron
+smoke checks Group in the sidebar and new-style picker. Validation was not run.
 
 The sidebar sorts components by display name and keeps the compact Canvas search
 field visible above the scrolling list. The Electron smoke covers the field

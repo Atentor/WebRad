@@ -69,29 +69,30 @@
 
 .wr-style-theme-entry {
   display: flex;
-  width: calc(100% - 16px);
+  width: calc(100% - 12px);
+  min-height: 30px;
   align-items: center;
-  gap: 8px;
-  margin: 8px;
-  padding: 8px;
-  border: 1px solid var(--wr-border);
+  gap: 7px;
+  margin: 5px 6px 2px;
+  padding: 3px 8px;
+  border: 0;
   border-radius: 4px;
-  background: var(--wr-panel-alt);
+  background: transparent;
   color: var(--wr-text);
   text-align: left;
   cursor: pointer;
 }
+.wr-style-theme-entry:hover {
+  background: var(--wr-surface-hover);
+}
 .wr-style-theme-entry[aria-pressed='true'] {
-  background: var(--wr-accent-soft);
+  background: color-mix(in srgb, var(--wr-accent) 12%, var(--wr-panel-bg));
+  box-shadow: inset 2px 0 var(--wr-accent);
 }
 .wr-style-theme-entry > .wr-icon {
-  width: 22px;
-  height: 22px;
+  width: 15px;
+  height: 15px;
   color: var(--wr-accent);
-}
-.wr-style-theme-entry small {
-  margin-left: auto;
-  color: var(--wr-muted-text);
 }
 
 .wr-styles-themes-panel button {

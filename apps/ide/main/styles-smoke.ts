@@ -16,16 +16,7 @@ const componentSearchSelector = '.wr-style-components input[type="search"]';
 const componentOptions = `Array.from(document.querySelectorAll('[aria-label="Style components"] [role="option"] strong'), (label) => label.textContent.trim())`;
 
 function labelledControl(label: string): string {
-  switch (label) {
-    case 'Essential':
-      return '.wr-style-property-views button:nth-of-type(1)';
-    case 'All properties':
-      return '.wr-style-property-views button:nth-of-type(2)';
-    case 'Configured':
-      return '.wr-style-property-views button:nth-of-type(3)';
-    default:
-      return `${editorSelector} [aria-label=${JSON.stringify(label)}]`;
-  }
+  return `${editorSelector} [aria-label=${JSON.stringify(label)}]`;
 }
 
 async function ready(window: BrowserWindow, expression: string): Promise<void> {
@@ -137,6 +128,10 @@ async function selectStyle(window: BrowserWindow, name: string): Promise<void> {
 
 async function createPageSnapshotStyle(window: BrowserWindow): Promise<void> {
   await click(window, '.wr-style-section-heading button');
+  await ready(window, `(() => {
+    const choices = document.querySelector('.wr-style-create-form select')?.options;
+    return Boolean(choices?.length) && !Array.from(choices).some(option => option.value === 'WebGroup');
+  })()`);
   await setField(window, '.wr-style-create-form select', 'WebPage');
   await setField(window, '.wr-style-create-form input', 'Page Surface');
   await click(window, '.wr-style-create-form button[type="submit"]');
@@ -153,8 +148,43 @@ async function createPageSnapshotStyle(window: BrowserWindow): Promise<void> {
   await setField(window, searchSelector, 'font family');
   await click(window, labelledControl('Configure Font family'));
   await setField(window, labelledControl('Font family'), 'roboto');
-  await click(window, labelledControl('Essential'));
-  await assertDefaultFilters(window);
+  await click(window, labelledControl('Clear search'));
+  await assertSearchReset(window);
+
+  const background = labelledControl('Background');
+  await ready(window, `document.querySelector(${JSON.stringify(background)})?.value === 'backgroundColor'`);
+  await setField(window, background, 'backgroundGradient');
+  await ready(window, `(() => {
+    const page = document.querySelector('.wr-style-preview-frame .wr-webpage');
+    return document.querySelector('[aria-label="Configure Background gradient"]')?.checked === true &&
+      page && getComputedStyle(page).backgroundImage.includes('linear-gradient(');
+  })()`);
+  await setField(window, background, 'backgroundColor');
+  await ready(window, colorInputValueMatches(labelledControl('Background color'), '#f8fbff'));
+  await ready(window, `(() => {
+    const page = document.querySelector('.wr-style-preview-frame .wr-webpage');
+    return page && getComputedStyle(page).backgroundImage === 'none';
+  })()`);
+  await ready(window, `(() => {
+    const borderPaint = document.querySelector('[aria-label="Border color and gradient"]');
+    return Array.from(borderPaint?.options ?? [], option => option.value).join(',') === 'borderColor,borderGradient' &&
+      ['Border width', 'Border style', 'Border radius'].every(label =>
+        document.querySelector('[aria-label="Configure ' + label + '"]') !== null);
+  })()`);
+  await setField(window, searchSelector, 'border radius');
+  await click(window, labelledControl('Configure Border radius'));
+  await setField(window, labelledControl('Border radius mode'), 'corners');
+  await setField(window, labelledControl('Top left radius value'), '14');
+  await setField(window, labelledControl('Bottom right radius value'), '22');
+  await ready(window, `(() => {
+    const page = document.querySelector('.wr-style-preview-frame .wr-webpage');
+    if (!page) return false;
+    const css = getComputedStyle(page);
+    return css.borderTopLeftRadius === '14px' && css.borderTopRightRadius === '4px' &&
+      css.borderBottomRightRadius === '22px' && css.borderBottomLeftRadius === '4px';
+  })()`);
+  await click(window, labelledControl('Clear Border radius'));
+  await click(window, labelledControl('Clear search'));
 }
 
 async function deletePageSnapshotStyle(window: BrowserWindow): Promise<void> {
@@ -187,14 +217,14 @@ async function propertyCount(window: BrowserWindow): Promise<number> {
   return result;
 }
 
-async function assertDefaultFilters(window: BrowserWindow): Promise<void> {
+async function assertSearchReset(window: BrowserWindow): Promise<void> {
   await ready(
     window,
-    `document.querySelector(${JSON.stringify(searchSelector)})?.value === '' && document.querySelector(${JSON.stringify(labelledControl('Essential'))})?.getAttribute('aria-pressed') === 'true'`,
+    `document.querySelector(${JSON.stringify(searchSelector)})?.value === '' && document.querySelector('[aria-label="Property view"]') === null`,
   );
 }
 
-async function captureStyles(window: BrowserWindow, width: number): Promise<string> {
+async function measureStyles(window: BrowserWindow, width: number): Promise<string> {
   window.setContentSize(width, 900);
   await ready(window, `innerWidth === ${String(width)}`);
   await paint(window);
@@ -210,30 +240,64 @@ async function captureStyles(window: BrowserWindow, width: number): Promise<stri
   );
   const geometry: unknown = await window.webContents.executeJavaScript(
     `(() => {
-const workspace = document.querySelector('.wr-styles-workspace');
-const editor = document.querySelector(${JSON.stringify(editorSelector)});
-const layout = document.querySelector('.wr-style-editor-layout');
-const list = document.querySelector('.wr-style-property-categories');
-const preview = document.querySelector('.wr-style-component-preview');
-if (!(workspace instanceof HTMLElement && editor instanceof HTMLElement && layout instanceof HTMLElement && list instanceof HTMLElement && preview instanceof HTMLElement)) return { ready: false };
-const workspaceBounds = workspace.getBoundingClientRect();
-const editorBounds = editor.getBoundingClientRect();
-const layoutBounds = layout.getBoundingClientRect();
-const listBounds = list.getBoundingClientRect();
-const previewBounds = preview.getBoundingClientRect();
-return {
-ready: true,
-width: innerWidth,
-layoutWidth: Math.round(layoutBounds.width),
-editorWidth: Math.round(editorBounds.width),
-previewWidth: Math.round(previewBounds.width),
-noInspector: document.querySelector('.wr-inspector-slot') === null,
-contained: workspace.scrollWidth <= workspace.clientWidth + 1 && list.scrollWidth <= list.clientWidth + 1 && editorBounds.left >= workspaceBounds.left && previewBounds.right <= workspaceBounds.right + 1 && listBounds.bottom <= workspaceBounds.bottom + 1,
-compactPreview: layoutBounds.width <= 700 ? previewBounds.bottom <= editorBounds.top + 1 && previewBounds.width <= editorBounds.width + 1 : previewBounds.width < editorBounds.width && previewBounds.left >= editorBounds.right - 1,
-sideColumn: innerWidth < 1275 || (layoutBounds.width > 700 && previewBounds.left >= editorBounds.right - 1),
-scrollingProperties: getComputedStyle(list).overflowY === 'auto'
-};
-})()`,
+      const workspace = document.querySelector('.wr-styles-workspace');
+      const library = workspace?.querySelector('.wr-style-library');
+      const editor = document.querySelector(${JSON.stringify(editorSelector)});
+      const layout = document.querySelector('.wr-style-editor-layout');
+      const list = document.querySelector('.wr-style-property-categories');
+      const preview = document.querySelector('.wr-style-component-preview');
+      const context = document.querySelector('.wr-style-context-bar');
+      const states = context?.querySelector('.wr-style-state-strip');
+      const scope = context?.querySelector('.wr-style-theme-layer');
+      const toolbar = editor?.querySelector('.wr-style-property-toolbar');
+      const search = toolbar?.querySelector('.wr-style-property-search');
+      const searchInput = search?.querySelector('input[type="search"]');
+      const previewHeader = preview?.querySelector('.wr-style-preview-heading');
+      const previewTheme = previewHeader?.querySelector('[aria-label="Styles preview theme"]');
+      const measured = Object.entries({ workspace, library, editor, layout, list, preview, context, states, scope, toolbar, search, previewHeader });
+      const missing = measured.filter(([, node]) => !(node instanceof HTMLElement)).map(([name]) => name);
+      if (!(searchInput instanceof HTMLInputElement)) missing.push('searchInput');
+      if (!(previewTheme instanceof HTMLSelectElement)) missing.push('previewTheme');
+      if (missing.length > 0) return { ready: false, missing };
+
+      const workspaceBounds = workspace.getBoundingClientRect();
+      const editorBounds = editor.getBoundingClientRect();
+      const layoutBounds = layout.getBoundingClientRect();
+      const listBounds = list.getBoundingClientRect();
+      const previewBounds = preview.getBoundingClientRect();
+      const inSameRow = (first, second) => {
+        const a = first.getBoundingClientRect();
+        const b = second.getBoundingClientRect();
+        const centered = Math.abs((a.top + a.bottom) - (b.top + b.bottom)) <= 4;
+        return centered && (a.right <= b.left + 1 || b.right <= a.left + 1);
+      };
+      const desktop = innerWidth >= 1275;
+      const narrowPreview = layoutBounds.width <= 700;
+      const overflowing = measured
+        .filter(([, node]) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1)
+        .map(([name]) => name);
+      const contextHeight = Math.round(context.getBoundingClientRect().height);
+      const toolbarHeight = Math.round(toolbar.getBoundingClientRect().height);
+      return {
+        ready: true,
+        width: innerWidth,
+        layoutWidth: Math.round(layoutBounds.width),
+        editorWidth: Math.round(editorBounds.width),
+        previewWidth: Math.round(previewBounds.width),
+        noInspector: document.querySelector('.wr-inspector-slot, .wr-object-inspector-slot') === null,
+        contained: overflowing.length === 0 && editorBounds.left >= workspaceBounds.left &&
+          previewBounds.right <= workspaceBounds.right + 1 && listBounds.bottom <= workspaceBounds.bottom + 1,
+        previewPlacement: desktop
+          ? !narrowPreview && previewBounds.width < editorBounds.width && previewBounds.left >= editorBounds.right - 1
+          : narrowPreview && previewBounds.bottom <= editorBounds.top + 1 && previewBounds.width <= editorBounds.width + 1,
+        compactControls: !desktop || (contextHeight <= 44 && inSameRow(states, scope) &&
+          toolbarHeight <= 44),
+        contextHeight,
+        toolbarHeight,
+        overflowing,
+        scrollingProperties: getComputedStyle(list).overflowY === 'auto',
+      };
+    })()`,
     true,
   );
   if (
@@ -241,13 +305,18 @@ scrollingProperties: getComputedStyle(list).overflowY === 'auto'
     geometry === null ||
     Reflect.get(geometry, 'ready') !== true ||
     Reflect.get(geometry, 'contained') !== true ||
-    Reflect.get(geometry, 'compactPreview') !== true ||
+    Reflect.get(geometry, 'previewPlacement') !== true ||
+    Reflect.get(geometry, 'compactControls') !== true ||
     Reflect.get(geometry, 'scrollingProperties') !== true ||
-    Reflect.get(geometry, 'noInspector') !== true ||
-    Reflect.get(geometry, 'sideColumn') !== true
+    Reflect.get(geometry, 'noInspector') !== true
   ) {
     throw new Error(`Styles viewport smoke failed: ${JSON.stringify(geometry)}`);
   }
+  return JSON.stringify(geometry);
+}
+
+async function captureStyles(window: BrowserWindow, width: number): Promise<string> {
+  const geometry = await measureStyles(window, width);
   const screenshotPath = path.resolve(
     'node_modules',
     '.cache',
@@ -263,7 +332,7 @@ scrollingProperties: getComputedStyle(list).overflowY === 'auto'
   );
   if (screenshot.isEmpty()) throw new Error('Styles screenshot is empty.');
   await fs.writeFile(screenshotPath, screenshot.toPNG());
-  return `${JSON.stringify(geometry)}; screenshot=${screenshotPath}`;
+  return `${geometry}; screenshot=${screenshotPath}`;
 }
 
 /** Exercises filtering and reversible edits in the real renderer before existing Designer checks. */
@@ -288,6 +357,9 @@ export async function runStylesWorkspaceSmoke(
         throw new Error('Style components search must use the compact Canvas layout: ' + JSON.stringify(layout));
       }
       const all = ${componentOptions};
+      if (document.querySelector('[data-style-component-type="WebGroup"]')) {
+        throw new Error('Group must be excluded from Style components.');
+      }
       if (all.some((name, index) => index > 0 && all[index - 1].localeCompare(name) > 0)) {
         throw new Error('Style components are out of alphabetical order: ' + all.join(', '));
       }
@@ -593,14 +665,9 @@ export async function runStylesWorkspaceSmoke(
     'renderer Page Tabs style preview passed: borderless transparent frame, transparent strip and active tab, active indicator, close size and fitted captions',
   );
   await selectStyle(window, 'Default Popup');
-  await assertDefaultFilters(window);
-  const essentialCount = await propertyCount(window);
-  await click(window, labelledControl('All properties'));
+  await assertSearchReset(window);
   const allCount = await propertyCount(window);
-  if (allCount <= essentialCount)
-    throw new Error(
-      `Styles Essential filter did not reduce properties: ${String(essentialCount)}/${String(allCount)}`,
-    );
+  await ready(window, `document.querySelector('.wr-style-category-summary[aria-label^="Layout & size,"]') !== null`);
   await setField(window, searchSelector, 'display');
   await ready(
     window,
@@ -608,7 +675,7 @@ export async function runStylesWorkspaceSmoke(
   );
 
   await selectStyle(window, 'PrimaryButton');
-  await assertDefaultFilters(window);
+  await assertSearchReset(window);
   await window.webContents.executeJavaScript(
     `document.querySelector('.wr-style-name-field input').focus()`,
     true,
@@ -654,14 +721,12 @@ export async function runStylesWorkspaceSmoke(
   await setField(window, searchSelector, 'background color');
   await ready(window, colorInputValueMatches(labelledControl('Background color'), '#0284c7'));
 
-  await click(window, labelledControl('Configured'));
   await setField(window, searchSelector, 'transition');
   await click(window, '.wr-style-state-strip [aria-label="Hover"]');
-  await assertDefaultFilters(window);
-  await click(window, labelledControl('All properties'));
+  await assertSearchReset(window);
   await setField(window, searchSelector, 'transform');
   await selectStyle(window, 'Default Popup');
-  await assertDefaultFilters(window);
+  await assertSearchReset(window);
 
   await createPageSnapshotStyle(window);
   await setField(window, searchSelector, 'text color');
@@ -750,7 +815,9 @@ export async function runStylesWorkspaceSmoke(
     'renderer unified themes Styles passed: Color palette absent / semantic color picker / Light and Dark rendered colors / fixed and adaptive custom colors / saved System mode / original mode restored',
   );
   const captures: string[] = [];
+  let narrowGeometry: string;
   try {
+    narrowGeometry = await measureStyles(window, 1000);
     for (const width of [1275, 1600]) captures.push(await captureStyles(window, width));
   } finally {
     await deletePageSnapshotStyle(window);
@@ -759,9 +826,12 @@ export async function runStylesWorkspaceSmoke(
     await paint(window);
   }
   options.log(
-    `renderer Styles intelligent filtering passed: ${String(essentialCount)}/${String(allCount)} properties; configured uncommon retained; full search/edit/clear/reset passed; ${captures.join('; ')}`,
+    `renderer Styles property search passed: ${String(allCount)} properties; property comboboxes, individual preview corner radii, search and reset; ${captures.join('; ')}`,
   );
   options.log(
     'renderer Styles presented screenshots passed: Toast, 1275px and 1600px; newly presented marker-free images',
+  );
+  options.log(
+    `renderer Styles compact layout passed: grouped state and scope, single property search; no horizontal overflow at 1000px, 1275px and 1600px; ${narrowGeometry}`,
   );
 }

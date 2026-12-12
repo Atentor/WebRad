@@ -180,7 +180,19 @@ export interface BackgroundGradientValue {
   readonly to: string;
 }
 
-export type StylePropertyValue = string | number | StyleLengthValue | BackgroundGradientValue;
+export const STYLE_RADIUS_CORNERS = ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'] as const;
+export const STYLE_RADIUS_PRESETS = ['none', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'] as const;
+export type StyleCornerRadius = StyleLengthValue | (typeof STYLE_RADIUS_PRESETS)[number];
+export type StyleCornerRadii = Readonly<
+  { kind: 'corners' } & Record<(typeof STYLE_RADIUS_CORNERS)[number], StyleCornerRadius>
+>;
+
+export type StylePropertyValue =
+  | string
+  | number
+  | StyleLengthValue
+  | BackgroundGradientValue
+  | StyleCornerRadii;
 export type TailwindStyleProperties = Readonly<Record<string, StylePropertyValue | undefined>>;
 
 /** Stable, project-owned color identities use bounded CSS custom properties. */
@@ -343,6 +355,26 @@ function lengthClass(prefix: string, value: unknown, important = false): string 
   }
   if (!isStyleLengthValue(value)) return undefined;
   return `${prefix}-[${formatNumber(value.value)}${value.unit}]${suffix}`;
+}
+
+const RADIUS_PRESET_CSS = {
+  none: '0px',
+  sm: 'var(--radius-sm,0.25rem)',
+  md: 'var(--radius-md,0.375rem)',
+  lg: 'var(--radius-lg,0.5rem)',
+  xl: 'var(--radius-xl,0.75rem)',
+  '2xl': 'var(--radius-2xl,1rem)',
+  '3xl': 'var(--radius-3xl,1.5rem)',
+  full: '9999px',
+} as const satisfies Record<(typeof STYLE_RADIUS_PRESETS)[number], string>;
+
+function cornerRadiusCss(value: StyleCornerRadius): string | undefined {
+  if (typeof value === 'string') {
+    return Object.hasOwn(RADIUS_PRESET_CSS, value) ? RADIUS_PRESET_CSS[value] : undefined;
+  }
+  if (!isStyleLengthValue(value) || value.value < 0 || value.unit === 'vw' || value.unit === 'vh')
+    return undefined;
+  return value.value === 0 ? '0px' : `${formatNumber(value.value)}${value.unit}`;
 }
 
 function percentageFractionClass(prefix: string, value: unknown): string | undefined {
@@ -982,6 +1014,12 @@ export function resolveStylePropertyCandidate(
     case 'borderGradient':
       return borderGradientClass(value);
     case 'borderRadius': {
+      if (typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'corners') {
+        const corners = STYLE_RADIUS_CORNERS.map((corner) => cornerRadiusCss(value[corner]));
+        if (corners.some((radius) => radius === undefined)) return undefined;
+        const square = corners.every((radius) => radius === '0px');
+        return `rounded-[${corners.join('_')}] [--wr-square-radius:${square ? '0px' : 'initial'}]`;
+      }
       const radius = lengthClass('rounded', value);
       if (radius === undefined) return undefined;
       const square = isStyleLengthValue(value) && value.value === 0;

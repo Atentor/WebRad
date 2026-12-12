@@ -1004,7 +1004,13 @@ ${WEB_BUTTON_ICON_TYPINGS};
     readonly to: string;
   }
 
-  export type StylePropertyValue = string | number | StyleLengthValue | BackgroundGradientValue;
+  export const STYLE_RADIUS_CORNERS: readonly ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'];
+  export const STYLE_RADIUS_PRESETS: readonly ['none', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'];
+  export type StyleCornerRadius = StyleLengthValue | (typeof STYLE_RADIUS_PRESETS)[number];
+  export type StyleCornerRadii = Readonly<
+    { kind: 'corners' } & Record<(typeof STYLE_RADIUS_CORNERS)[number], StyleCornerRadius>
+  >;
+  export type StylePropertyValue = string | number | StyleLengthValue | BackgroundGradientValue | StyleCornerRadii;
   export type TailwindStyleProperties = Readonly<
     Record<string, StylePropertyValue | undefined>
   >;

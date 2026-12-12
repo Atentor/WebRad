@@ -1,3 +1,4 @@
+import type { StyleCornerRadii } from '@webrad/runtime/visual';
 import type { ProjectSourceFile, ProjectAsset } from './project-resources.js';
 import type { PageParameterDefinition } from './page-parameters.js';
 import type { ProjectPackages } from './packages.js';
@@ -357,7 +358,13 @@ export interface StyleLengthValue {
   readonly unit: StyleLengthUnit;
 }
 
-export type StylePropertyValue = string | number | StyleLengthValue | BackgroundGradientValue;
+export type { StyleCornerRadii, StyleCornerRadius } from '@webrad/runtime/visual';
+export type StylePropertyValue =
+  | string
+  | number
+  | StyleLengthValue
+  | BackgroundGradientValue
+  | StyleCornerRadii;
 export type ComponentStyleProperties = Readonly<
   Partial<Record<ComponentStylePropertyName, StylePropertyValue>>
 >;

@@ -2240,13 +2240,15 @@ describe('App MVP integration', () => {
     await user.type(createName, 'Primary Button Draft');
     await user.click(screen.getByRole('button', { name: 'Create' }));
     const openCategory = async (name: string): Promise<void> => {
-      if (name === 'Motion')
-        await user.click(screen.getByRole('button', { name: 'All properties' }));
       const category = screen.getByRole('button', { name: new RegExp('^' + name + ',') });
       if (category.getAttribute('aria-expanded') !== 'true') await user.click(category);
     };
     const configure = async (label: string): Promise<void> => {
-      await user.click(screen.getByLabelText(`Configure ${label}`));
+      const option = screen.queryByRole('option', { name: label, exact: true });
+      const select = option?.closest('select.wr-style-property-selector');
+      if (select && option) await user.selectOptions(select, option);
+      const control = screen.getByLabelText<HTMLInputElement>(`Configure ${label}`);
+      if (!control.checked) await user.click(control);
     };
     expect(document.querySelector('textarea')).toBeNull();
     await openCategory('Appearance');
@@ -2629,7 +2631,6 @@ describe('App MVP integration', () => {
       }),
     );
     await user.click(screen.getByRole('option', { name: 'Button' }));
-    await user.click(screen.getByRole('button', { name: 'All properties' }));
     expect(
       screen.getByRole('button', { name: 'Predefined colors for Background gradient from color' }),
     ).toBeDefined();

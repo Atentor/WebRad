@@ -19,11 +19,15 @@ export function StyleComponentList({
   const [search, setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const query = search.trim().toLocaleLowerCase();
-  const definitions = defaultComponentRegistry.list().filter((definition) => definition.visual);
+  const definitions = defaultComponentRegistry
+    .list()
+    .filter((definition) => definition.visual && definition.supportsStyles !== false);
   const types = [
     ...new Set([
       ...definitions.map((definition) => definition.type),
-      ...styles.map((style) => style.componentType),
+      ...styles
+        .map(({ componentType }) => componentType)
+        .filter((type) => defaultComponentRegistry.get(type)?.supportsStyles !== false),
     ]),
   ];
   const components = types

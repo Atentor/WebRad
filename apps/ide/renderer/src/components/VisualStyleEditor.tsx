@@ -1,10 +1,5 @@
-import { defaultComponentRegistry, type ComponentRegistry } from '@webrad/component-registry';
 import { Icon } from './Icon';
-import {
-  createStylePropertyGroups,
-  type StylePropertyGroup,
-  type StylePropertyView,
-} from '@webrad/designer';
+import { createStylePropertyGroups, type StylePropertyGroup } from '@webrad/designer';
 import {
   COMPONENT_STYLE_PROPERTY_EXCLUSIVE_PAIRS,
   COMPONENT_STYLE_PROPERTY_DEFINITIONS,
@@ -16,17 +11,21 @@ import {
   type ComponentStyleStateName,
   type LinearGradientDirection,
   type StyleLengthUnit,
+  type StyleCornerRadii,
+  type StyleCornerRadius,
   type StyleLengthValue,
   type StylePropertyValue,
   paletteColorId,
   themeColorId,
   customThemeColorId,
 } from '@webrad/project-model';
-import { useId, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useProjectColorResolver } from '../project-theme';
 import { ColorInput, ThemeColorButton } from './ColorInput';
 import { DraftNumberInput } from './DraftNumberInput';
 import type { StyleEditorInheritance } from './style-editor-inheritance';
+import { stylePropertyFamilies } from './style-property-families';
+import { STYLE_RADIUS_PRESETS } from '@webrad/runtime/visual';
 
 interface VisualStyleEditorProps {
   readonly componentType: string;
@@ -35,7 +34,6 @@ interface VisualStyleEditorProps {
   readonly inheritance?: StyleEditorInheritance;
   readonly onChange: (properties: ComponentStyleProperties) => void;
   readonly definitions?: readonly ComponentStylePropertyDefinition[];
-  readonly registry?: ComponentRegistry;
 }
 
 interface PropertyControlProps {
@@ -45,6 +43,7 @@ interface PropertyControlProps {
 }
 
 interface PropertyRowProps extends PropertyControlProps {
+  readonly propertySelector?: ReactElement;
   readonly configured: boolean;
   readonly inheritedFrom: string;
   readonly inheritedValue: StylePropertyValue;
@@ -138,9 +137,7 @@ function CollapsiblePropertyCategory({
           {category.name}
         </span>
         {category.configuredCount > 0 && (
-          <span>
-            <strong>{category.configuredCount} set</strong>
-          </span>
+          <span aria-hidden="true">{category.configuredCount} set</span>
         )}
       </button>
       {expanded && (
@@ -312,7 +309,12 @@ function GradientControl({ definition, value, onChange }: PropertyControlProps):
   );
 }
 
-function LengthControl({ definition, value, onChange }: PropertyControlProps): ReactElement {
+function LengthControl({
+  definition,
+  value,
+  onChange,
+  onUseCorners,
+}: PropertyControlProps & { readonly onUseCorners?: () => void }): ReactElement {
   if (definition.editor.kind !== 'length') throw new Error('Expected a length style editor.');
   const editor = definition.editor;
   const custom = isLengthValue(value);
@@ -327,6 +329,10 @@ function LengthControl({ definition, value, onChange }: PropertyControlProps): R
           aria-label={`${definition.label} mode`}
           value={custom ? 'custom' : String(value)}
           onChange={(event) => {
+            if (event.target.value === 'corners' && onUseCorners) {
+              onUseCorners();
+              return;
+            }
             if (event.target.value === 'custom') {
               onChange({ value: customValue.value, unit: customValue.unit });
               return;
@@ -335,6 +341,7 @@ function LengthControl({ definition, value, onChange }: PropertyControlProps): R
           }}
         >
           <option value="custom">Custom size</option>
+          {onUseCorners && <option value="corners">Individual corners</option>}
           {editor.keywords?.map((option) => (
             <option value={option.value} key={option.value}>
               {option.label}
@@ -380,6 +387,70 @@ function LengthControl({ definition, value, onChange }: PropertyControlProps): R
   );
 }
 
+const CORNER_LABELS = {
+  topLeft: 'Top left',
+  topRight: 'Top right',
+  bottomLeft: 'Bottom left',
+  bottomRight: 'Bottom right',
+} as const;
+const CORNER_GRID_ORDER = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const;
+
+function isCornerRadii(value: StylePropertyValue): value is StyleCornerRadii {
+  return typeof value === 'object' && 'kind' in value && value.kind === 'corners';
+}
+
+function isCornerRadius(value: StylePropertyValue): value is StyleCornerRadius {
+  return isLengthValue(value) || STYLE_RADIUS_PRESETS.some((preset) => preset === value);
+}
+
+function BorderRadiusControl(props: PropertyControlProps): ReactElement {
+  const { definition, value, onChange } = props;
+  if (!isCornerRadii(value)) {
+    return (
+      <LengthControl
+        {...props}
+        onUseCorners={() => {
+          const radius: StyleCornerRadius = isCornerRadius(value) ? value : 'none';
+          onChange({
+            kind: 'corners',
+            topLeft: radius,
+            topRight: radius,
+            bottomRight: radius,
+            bottomLeft: radius,
+          });
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="wr-style-corner-editor">
+      <select
+        aria-label={`${definition.label} mode`}
+        value="corners"
+        onChange={() => onChange(value.topLeft)}
+      >
+        <option value="corners">Individual corners</option>
+        <option value="linked">Link corners using top left</option>
+      </select>
+      <div className="wr-style-corner-grid">
+        {CORNER_GRID_ORDER.map((corner) => (
+          <div className="wr-style-corner-field" key={corner}>
+            <span>{CORNER_LABELS[corner]}</span>
+            <LengthControl
+              definition={{ ...definition, label: `${CORNER_LABELS[corner]} radius` }}
+              value={value[corner]}
+              onChange={(radius) => {
+                if (isCornerRadius(radius)) onChange({ ...value, [corner]: radius });
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function NumberControl({ definition, value, onChange }: PropertyControlProps): ReactElement {
   if (definition.editor.kind !== 'number') throw new Error('Expected a number style editor.');
   const editor = definition.editor;
@@ -420,6 +491,7 @@ function NumberControl({ definition, value, onChange }: PropertyControlProps): R
 }
 
 function PropertyControl(props: PropertyControlProps): ReactElement {
+  if (props.definition.name === 'borderRadius') return <BorderRadiusControl {...props} />;
   switch (props.definition.editor.kind) {
     case 'enum':
       return <EnumControl {...props} />;
@@ -443,6 +515,7 @@ function PropertyRow({
   onChange,
   onClear,
   onEnable,
+  propertySelector,
 }: PropertyRowProps): ReactElement {
   const controlId = useId();
   const resolveColor = useProjectColorResolver();
@@ -457,20 +530,27 @@ function PropertyRow({
           checked={configured}
           onChange={(event) => (event.target.checked ? onEnable() : onClear())}
         />
-        <label htmlFor={controlId} title={definition.description}>
-          <strong>{definition.label}</strong>
-        </label>
+        {propertySelector ?? (
+          <label htmlFor={controlId} title={definition.description}>
+            <strong>{definition.label}</strong>
+          </label>
+        )}
       </div>
       {configured ? (
         <div className="wr-style-property-editor">
-          <PropertyControl definition={definition} value={value} onChange={onChange} />
+          <PropertyControl
+            key={definition.name}
+            definition={definition}
+            value={value}
+            onChange={onChange}
+          />
           <button
             type="button"
             onClick={onClear}
             aria-label={'Clear ' + definition.label}
             title={`Inherit ${inheritedFrom}: ${inheritedText}`}
           >
-            Clear
+            <Icon name="rotate-ccw" />
           </button>
         </div>
       ) : (
@@ -482,7 +562,7 @@ function PropertyRow({
           data-style-inherited-from={inheritedFrom}
           title={`Inherited from ${inheritedFrom}: ${inheritedText}. Click to customize.`}
         >
-          <small>{inheritedFrom}</small>
+          {inheritedFrom !== 'Component default' && <small>{inheritedFrom}</small>}
           <span>{inheritedText}</span>
         </button>
       )}
@@ -496,6 +576,7 @@ function styleValueLabel(
   resolveColor: (value: string) => string,
 ): string {
   if (isLengthValue(value)) return `${String(value.value)} ${value.unit}`;
+  if (isCornerRadii(value)) return 'Individual corners';
   if (isLinearGradientValue(value)) {
     return `${value.from} → ${value.to}`;
   }
@@ -523,18 +604,19 @@ export function VisualStyleEditor({
   inheritance,
   onChange,
   definitions = COMPONENT_STYLE_PROPERTY_DEFINITIONS,
-  registry = defaultComponentRegistry,
 }: VisualStyleEditorProps): ReactElement {
-  const searchId = useId();
-  const hintId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<StylePropertyView>('essential');
+  const [familySelections, setFamilySelections] = useState<
+    Readonly<Record<string, ComponentStylePropertyName>>
+  >({});
+  const alternateValues = useRef<Partial<Record<ComponentStylePropertyName, StylePropertyValue>>>(
+    {},
+  );
   const [openCategoryName, setOpenCategoryName] = useState<string | null | undefined>(undefined);
   const [collapsedCategories, setCollapsedCategories] = useState<readonly string[]>([]);
-  const autoExpand = search.trim().length > 0 || view === 'configured';
   const normalizedSearch = search.trim().toLocaleLowerCase();
-  const definition = registry.get(componentType);
-  const essentialProperties = definition?.styleEditor?.essentialProperties;
+  const autoExpand = normalizedSearch.length > 0;
   const categories = useMemo(
     () =>
       createStylePropertyGroups({
@@ -542,13 +624,11 @@ export function VisualStyleEditor({
         componentType,
         stateName,
         properties,
-        essentialProperties,
-        view,
+        view: 'all',
         search,
       }),
-    [definitions, componentType, stateName, properties, essentialProperties, view, search],
+    [definitions, componentType, stateName, properties, search],
   );
-  const configuredCount = Object.keys(properties).length;
   const resultCount = categories.reduce(
     (total, category) => total + category.definitions.length,
     0,
@@ -567,70 +647,40 @@ export function VisualStyleEditor({
     }
     onChange(next);
   };
-  const changeView = (nextView: StylePropertyView): void => {
-    setView(nextView);
-    setOpenCategoryName(undefined);
-    setSearch('');
-    setCollapsedCategories([]);
-  };
-  const hint =
-    normalizedSearch.length > 0
-      ? String(resultCount) + ' matches across all properties'
-      : view === 'essential'
-        ? 'Common properties for ' + (definition?.displayName ?? componentType)
-        : view === 'configured'
-          ? 'Only properties set in this state'
-          : 'Complete property catalog';
-
   return (
     <section className="wr-style-visual-editor" aria-label="Visual style properties">
-      <header className="wr-style-visual-editor-heading">
-        <h2>Style properties</h2>
-        <span>{configuredCount} configured</span>
-      </header>
       <div className="wr-style-property-toolbar">
-        <div className="wr-style-property-views" role="group" aria-label="Property view">
-          <button
-            type="button"
-            aria-pressed={view === 'essential'}
-            onClick={() => changeView('essential')}
-          >
-            Essential
-          </button>
-          <button type="button" aria-pressed={view === 'all'} onClick={() => changeView('all')}>
-            All properties
-          </button>
-          <button
-            type="button"
-            aria-label="Configured"
-            aria-pressed={view === 'configured'}
-            onClick={() => changeView('configured')}
-          >
-            Configured <span>{configuredCount}</span>
-          </button>
-        </div>
         <div className="wr-style-property-search">
+          <Icon name="search" />
           <input
-            id={searchId}
+            ref={searchInput}
             aria-label="Search properties"
-            aria-describedby={hintId}
             type="search"
             value={search}
-            placeholder="Search all properties..."
+            placeholder="Search properties…"
+            spellCheck={false}
             onChange={(event) => {
               setSearch(event.target.value);
               setCollapsedCategories([]);
             }}
           />
           {search.length > 0 && (
-            <button type="button" onClick={() => setSearch('')}>
-              Clear search
+            <button
+              type="button"
+              aria-label="Clear search"
+              title="Clear search"
+              onClick={() => {
+                searchInput.current?.focus();
+                setSearch('');
+              }}
+            >
+              <Icon name="close" />
             </button>
           )}
         </div>
-        <p id={hintId} className="wr-style-property-hint" aria-live="polite">
-          {hint}
-        </p>
+        <output className="wr-style-property-search-status" aria-live="polite">
+          {normalizedSearch.length > 0 ? `${resultCount} matching properties` : ''}
+        </output>
       </div>
       <div className="wr-style-property-categories">
         {categories.map((category) => (
@@ -660,23 +710,68 @@ export function VisualStyleEditor({
               }
             }}
           >
-            {category.definitions.map((propertyDefinition) => {
-              const value = properties[propertyDefinition.name];
+            {stylePropertyFamilies(category.definitions).map((family) => {
+              const familyLabel = family.label;
+              const familyKey = `${category.name}/${familyLabel ?? family.definitions[0]?.name}`;
+              const definition =
+                family.definitions.find(({ name }) => name === familySelections[familyKey]) ??
+                family.definitions.find(({ name }) => properties[name] !== undefined) ??
+                family.definitions.find(({ name }) => inheritance?.properties[name] !== undefined) ??
+                family.definitions[0];
+              if (definition === undefined) return null;
+              const value = properties[definition.name];
               const inheritedValue =
-                inheritance?.properties[propertyDefinition.name] ?? propertyDefinition.defaultValue;
-              const inheritedFrom =
-                inheritance?.sources[propertyDefinition.name] ?? 'Component default';
+                inheritance?.properties[definition.name] ?? definition.defaultValue;
+              const selectProperty = (name: ComponentStylePropertyName): void => {
+                if (familyLabel !== undefined) {
+                  setFamilySelections((current) => ({ ...current, [familyKey]: name }));
+                }
+              };
               return (
                 <PropertyRow
-                  key={propertyDefinition.name}
-                  definition={propertyDefinition}
+                  key={familyKey}
+                  definition={definition}
                   configured={value !== undefined}
                   value={value ?? inheritedValue}
                   inheritedValue={inheritedValue}
-                  inheritedFrom={inheritedFrom}
-                  onEnable={() => changeProperty(propertyDefinition.name, inheritedValue)}
-                  onClear={() => changeProperty(propertyDefinition.name, undefined)}
-                  onChange={(nextValue) => changeProperty(propertyDefinition.name, nextValue)}
+                  inheritedFrom={inheritance?.sources[definition.name] ?? 'Component default'}
+                  onEnable={() => {
+                    selectProperty(definition.name);
+                    changeProperty(definition.name, inheritedValue);
+                  }}
+                  onClear={() => {
+                    selectProperty(definition.name);
+                    delete alternateValues.current[definition.name];
+                    changeProperty(definition.name, undefined);
+                  }}
+                  onChange={(nextValue) => changeProperty(definition.name, nextValue)}
+                  propertySelector={familyLabel !== undefined && family.definitions.length > 1 ? (
+                    <select
+                      className="wr-style-property-selector"
+                      aria-label={familyLabel}
+                      title={definition.description}
+                      value={definition.name}
+                      onChange={(event) => {
+                        const next = family.definitions.find(
+                          ({ name }) => name === event.target.value,
+                        );
+                        if (!next || next.name === definition.name) return;
+                        selectProperty(next.name);
+                        if (value !== undefined) alternateValues.current[definition.name] = value;
+                        if (properties[next.name] !== undefined) return;
+                        changeProperty(
+                          next.name,
+                          alternateValues.current[next.name] ??
+                            inheritance?.properties[next.name] ??
+                            next.defaultValue,
+                        );
+                      }}
+                    >
+                      {family.definitions.map(({ name, label }) => (
+                        <option key={name} value={name}>{label}</option>
+                      ))}
+                    </select>
+                  ) : undefined}
                 />
               );
             })}
@@ -684,16 +779,8 @@ export function VisualStyleEditor({
         ))}
         {categories.length === 0 && (
           <div className="wr-style-property-no-results">
-            <strong>
-              {normalizedSearch.length === 0 && view === 'configured'
-                ? 'No configured properties'
-                : 'No matching properties'}
-            </strong>
-            <span>
-              {normalizedSearch.length === 0 && view === 'configured'
-                ? 'This state uses the component defaults.'
-                : 'Try another name or category.'}
-            </span>
+            <strong>{autoExpand ? 'No matching properties' : 'No applicable properties'}</strong>
+            {autoExpand && <span>Try another name or category.</span>}
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@ import { materializeEntryPage } from './entry-page.js';
 import { PageParametersSchema } from './page-parameters.js';
 import { ProjectPackagesSchema } from './packages.js';
 import { parseWebLoginConfiguration } from '@webrad/runtime/login-model';
+import { STYLE_RADIUS_PRESETS } from '@webrad/runtime/visual';
 import { validateLoginStyleReferences } from './login-styles.js';
 import { materializeManagedMenuLayouts } from './managed-menu-layout.js';
 import { materializeResponsiveMenuLayouts } from './menu-layout-migration.js';
@@ -1051,11 +1052,27 @@ export const BackgroundGradientValueSchema: z.ZodType<BackgroundGradientValue> =
   })
   .strict();
 
+const styleCornerRadiusSchema = z.union([
+  z.enum(STYLE_RADIUS_PRESETS),
+  StyleLengthValueSchema.refine(
+    ({ value, unit }) => value >= 0 && value <= 1_000_000 && unit !== 'vw' && unit !== 'vh',
+  ),
+]);
+
+const styleCornerRadiiSchema = z.object({
+  kind: z.literal('corners'),
+  topLeft: styleCornerRadiusSchema,
+  topRight: styleCornerRadiusSchema,
+  bottomRight: styleCornerRadiusSchema,
+  bottomLeft: styleCornerRadiusSchema,
+}).strict();
+
 export const StylePropertyValueSchema: z.ZodType<StylePropertyValue> = z.union([
   z.string(),
   z.number().finite(),
   StyleLengthValueSchema,
   BackgroundGradientValueSchema,
+  styleCornerRadiiSchema,
 ]);
 
 function validateStylePropertyValue(
@@ -1070,6 +1087,12 @@ function validateStylePropertyValue(
   }
 
   const { editor } = definition;
+  if (typeof value === 'object' && 'kind' in value && value.kind === 'corners') {
+    if (propertyName !== 'borderRadius') {
+      addIssue('Individual corners are only supported by Border radius.');
+    }
+    return;
+  }
   if (editor.kind === 'enum') {
     if (typeof value !== 'string' || !editor.options.some((option) => option.value === value)) {
       addIssue(`Expected one of the supported ${definition.label.toLowerCase()} values.`);

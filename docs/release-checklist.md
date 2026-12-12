@@ -1,11 +1,26 @@
 # Release checklist for agents and maintainers
 
+## Compact Styles workspace
+
+Both standard Electron runners require `renderer Styles compact layout passed:`.
+The smoke checks the grouped state and editing scope, the single searchable
+property list, and the preview theme selector in the preview header. It checks
+horizontal containment at 1000, 1275 and 1600 px, with a stacked preview at
+1000 px and side-by-side editing and preview at 1275 and 1600 px.
+
+Both runners also require `renderer Styles property search passed:`. The smoke
+switches the Background combobox between color and gradient and verifies that each
+selection applies immediately in the preview. It also verifies that
+border width, style and radius have individual rows, and checks that editing
+two corners preserves the other two computed radii in the preview.
+
 ## Style components search
 
 Both standard Electron runners require `renderer Styles component search passed:`.
 The Styles smoke verifies the compact, transparent search field and alphabetical
 order by display name. It filters the sidebar with a mixed-case search, checks
-the empty state, and clears the field to restore the full list.
+the empty state, and clears the field to restore the full list. The smoke checks
+that Group is absent from both the sidebar and the new-style picker.
 
 ## CRUD Toolbar
 

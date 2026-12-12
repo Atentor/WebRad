@@ -130,6 +130,8 @@ const requiredEvidence = {
     'renderer unified themes Styles passed:',
     'renderer Styles component search passed:',
     'renderer Styles presented screenshots passed:',
+    'renderer Styles compact layout passed:',
+    'renderer Styles property search passed:',
     'renderer Line style preview passed:',
     'renderer Toast style preview passed:',
     'renderer Message Dialog Styles preview passed:',
