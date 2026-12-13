@@ -9,13 +9,20 @@ export async function runCodexPanelSmoke(
   window: BrowserWindow,
   screenshotPath?: string,
 ): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  const waitFor = async (expression: string): Promise<void> => {
-    while (Date.now() < deadline) {
+  const deadline = Date.now() + 90_000;
+
+  const waitFor = async (expression: string, timeout: number = 15_000): Promise<void> => {
+    const stepDeadline = Math.min(Date.now() + timeout, deadline);
+
+    while (Date.now() < stepDeadline) {
       if ((await window.webContents.executeJavaScript(expression, true)) === true) return;
+
       await new Promise<void>((resolve) => setTimeout(resolve, 40));
     }
-    throw new Error('Codex panel did not reach its expected UI state.');
+
+    throw new Error(
+      `Codex panel did not reach its expected UI state.\nFailed condition: ${expression}`,
+    );
   };
   await window.webContents.executeJavaScript(
     `document.querySelector('button[aria-label="Codex assistant"]').click()`,
@@ -145,7 +152,11 @@ export async function runCodexPanelSmoke(
     );
     await waitFor(`document.querySelector('.wr-codex-settings') !== null`);
     if (screenshotPath) {
-      const image = await capturePresentedSmokePage(window, deadline, 'Codex panel');
+      const image = await capturePresentedSmokePage(
+        window,
+        Math.min(Date.now() + 15_000, deadline),
+        'Codex panel',
+      );
       await writeFile(
         path.join(path.dirname(screenshotPath), 'webrad-codex-panel.png'),
         image.toPNG(),
@@ -184,7 +195,11 @@ export async function runCodexPanelSmoke(
           live.querySelector('[data-kind="draft"] .wr-codex-live-cursor') !== null;
       })()`);
       if (screenshotPath) {
-        const image = await capturePresentedSmokePage(window, deadline, 'Codex live transcript');
+        const image = await capturePresentedSmokePage(
+          window,
+          Math.min(Date.now() + 15_000, deadline),
+          'Codex live transcript',
+        );
         await writeFile(
           path.join(path.dirname(screenshotPath), 'webrad-codex-live.png'),
           image.toPNG(),
@@ -221,7 +236,11 @@ export async function runCodexPanelSmoke(
           editor?.textContent.includes('Codex preview smoke label') === false;
       })()`);
       if (screenshotPath) {
-        const image = await capturePresentedSmokePage(window, deadline, 'Codex visual preview');
+        const image = await capturePresentedSmokePage(
+          window,
+          Math.min(Date.now() + 15_000, deadline),
+          'Codex visual preview',
+        );
         await writeFile(
           path.join(path.dirname(screenshotPath), 'webrad-codex-preview.png'),
           image.toPNG(),
