@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import type { PageModel } from '@webrad/project-model';
+import type { CodexProposal } from '../../../shared/codex-contracts';
 import type { CodexAssistant, CodexMessage } from '../state/useCodex';
 import { Icon } from './Icon';
-import { CodexActivity } from './CodexActivity';
+import { CodexActivity, CodexLiveTranscript } from './CodexActivity';
 import { CodexUsage } from './CodexUsage';
 import './codex-panel.css';
 
@@ -13,6 +14,7 @@ interface CodexPanelProps {
   readonly selectionCount: number;
   readonly editingEnabled: boolean;
   readonly onClose: () => void;
+  readonly onPreview: (proposal: CodexProposal) => void;
 }
 
 const suggestions = [
@@ -101,7 +103,8 @@ function ProposalReview({
   page,
   revision,
   editingEnabled,
-}: Pick<CodexPanelProps, 'assistant' | 'page' | 'revision' | 'editingEnabled'> & {
+  onPreview,
+}: Pick<CodexPanelProps, 'assistant' | 'page' | 'revision' | 'editingEnabled' | 'onPreview'> & {
   readonly message: CodexMessage;
 }): ReactElement | null {
   const proposal = message.proposal;
@@ -111,6 +114,9 @@ function ProposalReview({
   const invalid = proposal.diagnostics.length > 0;
   const applied = message.disposition === 'applied';
   const discarded = message.disposition === 'discarded';
+  const canPreview =
+    !stale && !invalid && proposal.changes.length > 0 && !assistant.busy && editingEnabled;
+  const viewed = assistant.viewedProposals.has(proposal.requestId);
   return (
     <section className="wr-codex-review" aria-label="Review Codex changes">
       <div className="wr-codex-review-heading">
@@ -165,12 +171,21 @@ function ProposalReview({
         <p className="wr-codex-review-note">Use Undo in the Designer to revert this change.</p>
       ) : discarded ? null : (
         <div className="wr-codex-review-actions">
+          {!invalid && (
+            <button
+              type="button"
+              className={viewed ? 'wr-codex-secondary' : 'wr-codex-primary'}
+              disabled={!canPreview}
+              onClick={() => onPreview(proposal)}
+            >
+              <Icon name="eye" /> Preview changes
+            </button>
+          )}
           <button
             type="button"
-            className="wr-codex-primary"
-            disabled={
-              stale || invalid || proposal.changes.length === 0 || assistant.busy || !editingEnabled
-            }
+            className={viewed ? 'wr-codex-primary' : 'wr-codex-secondary'}
+            disabled={!canPreview || !viewed}
+            title={viewed ? undefined : 'Open the visual preview before applying changes'}
             onClick={() => assistant.apply(message)}
           >
             <Icon name="check" /> Apply changes
@@ -202,7 +217,7 @@ function ProposalReview({
 }
 
 export function CodexPanel(props: CodexPanelProps): ReactElement {
-  const { assistant, page, revision, selectionCount, editingEnabled, onClose } = props;
+  const { assistant, page, revision, selectionCount, editingEnabled, onClose, onPreview } = props;
   const { draft, setDraft } = assistant;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [chatsOpen, setChatsOpen] = useState(false);
@@ -523,6 +538,12 @@ export function CodexPanel(props: CodexPanelProps): ReactElement {
             <div className="wr-codex-message-author">
               <strong>{message.role === 'user' ? 'You' : 'Codex'}</strong>
             </div>
+            {message.activity?.length ? (
+              <details className="wr-codex-message-activity">
+                <summary>Generation activity</summary>
+                <CodexLiveTranscript entries={message.activity} />
+              </details>
+            ) : null}
             <p>{message.text}</p>
             <ProposalReview
               message={message}
@@ -530,11 +551,16 @@ export function CodexPanel(props: CodexPanelProps): ReactElement {
               page={page}
               revision={revision}
               editingEnabled={editingEnabled}
+              onPreview={onPreview}
             />
           </article>
         ))}
         {assistant.busy && (
-          <CodexActivity progress={assistant.progress} stopping={assistant.stopping} />
+          <CodexActivity
+            key={assistant.progress?.requestId}
+            progress={assistant.progress}
+            stopping={assistant.stopping}
+          />
         )}
       </div>
 

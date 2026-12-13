@@ -1,5 +1,10 @@
 # MCP server
 
+The IDE's Codex panel starts a read-only project MCP automatically. It serves the
+open snapshot, including unsaved changes, and routes edits through proposal
+review. The standalone stdio server documented below accepts a saved project
+file and can be used by external MCP clients.
+
 `apps/mcp-server` exposes WebRAD projects to Model Context Protocol clients such
 as Claude Code. It lets an assistant read the Component Registry and a saved
 project, check it, and make registry-validated edits, without hand-editing

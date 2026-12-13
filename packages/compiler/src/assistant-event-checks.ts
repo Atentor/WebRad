@@ -2,7 +2,7 @@ import { componentPackageSpecifier, defaultComponentRegistry } from '@webrad/com
 import { currentRowHandlerType, ensureEventHandler } from '@webrad/language';
 import { menuSourcePath, pageClassName, type WebRadProject } from '@webrad/project-model';
 import { virtualAbsolutePath } from './source-graph.js';
-import type { CheckProjectTypesOptions } from './types.js';
+import type { CheckProjectTypesOptions, CompileDiagnostic } from './types.js';
 
 /** Check proposed event bindings with the real Inspector handler signatures. */
 export function assistantEventCheckSources(
@@ -10,8 +10,12 @@ export function assistantEventCheckSources(
   project: WebRadProject,
   bindingsByFile: CheckProjectTypesOptions['assistantEvents'],
   registry = defaultComponentRegistry,
-): ReadonlyMap<string, string> {
+): {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly describeDiagnostic: (diagnostic: CompileDiagnostic) => CompileDiagnostic;
+} {
   const sources = new Map(input);
+  const checkLinesByFile = new Map<string, ReadonlyMap<number, string>>();
   for (const [fileName, bindings] of Object.entries(bindingsByFile ?? {})) {
     const document =
       project.pages.find((page) => fileName === `pages/${page.name}.ts`) ??
@@ -23,7 +27,7 @@ export function assistantEventCheckSources(
       throw new Error('Event checks require an authored visual document.');
     }
     const className = pageClassName(document.name);
-    const checks: string[] = [];
+    const checks: { readonly context: string; readonly lines: readonly string[] }[] = [];
     for (const [index, binding] of bindings.entries()) {
       const node = document.components.find((item) => item.id === binding.componentId);
       if (!node) throw new Error('The event component was removed from this proposal.');
@@ -52,18 +56,62 @@ export function assistantEventCheckSources(
         eventType: event.eventType,
         eventDetailType: event.eventDetailType,
         eventDetailProperties: event.eventDetailProperties,
+        eventDetailContextProperties: event.eventDetailContextProperties,
         eventDetailTypeArgument: event.eventDetailTypeArgumentSuffix
           ? `${node.name}${event.eventDetailTypeArgumentSuffix}`
           : undefined,
         currentRowType: currentRowHandlerType(document, node.id),
+        async: event.async,
       }).sourceText;
-      checks.push(
-        `declare const ${expected}Document: ${className};\n` +
-          `const ${expected}Check: ${className}[${JSON.stringify(expected)}] = ` +
-          `${expected}Document[${JSON.stringify(binding.method)}];`,
-      );
+      const handler = `${expected}Document[${JSON.stringify(binding.method)}]`;
+      const parameters = `Parameters<${className}[${JSON.stringify(expected)}]>`;
+      const result =
+        event.async === false
+          ? 'void'
+          : 'ReturnType<import("@webrad/runtime").WebComponentEventHandler>';
+      const lines = [
+        `declare const ${expected}Document: ${className};`,
+        `const ${expected}Check: (...args: ${parameters}) => ${result} = ${handler};`,
+      ];
+      if (event.async === false) {
+        // A function returning void can discard any result. Check the actual
+        // return value separately so asynchronous methods cannot bind to sync events.
+        lines.push(
+          `const ${expected}Handler = ${handler};`,
+          `declare const ${expected}Result: ReturnType<typeof ${expected}Handler>;`,
+          `const ${expected}SyncCheck: void = ${expected}Result;`,
+        );
+      }
+      checks.push({ context: `${node.name}.${event.name} handler ${binding.method}`, lines });
     }
-    sources.set(absolutePath, `${authored}\n${checks.join('\n')}\n`);
+    if (checks.length === 0) continue;
+    const checkLines = new Map<number, string>();
+    const checkPrefix = `${authored}\n`;
+    let lineNumber = checkPrefix.split(/\r\n|[\r\n\u2028\u2029]/u).length;
+    const checkSource = checks.flatMap(({ context, lines }) =>
+      lines.map((line) => {
+        checkLines.set(lineNumber++, context);
+        return line;
+      }),
+    );
+    checkLinesByFile.set(fileName, checkLines);
+    sources.set(absolutePath, `${checkPrefix}${checkSource.join('\n')}\n`);
   }
-  return sources;
+  return {
+    sources,
+    describeDiagnostic(diagnostic) {
+      const { file, line } = diagnostic;
+      if (file === undefined || line === undefined) return diagnostic;
+      const context = checkLinesByFile.get(file)?.get(line);
+      if (!context) return diagnostic;
+      // Synthetic assertions have no corresponding line in the authored source.
+      return {
+        ...diagnostic,
+        line: undefined,
+        column: undefined,
+        length: undefined,
+        message: `${context}: ${diagnostic.message}`,
+      };
+    },
+  };
 }

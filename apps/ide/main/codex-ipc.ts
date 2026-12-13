@@ -6,12 +6,14 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { parseProject } from '@webrad/project-model';
+import { prepareCodexEdits } from '../shared/codex-project-edits';
 import {
   CodexGenerateSchema,
   CodexPreferencesSchema,
   CodexReviewSchema,
 } from '../shared/codex-schema';
 import type {
+  CodexLiveEntry,
   CodexPreferences,
   CodexProgress,
   CodexProposal,
@@ -20,8 +22,13 @@ import type {
 } from '../shared/codex-contracts';
 import { CodexConnection } from './codex-connection';
 import { createCodexContext } from './codex-context';
+import { createCodexProjectMcpSnapshot } from './codex-project-mcp';
+import {
+  codexPanelStreamFixtures,
+  codexPanelStreamSmokeStatus,
+} from './codex-panel-stream-fixture';
 import { codexExecutable } from './codex-executable';
-import { reviewCodexProposal } from './codex-review';
+import { createCodexPlanReviewer, createCodexRepair, reviewCodexProposal } from './codex-review';
 
 interface Owner {
   readonly window: BrowserWindow;
@@ -198,6 +205,8 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
     return task;
   };
   const status = async (owner: Owner): Promise<CodexStatus> => {
+    if (codexPanelStreamFixtures.has(owner.window.webContents.id))
+      return codexPanelStreamSmokeStatus;
     const version = owner.connectionVersion;
     const preferences = await readPreferences();
     if (owner.connectionVersion !== version) return status(owner);
@@ -269,6 +278,8 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
   ipcMain.handle('webrad:codex:usage', async (event, ...input: unknown[]) => {
     const owner = ownerFor(event);
     noArguments(input);
+    if (codexPanelStreamFixtures.has(owner.window.webContents.id))
+      return { updatedAt: Date.now(), buckets: [] };
     if (owner.changingConnection || owner.connection?.loginPending)
       throw new Error('Complete the connection change before refreshing usage.');
     const version = owner.connectionVersion;
@@ -394,16 +405,47 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
       };
       owner.active = active;
       const { signal } = active.controller;
-      const progress = (phase: CodexProgress['phase'], message: string): void => {
+      let latestProgress: Pick<CodexProgress, 'phase' | 'message'> = {
+        phase: 'connecting',
+        message: 'Connecting to Codex…',
+      };
+      const progress = (
+        phase: CodexProgress['phase'],
+        message: string,
+        entries?: readonly CodexLiveEntry[],
+      ): void => {
+        latestProgress = { phase, message };
         if (!owner.window.isDestroyed() && !owner.window.webContents.isDestroyed()) {
           owner.window.webContents.send('webrad:codex:progress', {
             requestId: request.requestId,
             phase,
             message,
+            ...(entries ? { entries } : {}),
           } satisfies CodexProgress);
         }
       };
       try {
+        const streamFixture = codexPanelStreamFixtures.get(owner.window.webContents.id);
+        if (streamFixture) {
+          progress('designing', 'Codex is working on your request…');
+          const plan = await streamFixture.generate(signal, (entries) => {
+            if (!signal.aborted) progress(latestProgress.phase, latestProgress.message, entries);
+          });
+          signal.throwIfAborted();
+          const { candidate, ...proposal } = prepareCodexEdits(
+            project,
+            request.documentId,
+            request.userSources,
+            plan,
+          );
+          void candidate;
+          return {
+            ...proposal,
+            requestId: request.requestId,
+            baseRevision: request.revision,
+            diagnostics: [],
+          };
+        }
         progress('connecting', 'Connecting to Codex…');
         const connection = await connectionFor(owner, await readPreferences());
         signal.throwIfAborted();
@@ -422,31 +464,70 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
           );
         }
         const context = createCodexContext({ ...request, project }, project);
+        const reviewPlan = createCodexPlanReviewer({ ...request, project }, signal);
         progress(
           'designing',
           `Designing with ${context.summary.documents} project documents and ${context.summary.sources} source files in context…`,
         );
-        const plan = await connection.generate(
-          context.prompt,
-          request.model,
-          request.effort,
-          signal,
-          (message) => {
-            if (!signal.aborted) progress('designing', message);
-          },
-          {
-            key: JSON.stringify([
-              request.rootPath,
-              project.id,
-              request.conversationId ?? request.requestId,
-            ]),
-            data: context.data,
-            request: request.prompt,
-          },
-        );
-        signal.throwIfAborted();
-        progress('checking', 'Reviewing the project model and TypeScript…');
-        const proposal = await reviewCodexProposal({ ...request, project, plan }, signal);
+        const session = {
+          key: JSON.stringify([
+            request.rootPath,
+            project.id,
+            request.conversationId ?? request.requestId,
+          ]),
+          data: context.data,
+          request: request.prompt,
+          projectSnapshot: createCodexProjectMcpSnapshot(
+            { ...request, project },
+            project,
+            reviewPlan,
+          ),
+        };
+        let turnSequence = 0;
+        const generate = (prompt: string) => {
+          const turn = ++turnSequence;
+          return connection.generate(
+            { ...session, request: prompt },
+            request.model,
+            request.effort,
+            signal,
+            (message) => {
+              if (!signal.aborted) progress('designing', message);
+            },
+            (entries) => {
+              if (!signal.aborted) {
+                progress(
+                  latestProgress.phase,
+                  latestProgress.message,
+                  entries.map((entry) => ({ ...entry, id: `${turn}:${entry.id}` })),
+                );
+              }
+            },
+          );
+        };
+        const review = (plan: CodexReviewRequest['plan']) => {
+          signal.throwIfAborted();
+          progress('checking', 'Reviewing the project model and TypeScript…');
+          return reviewPlan(plan);
+        };
+        let proposal = await review(await generate(request.prompt));
+        // Preparation reports the first failure, so a style repair may reveal an invalid enum.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const repair = createCodexRepair(proposal);
+          if (!repair) break;
+          progress('designing', repair.progress);
+          const revisedPlan = await generate(
+            `${repair.prompt}\n\nOriginal user request:\n${request.prompt}`,
+          ).catch(() => {
+            signal.throwIfAborted();
+            return undefined;
+          });
+          const repaired = revisedPlan && repair.merge(revisedPlan);
+          if (!repaired) break;
+          const revised = await review(repaired);
+          if (revised.diagnostics[0]?.message === proposal.diagnostics[0]?.message) break;
+          proposal = revised;
+        }
         signal.throwIfAborted();
         options.requireProject(event, request.rootPath, project.id);
         return {
@@ -454,6 +535,7 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
           contextSummary: context.summary,
         };
       } finally {
+        active.controller.abort();
         if (owner.active === active) owner.active = undefined;
       }
     },

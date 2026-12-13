@@ -40,7 +40,7 @@ const requiredEvidence = {
     'renderer loaded:',
     'renderer shell passed',
     'renderer compact title bar passed: 32px, native controls clearance, menu and keyboard access',
-    'renderer Codex panel passed: native context, model and reasoning controls, suggestions, project context, draft recovery, connection settings and close',
+    'renderer Codex panel passed: native context, model and reasoning controls, suggestions, project context, draft recovery, connection settings, live transcript, visual preview and close',
     'renderer welcome project actions passed: New Project click',
     'renderer welcome Open Project action passed',
     'renderer workbench keyboard resizing passed',

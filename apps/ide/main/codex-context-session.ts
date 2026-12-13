@@ -1,8 +1,11 @@
+import type { CodexProjectMcpSnapshot } from './codex-project-mcp';
+
 /** Keep the same bounded thread while replacing changed context sections explicitly. */
 export interface CodexContextSession {
   readonly key: string;
   readonly data: Readonly<Record<string, unknown>>;
   readonly request: string;
+  readonly projectSnapshot: CodexProjectMcpSnapshot;
 }
 
 /** Repeat the small identity header even when the project section is unchanged. */

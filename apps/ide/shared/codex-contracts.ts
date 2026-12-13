@@ -60,6 +60,13 @@ export interface CodexProposal {
   readonly sourceAfter: string;
   readonly diagnostics: readonly {
     readonly message: string;
+    readonly repair?:
+      | { readonly kind: 'missing-style' }
+      | {
+          readonly kind: 'invalid-enum';
+          readonly operationIndex: number;
+          readonly options: readonly string[];
+        };
     readonly line?: number;
     readonly file?: string;
   }[];
@@ -86,10 +93,17 @@ export interface CodexReviewRequest extends Pick<
   readonly plan: CodexPlan;
 }
 
+export interface CodexLiveEntry {
+  readonly id: string;
+  readonly kind: 'reasoning' | 'commentary' | 'draft';
+  readonly text: string;
+}
+
 export interface CodexProgress {
   readonly requestId: string;
   readonly phase: 'connecting' | 'designing' | 'checking';
   readonly message: string;
+  readonly entries?: readonly CodexLiveEntry[];
 }
 
 export interface CodexUsageWindow {

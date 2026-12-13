@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron';
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
+import { armCodexPanelStreamFixture } from './codex-panel-stream-fixture';
 import { capturePresentedSmokePage } from './smoke-capture';
 
 /** Real panel interactions; no login or paid inference is performed by a smoke. */
@@ -149,6 +150,107 @@ export async function runCodexPanelSmoke(
         path.join(path.dirname(screenshotPath), 'webrad-codex-panel.png'),
         image.toPNG(),
       );
+    }
+    const stream = armCodexPanelStreamFixture(window.webContents.id);
+    try {
+      await window.webContents.executeJavaScript(
+        `(() => {
+          const settings = document.querySelector('.wr-codex-settings');
+          [...settings.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Refresh').click();
+          document.querySelector('button[aria-label="Codex connection settings"]').click();
+          document.querySelector('.wr-codex-suggestions button').click();
+        })()`,
+        true,
+      );
+      await waitFor(
+        `document.querySelector('button[aria-label="Send to Codex"]')?.disabled === false`,
+      );
+      await window.webContents.executeJavaScript(
+        `document.querySelector('button[aria-label="Send to Codex"]').click()`,
+        true,
+      );
+      await waitFor(`(() => {
+        const live = document.querySelector('.wr-codex-activity');
+        return live?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project' &&
+          live.querySelector('[data-kind="commentary"]') === null &&
+          document.querySelector('button[aria-label="Stop Codex"]') !== null;
+      })()`);
+      stream.extend();
+      await waitFor(`(() => {
+        const live = document.querySelector('.wr-codex-activity');
+        return live?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project and existing styles.' &&
+          live.querySelector('[data-kind="commentary"] p')?.textContent === 'I found a compatible style.' &&
+          live.querySelector('[data-kind="draft"] p')?.textContent === 'The proposal is ready.' &&
+          live.querySelector('[data-kind="draft"] .wr-codex-live-cursor') !== null;
+      })()`);
+      if (screenshotPath) {
+        const image = await capturePresentedSmokePage(window, deadline, 'Codex live transcript');
+        await writeFile(
+          path.join(path.dirname(screenshotPath), 'webrad-codex-live.png'),
+          image.toPNG(),
+        );
+      }
+      stream.finish();
+      await waitFor(`document.querySelector('.wr-codex-activity') === null &&
+        document.querySelector('.wr-codex-message.is-assistant > p')?.textContent === 'The proposal is ready.'`);
+      await window.webContents.executeJavaScript(
+        `document.querySelector('.wr-codex-message-activity > summary').click()`,
+        true,
+      );
+      await waitFor(`(() => {
+        const details = document.querySelector('.wr-codex-message-activity[open]');
+        return details?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project and existing styles.' &&
+          details.querySelector('[data-kind="commentary"] p')?.textContent === 'I found a compatible style.' &&
+          details.querySelector('[data-kind="draft"]') === null;
+      })()`);
+      await waitFor(`(() => {
+        const controls = [...document.querySelectorAll('.wr-codex-review-actions button')];
+        return controls.find((button) => button.textContent.trim() === 'Apply changes')?.disabled === true &&
+          controls.find((button) => button.textContent.trim() === 'Preview changes')?.disabled === false;
+      })()`);
+      await window.webContents.executeJavaScript(
+        `[...document.querySelectorAll('.wr-codex-review-actions button')]
+          .find((button) => button.textContent.trim() === 'Preview changes').click()`,
+        true,
+      );
+      await waitFor(`(() => {
+        const preview = document.querySelector('.wr-codex-proposal-preview[open]');
+        const proposed = preview?.querySelector('.wr-designer-page-content');
+        const editor = document.querySelector('.wr-ide-modal-host .wr-designer-page-content');
+        return proposed?.textContent.includes('Codex preview smoke label') === true &&
+          editor?.textContent.includes('Codex preview smoke label') === false;
+      })()`);
+      if (screenshotPath) {
+        const image = await capturePresentedSmokePage(window, deadline, 'Codex visual preview');
+        await writeFile(
+          path.join(path.dirname(screenshotPath), 'webrad-codex-preview.png'),
+          image.toPNG(),
+        );
+      }
+      await window.webContents.executeJavaScript(
+        `[...document.querySelectorAll('.wr-codex-proposal-preview [aria-label="Preview version"] button')]
+          .find((button) => button.textContent.trim() === 'Current').click()`,
+        true,
+      );
+      await waitFor(`(() => {
+        const preview = document.querySelector('.wr-codex-proposal-preview[open]');
+        return preview?.querySelector('[aria-pressed="true"]')?.textContent.trim() === 'Current' &&
+          preview.querySelector('.wr-designer-page-content')?.textContent.includes('Codex preview smoke label') === false;
+      })()`);
+      await window.webContents.executeJavaScript(
+        `document.querySelector('button[aria-label="Close Codex preview"]').click()`,
+        true,
+      );
+      await waitFor(`document.querySelector('.wr-codex-proposal-preview') === null &&
+        [...document.querySelectorAll('.wr-codex-review-actions button')]
+          .find((button) => button.textContent.trim() === 'Apply changes')?.disabled === false &&
+        document.querySelector('.wr-ide-modal-host .wr-designer-page-content')?.textContent.includes('Codex preview smoke label') === false`);
+    } finally {
+      await window.webContents.executeJavaScript(
+        `document.querySelector('button[aria-label="Close Codex preview"]')?.click()`,
+        true,
+      );
+      stream.dispose();
     }
   } finally {
     await window.webContents.executeJavaScript(

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PageModel } from '@webrad/project-model';
 import type {
+  CodexLiveEntry,
   CodexPreferences,
   CodexProgress,
   CodexProposal,
@@ -18,6 +19,7 @@ export interface CodexMessage {
   readonly error?: boolean;
   readonly proposal?: CodexProposal;
   readonly disposition?: 'applied' | 'discarded';
+  readonly activity?: readonly CodexLiveEntry[];
 }
 
 interface Conversation {
@@ -36,6 +38,7 @@ interface ActiveRequest {
   readonly id: string;
   readonly scope: string;
   readonly prompt?: string;
+  readonly live: Map<string, CodexLiveEntry>;
   canceled: boolean;
 }
 
@@ -52,6 +55,19 @@ function retainCodexMessages(messages: readonly CodexMessage[]): readonly CodexM
   if (messages.length <= 30) return messages;
   const first = messages[0];
   return first ? [first, ...messages.slice(-29)] : [];
+}
+
+function completedCodexActivity(active: ActiveRequest): readonly CodexLiveEntry[] {
+  const entries: CodexLiveEntry[] = [];
+  let remaining = 16_000;
+  for (const entry of active.live.values()) {
+    if (entry.kind === 'draft') continue;
+    if (remaining === 0) break;
+    const text = entry.text.slice(0, remaining);
+    entries.push({ ...entry, text });
+    remaining -= text.length;
+  }
+  return entries;
 }
 
 function projectScope(snapshot: ProjectControllerSnapshot): string | null {
@@ -101,6 +117,7 @@ export function useCodex(
   const [progress, setProgress] = useState<CodexProgress | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [viewedProposals, setViewedProposals] = useState<ReadonlySet<string>>(() => new Set());
   const usage = useCodexUsage(
     open && status?.account && !connecting
       ? JSON.stringify([status.executablePath, status.account.label, status.account.plan])
@@ -304,9 +321,19 @@ export function useCodex(
 
   useEffect(() => {
     const unsubscribe = bridge.subscribe((next) => {
-      if (alive.current && request.current?.id === next.requestId && !request.current.canceled) {
-        setProgress(next);
+      const active = request.current;
+      if (
+        !alive.current ||
+        active?.id !== next.requestId ||
+        active.canceled ||
+        projectScope(controller.getSnapshot()) !== active.scope
+      ) {
+        return;
       }
+      for (const entry of next.entries ?? []) {
+        if (active.live.has(entry.id) || active.live.size < 96) active.live.set(entry.id, entry);
+      }
+      setProgress({ ...next, entries: [...active.live.values()] });
     });
     const unsubscribeAccount = bridge.onAccountChanged(() => {
       if (!alive.current) return;
@@ -316,7 +343,7 @@ export function useCodex(
       unsubscribe();
       unsubscribeAccount();
     };
-  }, [bridge, refresh]);
+  }, [bridge, controller, refresh]);
 
   useEffect(() => {
     const active = request.current;
@@ -370,6 +397,7 @@ export function useCodex(
         id: crypto.randomUUID(),
         scope,
         prompt: prompt.trim(),
+        live: new Map(),
         canceled: false,
       };
       request.current = active;
@@ -426,6 +454,7 @@ export function useCodex(
               role: 'assistant' as const,
               text: proposal.summary,
               proposal,
+              activity: completedCodexActivity(active),
             },
           ]),
         }));
@@ -442,6 +471,7 @@ export function useCodex(
                   ? 'Request stopped. No changes were applied.'
                   : messageOf(cause),
                 error: !active.canceled,
+                activity: completedCodexActivity(active),
               },
             ]),
           }));
@@ -493,7 +523,12 @@ export function useCodex(
       });
       return;
     }
-    const active: ActiveRequest = { id: crypto.randomUUID(), scope, canceled: false };
+    const active: ActiveRequest = {
+      id: crypto.randomUUID(),
+      scope,
+      canceled: false,
+      live: new Map(),
+    };
     request.current = active;
     setBusy(true);
     setStopping(false);
@@ -544,7 +579,12 @@ export function useCodex(
     if (!active || active.canceled) return;
     active.canceled = true;
     setStopping(true);
-    setProgress({ requestId: active.id, phase: 'connecting', message: 'Stopping Codex…' });
+    setProgress({
+      requestId: active.id,
+      phase: 'connecting',
+      message: 'Stopping Codex…',
+      entries: [...active.live.values()],
+    });
     try {
       await bridge.cancel(active.id);
     } catch (cause) {
@@ -685,6 +725,8 @@ export function useCodex(
       return;
     const current = controller.getSnapshot();
     try {
+      if (!viewedProposals.has(proposal.requestId))
+        throw new Error('Open the visual preview before applying this proposal.');
       if (proposal.diagnostics.length > 0)
         throw new Error('Resolve the reported review errors before applying this proposal.');
       if (
@@ -706,6 +748,18 @@ export function useCodex(
       setFeedback({ scope, text: messageOf(cause) });
     }
   };
+
+  const markPreviewViewed = useCallback(
+    (proposal: CodexProposal): void => {
+      const current = controller.getSnapshot();
+      if (current.project?.id !== proposal.projectId || current.revision !== proposal.baseRevision)
+        return;
+      setViewedProposals((previous) =>
+        previous.has(proposal.requestId) ? previous : new Set([...previous, proposal.requestId]),
+      );
+    },
+    [controller],
+  );
 
   const clear = (): void => {
     if (!historyReady) return;
@@ -748,7 +802,9 @@ export function useCodex(
     selectedEffort,
     busy,
     stopping,
-    progress,
+    progress: request.current?.scope === scope ? progress : null,
+    viewedProposals,
+    markPreviewViewed,
     messages,
     canSend,
     refresh,

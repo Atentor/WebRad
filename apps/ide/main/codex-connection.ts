@@ -5,8 +5,18 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { CodexPlanSchema, codexPlanOutputSchema } from '../shared/codex-schema';
-import type { CodexModel, CodexPlan, CodexStatus, CodexUsage } from '../shared/codex-contracts';
+import type {
+  CodexLiveEntry,
+  CodexModel,
+  CodexPlan,
+  CodexStatus,
+  CodexUsage,
+} from '../shared/codex-contracts';
 import { CODEX_AUTHORING_INSTRUCTIONS } from './codex-context';
+import { CODEX_INPUT_LIMIT } from './codex-project-context';
+import { CODEX_MCP_NAME, CODEX_MCP_TOKEN_ENV, startCodexMcpServer } from './codex-mcp-server';
+import { createCodexProjectMcpTools, type CodexProjectMcpSnapshot } from './codex-project-mcp';
+import { CodexLiveOutput, readCodexDraftSummary } from './codex-live-output';
 import { version } from '../../../package.json';
 
 const recordSchema = z.record(z.string(), z.unknown());
@@ -37,10 +47,13 @@ interface PendingRpc {
 }
 interface Generation {
   readonly activity: (message: string) => void;
+  readonly live: CodexLiveOutput;
   threadId: string | null;
   turnId?: string;
   readonly messages: Map<string, AgentMessage>;
   textLength: number;
+  readonly projectSnapshot: CodexProjectMcpSnapshot;
+  readProject: boolean;
   readonly resolve: (value: CodexPlan) => void;
   readonly reject: (error: Error) => void;
 }
@@ -58,6 +71,17 @@ export class CodexConnection {
   #child: ChildProcessWithoutNullStreams | null = null;
   #sequence = 0;
   #generation: Generation | null = null;
+  #mcp: Awaited<ReturnType<typeof startCodexMcpServer>> | null = null;
+  readonly #projectTools = createCodexProjectMcpTools(() => {
+    const generation = this.#generation;
+    if (!generation) return undefined;
+    return {
+      snapshot: generation.projectSnapshot,
+      onProjectRead: () => {
+        generation.readProject = true;
+      },
+    };
+  });
   #loginId: string | null = null;
   #ready: Promise<void> | null = null;
   #loginError: string | null = null;
@@ -137,7 +161,22 @@ export class CodexConnection {
     await mkdir(home, { recursive: true });
     await mkdir(workspace, { recursive: true });
     if (epoch !== this.#epoch) throw new Error('The Codex connection was canceled.');
-    const environment: NodeJS.ProcessEnv = { ...process.env, CODEX_HOME: home };
+    const mcp = await startCodexMcpServer(this.#projectTools, version);
+    if (epoch !== this.#epoch) {
+      mcp.close();
+      throw new Error('The Codex connection was canceled.');
+    }
+    this.#mcp = mcp;
+    const noProxy = [process.env.NO_PROXY, process.env.no_proxy, '127.0.0.1']
+      .filter(Boolean)
+      .join(',');
+    const environment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CODEX_HOME: home,
+      NO_PROXY: noProxy,
+      no_proxy: noProxy,
+      [CODEX_MCP_TOKEN_ENV]: mcp.token,
+    };
     for (const key of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL']) {
       delete environment[key];
     }
@@ -157,6 +196,8 @@ export class CodexConnection {
         'features.apps=false',
         '-c',
         'features.multi_agent=false',
+        '-c',
+        `mcp_servers={${CODEX_MCP_NAME}={url=${JSON.stringify(mcp.url)},bearer_token_env_var="${CODEX_MCP_TOKEN_ENV}",required=true}}`,
       ],
       {
         cwd: workspace,
@@ -206,7 +247,10 @@ export class CodexConnection {
     });
     await this.#request('initialize', {
       clientInfo: { name: 'webrad', title: 'WebRAD', version },
-      capabilities: { experimentalApi: true },
+      capabilities: {
+        experimentalApi: true,
+        optOutNotificationMethods: ['item/reasoning/textDelta'],
+      },
     });
     this.#write({ method: 'initialized' });
   }
@@ -340,15 +384,15 @@ export class CodexConnection {
   }
 
   public async generate(
-    prompt: string,
+    session: CodexContextSession,
     model: string,
     effort: string,
     signal: AbortSignal,
     onActivity: (message: string) => void = () => undefined,
-    session?: CodexContextSession,
+    onLive: (entries: readonly CodexLiveEntry[]) => void = () => undefined,
   ): Promise<CodexPlan> {
-    const cacheKey = session ? JSON.stringify([session.key, model]) : undefined;
-    const old = cacheKey ? this.#sessions.get(cacheKey) : undefined;
+    const cacheKey = JSON.stringify([session.key, model]);
+    const old = this.#sessions.get(cacheKey);
     const cached = old && old.turns < 8 ? old : undefined;
     let retainThread = false;
 
@@ -372,9 +416,14 @@ export class CodexConnection {
         lastActivity = now;
         onActivity(message);
       },
+      live: new CodexLiveOutput((entries) => {
+        if (!signal.aborted) onLive(entries);
+      }),
       threadId: null,
       messages: new Map(),
       textLength: 0,
+      projectSnapshot: session.projectSnapshot,
+      readProject: false,
       resolve: resolveGeneration,
       reject: rejectGeneration,
     };
@@ -421,8 +470,7 @@ export class CodexConnection {
                 ephemeral: true,
                 baseInstructions: CODEX_AUTHORING_INSTRUCTIONS,
                 developerInstructions:
-                  'Return the native WebRAD proposal. No filesystem, shell, external tools, agents, or arbitrary code execution.',
-                config: { model_reasoning_effort: effort, web_search: 'disabled' },
+                  'Return the native WebRAD proposal. Use only the WebRAD project MCP tools for project lookup. No filesystem, shell, agents, or arbitrary code execution.',
               }),
             );
       signal.throwIfAborted();
@@ -437,7 +485,14 @@ export class CodexConnection {
         );
       }
       generation.threadId = thread.thread.id;
-      const inputPrompt = session ? codexContextUpdate(cached?.data, session) : prompt;
+      const inputPrompt =
+        'Read the current project using webrad_get_project before returning a proposal.\n\n' +
+        codexContextUpdate(cached?.data, session);
+      if (Buffer.byteLength(inputPrompt) > CODEX_INPUT_LIMIT) {
+        throw new Error(
+          'The Codex input is too large. Use a shorter request or open a smaller document.',
+        );
+      }
       onActivity(
         (cached ? 'Context update' : 'Full context') +
           ' sent: ' +
@@ -452,7 +507,7 @@ export class CodexConnection {
             input: [{ type: 'text', text: inputPrompt, text_elements: [] }],
             model,
             effort,
-            summary: 'none',
+            summary: 'auto',
             environments: [],
             outputSchema: codexPlanOutputSchema(),
           },
@@ -464,25 +519,23 @@ export class CodexConnection {
         this.#completeGeneration(generation, turn.turn);
       }
       const plan = await result;
-      if (session && cacheKey) {
-        if (!cached && old)
-          void this.#request('thread/archive', { threadId: old.threadId }).catch(() => undefined);
-        if (!this.#sessions.has(cacheKey) && this.#sessions.size >= 8) {
-          const first = this.#sessions.entries().next().value;
-          if (first) {
-            this.#sessions.delete(first[0]);
-            void this.#request('thread/archive', { threadId: first[1].threadId }).catch(
-              () => undefined,
-            );
-          }
+      if (!cached && old)
+        void this.#request('thread/archive', { threadId: old.threadId }).catch(() => undefined);
+      if (!this.#sessions.has(cacheKey) && this.#sessions.size >= 8) {
+        const first = this.#sessions.entries().next().value;
+        if (first) {
+          this.#sessions.delete(first[0]);
+          void this.#request('thread/archive', { threadId: first[1].threadId }).catch(
+            () => undefined,
+          );
         }
-        this.#sessions.set(cacheKey, {
-          threadId: generation.threadId,
-          turns: (cached?.turns ?? 0) + 1,
-          data: session.data,
-        });
-        retainThread = true;
       }
+      this.#sessions.set(cacheKey, {
+        threadId: generation.threadId,
+        turns: (cached?.turns ?? 0) + 1,
+        data: session.data,
+      });
+      retainThread = true;
       return plan;
     } catch (error) {
       if (child !== null && this.#child === child) {
@@ -492,6 +545,7 @@ export class CodexConnection {
       }
       throw failure ?? error;
     } finally {
+      generation.live.flush();
       clearTimeout(deadline);
       signal.removeEventListener('abort', cancel);
       if (this.#generation === generation) this.#generation = null;
@@ -550,12 +604,12 @@ export class CodexConnection {
       return;
     }
     if (message.id !== undefined && typeof message.method === 'string') {
-      // No built-in tool or approval request is authorized by this integration.
+      // Project MCP tools use the local MCP transport, independent of app-server requests.
       this.#write({
         id: message.id,
         error: {
           code: -32601,
-          message: 'WebRAD supports structured proposals only. Tool execution is disabled.',
+          message: 'Only the WebRAD project MCP tools are available for proposals.',
         },
       });
       return;
@@ -584,6 +638,10 @@ export class CodexConnection {
     if (!generation) return;
     const params = recordSchema.safeParse(message.params);
     if (!params.success || params.data.threadId !== generation.threadId) return;
+    if (typeof params.data.turnId === 'string') {
+      if (generation.turnId && generation.turnId !== params.data.turnId) return;
+      generation.turnId ??= params.data.turnId;
+    }
     if (message.method === 'turn/started') generation.activity('Codex is working on your request…');
     if (
       message.method === 'item/reasoning/summaryTextDelta' ||
@@ -593,17 +651,40 @@ export class CodexConnection {
     }
     if (message.method === 'error' && params.data.willRetry === true)
       generation.activity('Codex reported a temporary interruption and is retrying…');
-    if (typeof params.data.turnId === 'string') {
-      if (generation.turnId && generation.turnId !== params.data.turnId) return;
-      generation.turnId ??= params.data.turnId;
+    if (
+      message.method === 'item/reasoning/summaryTextDelta' &&
+      typeof params.data.itemId === 'string' &&
+      typeof params.data.summaryIndex === 'number' &&
+      typeof params.data.delta === 'string'
+    ) {
+      generation.live.append(
+        `${params.data.itemId}:summary:${params.data.summaryIndex}`,
+        'reasoning',
+        params.data.delta,
+      );
     }
     if (message.method === 'item/started' || message.method === 'item/completed') {
       const item = recordSchema.safeParse(params.data.item);
       if (item.success) {
-        if (item.data.type === 'reasoning')
+        if (item.data.type === 'reasoning') {
           generation.activity('Codex is analyzing the request and project context…');
-        if (item.data.type === 'agentMessage')
-          generation.activity('Codex is composing the native component and TypeScript proposal…');
+          if (message.method === 'item/completed') this.#rememberReasoning(generation, item.data);
+        }
+        if (item.data.type === 'agentMessage') {
+          generation.activity(
+            item.data.phase === 'commentary'
+              ? 'Codex is writing an update…'
+              : 'Codex is composing the native component and TypeScript proposal…',
+          );
+        }
+        if (
+          item.data.type === 'mcpToolCall' &&
+          item.data.server === CODEX_MCP_NAME &&
+          this.#projectTools.some(({ name }) => name === item.data.tool)
+        ) {
+          generation.activity('Codex is reading the open project through MCP…');
+          return;
+        }
         if (
           [
             'commandExecution',
@@ -631,11 +712,11 @@ export class CodexConnection {
       typeof params.data.delta === 'string'
     ) {
       const previous = generation.messages.get(params.data.itemId);
+      this.#rememberMessage(generation, params.data.itemId, {
+        text: (previous?.text ?? '') + params.data.delta,
+        phase: previous?.phase ?? null,
+      });
       if (previous?.phase !== 'commentary') {
-        this.#rememberMessage(generation, params.data.itemId, {
-          text: (previous?.text ?? '') + params.data.delta,
-          phase: previous?.phase ?? null,
-        });
         generation.activity(
           `Receiving proposal · ${generation.textLength.toLocaleString('en-US')} characters received…`,
         );
@@ -648,21 +729,36 @@ export class CodexConnection {
     }
   }
 
+  #rememberReasoning(generation: Generation, item: Record<string, unknown>): void {
+    if (typeof item.id !== 'string' || !Array.isArray(item.summary)) return;
+    for (const [index, text] of item.summary.entries()) {
+      if (typeof text === 'string')
+        generation.live.replace(`${item.id}:summary:${index}`, 'reasoning', text);
+    }
+  }
+
   #rememberMessage(generation: Generation, id: string, item: Record<string, unknown>): void {
     const previous = generation.messages.get(id);
     const phase = typeof item.phase === 'string' ? item.phase : (previous?.phase ?? null);
-    const text =
-      phase === 'commentary'
-        ? ''
-        : typeof item.text === 'string' && (item.text.length > 0 || !previous)
-          ? item.text
-          : (previous?.text ?? '');
-    const textLength = generation.textLength - (previous?.text.length ?? 0) + text.length;
+    const rawText =
+      typeof item.text === 'string' && (item.text.length > 0 || !previous)
+        ? item.text
+        : (previous?.text ?? '');
+    const text = phase === 'commentary' ? rawText.slice(0, 8_000) : rawText;
+    const priorLength = previous?.phase === 'commentary' ? 0 : (previous?.text.length ?? 0);
+    const textLength =
+      generation.textLength - priorLength + (phase === 'commentary' ? 0 : text.length);
     if (textLength > MAX_FINAL_TEXT || (generation.messages.size >= 128 && !previous)) {
       throw new Error('The Codex proposal exceeded the supported size. Request a smaller change.');
     }
     generation.messages.set(id, { text, phase });
     generation.textLength = textLength;
+    if (phase === 'commentary') {
+      generation.live.replace(`${id}:message`, 'commentary', text);
+    } else {
+      const summary = readCodexDraftSummary(text);
+      if (summary) generation.live.replace(`${id}:message`, 'draft', summary);
+    }
   }
 
   #completeGeneration(generation: Generation, turn: Record<string, unknown>): void {
@@ -683,13 +779,27 @@ export class CodexConnection {
         if (item.success && item.data.type === 'agentMessage' && typeof item.data.id === 'string') {
           this.#rememberMessage(generation, item.data.id, item.data);
         }
+        if (item.success && item.data.type === 'reasoning')
+          this.#rememberReasoning(generation, item.data);
       }
     }
     const final = [...generation.messages.values()]
       .filter((item) => item.phase !== 'commentary')
       .at(-1);
     try {
-      generation.resolve(CodexPlanSchema.parse(JSON.parse(final?.text ?? '') as unknown));
+      const plan = CodexPlanSchema.parse(JSON.parse(final?.text ?? '') as unknown);
+      if (
+        !generation.readProject &&
+        (plan.operations.length > 0 || plan.styles.length > 0 || plan.methods.length > 0)
+      ) {
+        generation.reject(
+          new Error(
+            'Codex returned edits without reading the project MCP. Verify Codex supports project MCP and try again.',
+          ),
+        );
+        return;
+      }
+      generation.resolve(plan);
     } catch {
       generation.reject(
         new Error('Codex did not return a valid WebRAD proposal. Try a more specific request.'),
@@ -718,6 +828,8 @@ export class CodexConnection {
     this.#loginEpoch += 1;
     const child = this.#child;
     this.#child = null;
+    this.#mcp?.close();
+    this.#mcp = null;
     this.#ready = null;
     this.#loginId = null;
     this.#pendingLoginEpoch = null;

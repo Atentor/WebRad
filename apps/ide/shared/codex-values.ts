@@ -10,6 +10,17 @@ const textPropertyTypes = new Set<ComponentPropertyDefinition['type']>([
   'menu-definition',
 ]);
 
+export class CodexInvalidEnumError extends Error {
+  constructor(
+    target: string,
+    readonly operationIndex: number,
+    readonly options: readonly string[],
+  ) {
+    const choices = options.map((option) => JSON.stringify(option)).join(', ');
+    super(`Invalid value for ${target}. Allowed values: ${choices}.`);
+  }
+}
+
 /** Context redaction markers must never replace real project data. */
 export function assertNoCodexPrivatePlaceholder(text: string, target: string): void {
   let candidate = text;
@@ -74,6 +85,7 @@ export function readCodexPropertyValue(
   property: ComponentPropertyDefinition,
   text: string,
   target: string,
+  operationIndex: number,
 ): unknown {
   assertNoCodexPrivatePlaceholder(text, target);
   let value: unknown = text;
@@ -119,6 +131,8 @@ export function readCodexPropertyValue(
       valid = nullable || typeof value === 'string';
       break;
   }
+  if (!valid && property.type === 'enum' && property.options?.length)
+    throw new CodexInvalidEnumError(target, operationIndex, property.options);
   if (!valid)
     throw new Error(`Codex supplied an invalid value for ${target}; expected ${property.type}.`);
   return value;

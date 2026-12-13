@@ -1,5 +1,54 @@
 # WebRAD delivery plan
 
+## Local validation of the Codex changes
+
+Pass the parsed project to the Codex MCP snapshot. Address lint findings in
+proposal preview cleanup, live summary decoding, and the Electron smoke fixture.
+Run the local Windows validation and Electron smoke matrix with Chrome enabled
+for the portable browser tests.
+
+## Codex event bindings and draft review
+
+Match proposed event bindings to the runtime completion contract while retaining
+the Registry's sender, event and row types. Require synchronous completion for
+events that need it. Run the complete proposal review through MCP and reuse
+successful results for identical edits. Validation was not requested.
+
+## Codex visual proposal review
+
+Use the read-only Designer to compare the current and proposed page with the
+project and proposed styles, viewport selection and zoom. Enable application
+after the proposed view renders for the exact reviewed proposal. Extend the
+Electron smoke to check that visiting and closing the preview leaves the open
+document untouched. Validation was not requested.
+
+## Codex live conversation
+
+Display provider commentary, public reasoning summaries and the draft proposal
+summary incrementally inside the chat. Keep completed generation activity
+available in memory for the current IDE session. Follow the reader's scroll
+position and reduced-motion preference. The Electron smoke verifies the
+transcript before and after a fixture response. Validation was not requested.
+
+## Codex project MCP and reuse
+
+The integrated Codex assistant reads its open project through a local,
+authenticated MCP connection. It can search the live inventory for authored
+sources, visual documents and compatible styles, read their details, and check
+a draft against the Project Model and Component Registry. The proposal review
+reuses equivalent styles and diagnoses project-wide name conflicts. The prompt
+keeps the inventory and uses a UTF-8 byte limit. Runtime validation was not
+requested.
+
+## Codex proposal styles and enum values
+
+Codex receives the rules for assigning existing styles and declaring new styles.
+When review finds an unresolved style reference or invalid enum with registered
+options, generation can request a targeted repair. The enum diagnostic shows the
+allowed values. WebRAD preserves the other edits and reviews each repair before
+offering the proposal for application. A second repair can address another issue
+revealed by the first. Recheck continues to run locally. Validation was not requested.
+
 ## Compact Styles workspace
 
 Mutually exclusive solid colors and gradients share a combobox for background,

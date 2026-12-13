@@ -13,6 +13,8 @@ import type { NativeBuildResponse } from '../../shared/native-build-contracts';
 import { type DesignerViewportName } from '@webrad/designer';
 import { ActivityBar } from './components/ActivityBar';
 import { CodexPanel } from './components/CodexPanel';
+import { CodexProposalPreview } from './components/CodexProposalPreview';
+import type { CodexProposal } from '../../shared/codex-contracts';
 import { useCodex } from './state/useCodex';
 import { DesignerSidebar, type DesignerSidebarMode } from './components/DesignerSidebar';
 import { ElementTree } from './components/ElementTree';
@@ -304,6 +306,8 @@ export function App(): ReactElement {
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [stylesOpen, setStylesOpen] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
+  const [codexPreview, setCodexPreview] = useState<CodexProposal | null>(null);
+  const codexPreviewFocus = useRef<HTMLElement | null>(null);
   const [restGoOpen, setRestGoOpen] = useState(false);
   const [restGoVisited, setRestGoVisited] = useState(false);
   const [restGoPendingChanges, setRestGoPendingChanges] = useState(false);
@@ -2497,6 +2501,25 @@ export function App(): ReactElement {
     blocked: packageOperationsBlocked,
   });
   const { show: showPackages } = packages;
+  const closeCodexPreview = useCallback((): void => {
+    setCodexPreview(null);
+    const target = codexPreviewFocus.current;
+    codexPreviewFocus.current = null;
+    window.requestAnimationFrame(() => {
+      if (target?.isConnected) target.focus();
+    });
+  }, []);
+  useEffect(() => {
+    if (
+      codexPreview &&
+      (codexPreview.projectId !== project?.id ||
+        codexPreview.baseRevision !== projectState.revision ||
+        codexPreview.documentId !== activePage?.id)
+    ) {
+      const frame = window.requestAnimationFrame(closeCodexPreview);
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [activePage?.id, closeCodexPreview, codexPreview, project?.id, projectState.revision]);
   const modalOpen =
     updates.state.status === 'installing' ||
     componentDeletion !== null ||
@@ -2519,7 +2542,8 @@ export function App(): ReactElement {
     reportBuilderComponent !== null ||
     (currentRowBindingsComponent !== null && currentRowBindingsGroup !== undefined) ||
     comboBoxConfiguratorComponent !== null ||
-    chartsConfiguratorComponent !== null;
+    chartsConfiguratorComponent !== null ||
+    codexPreview !== null;
 
   const stopPreview = useCallback((): void => {
     previewActiveRef.current = false;
@@ -3735,6 +3759,13 @@ export function App(): ReactElement {
                     selectionCount={selection.ids.length}
                     editingEnabled={codexEditingEnabled}
                     onClose={() => setCodexOpen(false)}
+                    onPreview={(proposal) => {
+                      codexPreviewFocus.current =
+                        document.activeElement instanceof HTMLElement
+                          ? document.activeElement
+                          : null;
+                      setCodexPreview(proposal);
+                    }}
                   />
                 </ErrorBoundary>
               ) : visiblePanels.inspector &&
@@ -3824,6 +3855,22 @@ export function App(): ReactElement {
             bottomMinimumHeight={bottomPanelTab === 'debug' ? 300 : 96}
           />
         </div>
+        {codexPreview &&
+          project &&
+          activePage &&
+          codexPreview.projectId === project.id &&
+          codexPreview.baseRevision === projectState.revision &&
+          codexPreview.documentId === activePage.id && (
+            <CodexProposalPreview
+              key={codexPreview.requestId}
+              proposal={codexPreview}
+              currentPage={activePage}
+              project={project}
+              theme={projectPreviewTheme}
+              onClose={closeCodexPreview}
+              onViewed={codex.markPreviewViewed}
+            />
+          )}
         {previewActive && (
           <PreviewWorkspace
             projectName={project?.name ?? 'Application'}

@@ -10,9 +10,9 @@ import type { CodexContextSummary, CodexGenerateRequest } from '../shared/codex-
 import { codexDocument } from '../shared/codex-project-edits';
 import { codexSourceOutline, codexSourceSnapshot, redactCodexData } from './codex-context-data';
 
-const CONTEXT_LIMIT = 1_200_000;
+export const CODEX_INPUT_LIMIT = 1_048_576;
 
-function publicDocument(document: PageModel, componentRegistry: ComponentRegistry): unknown {
+export function publicDocument(document: PageModel, componentRegistry: ComponentRegistry): unknown {
   return redactCodexData({
     ...document,
     components: document.components.map((node) => {
@@ -76,6 +76,38 @@ function sourcePriority(
   return [...priority];
 }
 
+export function codexProjectDocuments(project: WebRadProject) {
+  return [
+    ...project.pages.map((page) => ({ page, kind: 'page', sourcePath: `pages/${page.name}.ts` })),
+    ...project.reusableElements.map((page) => ({
+      page,
+      kind: 'reusable',
+      sourcePath: `reusables/${page.name}.ts`,
+    })),
+    ...(project.menus ?? []).map((page) => ({
+      page,
+      kind: 'menu',
+      sourcePath: menuSourcePath(page),
+    })),
+  ];
+}
+
+export function codexSourceNames(sources: Readonly<Record<string, string>>): string[] {
+  return Object.keys(sources)
+    .filter(
+      (name) =>
+        (name.endsWith('.ts') || name.endsWith('.tsx')) &&
+        !name.endsWith('.generated.ts') &&
+        !name.endsWith('.generated.d.ts') &&
+        !name.includes('\\') &&
+        !name.startsWith('/') &&
+        !name.includes(':') &&
+        !name.split('/').some((part) => part === '..' || part === 'node_modules') &&
+        !name.includes('\0'),
+    )
+    .sort();
+}
+
 /** All context comes from the current in-memory project snapshot, not disk. */
 export function buildProjectContext(
   request: CodexGenerateRequest,
@@ -89,32 +121,8 @@ export function buildProjectContext(
     throw new Error(
       'The active document has no authored source. Save or reopen it before using Codex.',
     );
-  const documents = [
-    ...project.pages.map((page) => ({ page, kind: 'page', sourcePath: `pages/${page.name}.ts` })),
-    ...project.reusableElements.map((page) => ({
-      page,
-      kind: 'reusable',
-      sourcePath: `reusables/${page.name}.ts`,
-    })),
-    ...(project.menus ?? []).map((page) => ({
-      page,
-      kind: 'menu',
-      sourcePath: menuSourcePath(page),
-    })),
-  ];
-  const sourceNames = Object.keys(request.userSources)
-    .filter(
-      (name) =>
-        (name.endsWith('.ts') || name.endsWith('.tsx')) &&
-        !name.endsWith('.generated.ts') &&
-        !name.endsWith('.generated.d.ts') &&
-        !name.includes('\\') &&
-        !name.startsWith('/') &&
-        !name.includes(':') &&
-        !name.split('/').some((part) => part === '..' || part === 'node_modules') &&
-        !name.includes('\0'),
-    )
-    .sort();
+  const documents = codexProjectDocuments(project);
+  const sourceNames = codexSourceNames(request.userSources);
   const inventory = sourceNames.map((name) => ({
     path: name,
     characters: request.userSources[name]?.length ?? 0,
@@ -190,13 +198,19 @@ export function buildProjectContext(
         'Private configuration and recognizable literal credentials are omitted. Never copy omission markers into proposed code or properties.',
     },
   };
-  let remaining = CONTEXT_LIMIT - JSON.stringify(data).length - request.prompt.length - 16_000;
+  let remaining =
+    CODEX_INPUT_LIMIT -
+    Buffer.byteLength(JSON.stringify(data)) -
+    Buffer.byteLength(request.prompt) -
+    16_000;
   if (remaining < 0)
     throw new Error(
       'The active document and project inventory exceed the Codex context limit. Open a smaller document or reduce its large inline content.',
     );
+  // Large project details can be read on demand instead of filling the prompt.
+  remaining = Math.min(remaining, 96_000);
   const append = <T>(target: T[], item: T, reserve = 0): boolean => {
-    const length = JSON.stringify(item).length + 2;
+    const length = Buffer.byteLength(JSON.stringify(item)) + 2;
     if (length > remaining - reserve) return false;
     target.push(item);
     remaining -= length;

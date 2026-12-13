@@ -995,14 +995,14 @@ export function checkProjectTypes(
   const diagnostics = [...validateRegistry(project, registry)];
   if (hasErrors(diagnostics)) return failedResult('', diagnostics);
   const graph = createVirtualSourceGraph(project, options.userSources, registry, '');
-  const sources = assistantEventCheckSources(
+  const eventChecks = assistantEventCheckSources(
     graph.sources,
     project,
     options.assistantEvents,
     registry,
   );
   const checked = typecheckSources(
-    sources,
+    eventChecks.sources,
     graph.componentScopes,
     options.packageRoot,
     undefined,
@@ -1014,7 +1014,10 @@ export function checkProjectTypes(
     ),
     resolveComponentPackagePaths(registry, options.packageRoot).declarations,
   );
-  diagnostics.push(...graph.diagnostics, ...checked.diagnostics);
+  diagnostics.push(
+    ...graph.diagnostics,
+    ...checked.diagnostics.map(eventChecks.describeDiagnostic),
+  );
   return {
     success: !hasErrors(diagnostics),
     outputDirectory: '',

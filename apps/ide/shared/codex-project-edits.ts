@@ -11,6 +11,7 @@ import {
   pageClassName,
   parseComponentStyle,
   parseProject,
+  portableFileNameKey,
   projectSourceFilePath,
   COMPONENT_STYLE_PROPERTY_DEFINITIONS,
   type ComponentNode,
@@ -31,6 +32,8 @@ import {
   readCodexJsonValue,
   readCodexPropertyValue,
 } from './codex-values';
+
+export class CodexStyleReferenceError extends Error {}
 
 export function codexDocument(
   project: WebRadProject,
@@ -78,6 +81,7 @@ export function prepareCodexEdits(
   const componentRegistry = createProjectComponentRegistry(project.packages);
   let page = document.page;
   const styles = [...project.styles];
+  const stylesByName = new Map(styles.map((style) => [portableFileNameKey(style.name), style]));
   const createdStyles: ComponentStyleModel[] = [];
   const changes: string[] = [];
   for (const style of plan.styles) {
@@ -89,16 +93,6 @@ export function prepareCodexEdits(
       definition.type === 'WebHtml'
     ) {
       throw new Error(`${style.componentType} does not accept native visual styles.`);
-    }
-    if (
-      styles.some(
-        (existing) =>
-          existing.name === style.name && existing.componentType === style.componentType,
-      )
-    ) {
-      throw new Error(
-        `Style "${style.name}" already exists. Choose a new name or use the existing style.`,
-      );
     }
     const base = createComponentStyle(style.name, style.componentType);
     const states = readCodexJsonValue(style.statesJson, `style "${style.name}"`);
@@ -120,7 +114,26 @@ export function prepareCodexEdits(
         }
       }
     }
+    const nameKey = portableFileNameKey(created.name);
+    const existing = stylesByName.get(nameKey);
+    const statesSignature = JSON.stringify(created.states);
+    const sameDesign = (candidate: ComponentStyleModel) =>
+      candidate.componentType === created.componentType &&
+      candidate.themeOverrides === undefined &&
+      JSON.stringify(candidate.states) === statesSignature;
+    if (existing && !sameDesign(existing)) {
+      throw new CodexStyleReferenceError(
+        `Style “${existing.name}” already exists for ${existing.componentType}. ` +
+          'Style names are project-wide. Reuse the existing style by ID when it fits, or choose a distinct name for the new design.',
+      );
+    }
+    const equivalent = existing ?? styles.find(sameDesign);
+    if (equivalent) {
+      stylesByName.set(nameKey, equivalent);
+      continue;
+    }
     styles.push(created);
+    stylesByName.set(nameKey, created);
     createdStyles.push(created);
     changes.push(`Create ${style.componentType} style “${style.name}”`);
   }
@@ -140,7 +153,7 @@ export function prepareCodexEdits(
       components: page.components.map((item) => (item.id === node.id ? node : item)),
     };
   };
-  for (const operation of plan.operations) {
+  for (const [operationIndex, operation] of plan.operations.entries()) {
     if (operation.kind === 'add') {
       const definition = componentRegistry.require(operation.componentType);
       if (['WebPage', 'WebHtml'].includes(definition.type))
@@ -176,6 +189,7 @@ export function prepareCodexEdits(
           property,
           operation.valueJson,
           `${node.name}.${operation.property}`,
+          operationIndex,
         );
         page = setDocumentProperty(page, node, property, value);
         changes.push(`Set ${node.name}.${operation.property}`);
@@ -194,6 +208,7 @@ export function prepareCodexEdits(
           property,
           operation.valueJson,
           `${node.name}.${operation.property}`,
+          operationIndex,
         );
         page = setDocumentProperty(
           page,
@@ -243,13 +258,14 @@ export function prepareCodexEdits(
         const style =
           operation.style === null
             ? undefined
-            : styles.find(
-                (item) =>
-                  (item.id === operation.style || item.name === operation.style) &&
-                  item.componentType === node.type,
-              );
-        if (operation.style !== null && !style)
-          throw new Error(`No compatible style “${operation.style}” exists for ${node.type}.`);
+            : (styles.find((item) => item.id === operation.style) ??
+              stylesByName.get(portableFileNameKey(operation.style)));
+        if (operation.style !== null && style?.componentType !== node.type) {
+          throw new CodexStyleReferenceError(
+            `No compatible style “${operation.style}” exists for ${node.name} (${node.type}). ` +
+              'Use an existing style of that component type or declare it in the proposal.',
+          );
+        }
         const { styleId: previousStyle, ...unstyled } = node;
         void previousStyle;
         replaceNode({

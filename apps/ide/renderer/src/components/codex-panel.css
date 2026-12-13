@@ -716,8 +716,8 @@
 }
 .wr-codex-activity {
   margin: 0 0 16px;
-  padding: 0;
-  font-size: 11px;
+  padding: 2px 0;
+  font-size: 12px;
 }
 .wr-codex-activity-heading {
   display: flex;
@@ -736,10 +736,78 @@
   color: var(--wr-muted-text);
   font-variant-numeric: tabular-nums;
 }
-.wr-codex-activity p {
+.wr-codex-live-transcript {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.wr-codex-live-entry {
+  min-width: 0;
+}
+.wr-codex-activity .wr-codex-live-entry {
+  animation: wr-codex-reveal 180ms ease-out both;
+}
+.wr-codex-live-entry[data-kind='reasoning'] {
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--wr-border);
+  color: var(--wr-muted-text);
+}
+.wr-codex-live-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.wr-codex-live-entry p {
+  margin: 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wr-codex-live-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 0.9em;
+  margin-inline-start: 3px;
+  vertical-align: -0.08em;
+  border-radius: 1px;
+  background: var(--wr-accent);
+  animation: wr-codex-caret 1.05s ease-in-out infinite;
+}
+.wr-codex-message-activity {
+  margin: 4px 0 8px;
+  color: var(--wr-muted-text);
+}
+.wr-codex-message-activity > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 11px;
+}
+.wr-codex-live-status {
   margin: 8px 0 0;
+  color: var(--wr-muted-text);
+  font-size: 11px;
   line-height: 1.65;
   overflow-wrap: anywhere;
+}
+@keyframes wr-codex-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes wr-codex-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
 }
 .wr-codex-activity small {
   display: block;
@@ -764,6 +832,10 @@
     transition: none;
   }
   .wr-codex-activity-heading > .wr-icon {
+    animation: none;
+  }
+  .wr-codex-activity .wr-codex-live-entry,
+  .wr-codex-live-cursor {
     animation: none;
   }
   .wr-codex-progress > .wr-icon,

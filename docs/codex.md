@@ -42,11 +42,16 @@ Example requests:
 
 ## Review and apply
 
-While a request is running, the activity indicator shows elapsed time and
-provider activity without a stage checklist. Proposal text is
-counted as it arrives; partial JSON and internal reasoning text are not shown.
-After 30 seconds without a new event, a note explains the quiet period. The timer
-does not prove server activity or estimate completion. **Stop** remains available.
+While a request is running, the conversation streams commentary, the proposal's
+human-readable summary, and reasoning summaries when the selected model sends
+them. The panel follows the latest text while you are at the bottom. Scrolling
+up lets you read earlier messages. **Generation activity** keeps commentary and
+reasoning summaries available for that response during the current IDE session.
+The transcript is excluded from saved conversation history.
+
+The activity indicator shows elapsed time and the latest host or provider
+status. A quiet-period note appears after 30 seconds without an update.
+**Stop** remains available. Motion follows the system's reduced-motion setting.
 
 The footer shows **5 hours** and **Weekly** usage percentages and reset times
 reported by Codex. Only matching window durations are labeled this way; missing
@@ -66,9 +71,26 @@ when the application exits. It is not disk-persisted history.
 
 The review lists each component, layout, style and code change. Expand
 **TypeScript** to inspect current and proposed authored source. Model and Registry
-validation and strict TypeScript diagnostics must succeed before **Apply changes**
-is enabled. Existing project errors can also prevent a proposal from being
-applied; the errors are shown in the review.
+validation and strict TypeScript diagnostics must succeed before **Preview
+changes** is enabled. Open that preview to compare **Current** and **Proposed**
+at different viewport sizes and zoom levels. The preview renders the Designer
+with the proposal's component tree and styles. TypeScript behavior remains
+available for code review and requires running the application to observe.
+After the proposed view renders, return to the review to use **Apply changes**.
+Opening and closing the preview leaves the project, source and undo history
+intact. **Discard** removes the proposal from consideration. Existing project
+errors are shown in the review and can block the preview.
+
+A style assignment must reference an existing style for the component's type
+or a new style of that type declared in the proposal. If generation produces
+an unresolved style reference, WebRAD asks Codex to repair the style
+assignments and definitions. WebRAD keeps the other proposed edits and shows
+the repaired proposal only after the normal review succeeds.
+
+For enum properties and layout settings, the diagnostic lists the allowed
+values. WebRAD can ask Codex to revise the affected value and checks it against
+the Component Registry before reviewing the proposal again. Generation can
+make up to two repair attempts when review reveals successive issues.
 
 An invalid proposal stays visible with its diagnostics. Use **Recheck** to run
 the local model/TypeScript review again without sending another inference
@@ -135,15 +157,31 @@ and environment-variable values are excluded. Other document models and source
 files, including Models and Units, are read-only reference; changes still target
 the active visual document only.
 
-Context has a 1,200,000-character budget, with room reserved for the request and
-instructions. The active document/source and core metadata must fit completely;
-otherwise the request fails before inference. Supplemental sources prioritize
-the active import graph. Larger sources can fall back to AST-generated outlines
-without implementations; larger documents can fall back to component structure.
-The complete inventory remains visible to the model, and the review reports
-full, summarized and omitted source/document coverage. A summary or inventory
-entry does not establish the behavior of omitted code. Large runtime type
-aliases can be omitted and are identified in the context.
+The built-in project MCP uses an authenticated loopback connection. Codex reads
+the current project inventory before proposing edits. It can search for existing
+styles by component type, read their states and theme overrides, inspect
+component trees, and read authored TypeScript in pages. The MCP reads the same
+snapshot as review, with the same source redaction. The MCP draft check uses the
+full proposal review, including strict TypeScript and event binding checks. The
+IDE reuses a successful review when Codex returns the same edits.
+
+Event bindings use the parameter types registered for the component. Handlers
+may omit unused trailing parameters. Normal events accept both synchronous
+`void` handlers and asynchronous `Promise<void>` handlers. Events that require
+synchronous execution, such as `OnBeforeTabClose` and row or cell calculation,
+require a `void` result. Binding diagnostics identify the component, event and
+handler directly.
+
+The initial prompt includes style IDs, names and types. Codex can look up style
+details and supplemental project files through MCP. Review reuses an existing
+style when the component type and state definitions match and there are no
+theme overrides. A conflicting project-wide style name is flagged for repair.
+
+Input is capped at 1 MiB measured as UTF-8. The active document, its source and
+core metadata must fit. A smaller allowance covers supplemental files and
+documents, with AST outlines and component structure available as fallbacks.
+The full inventory remains visible. MCP can retrieve details omitted from the
+initial prompt. Large omitted runtime type aliases are identified in the context.
 
 Common password, token, authorization, credential and header configuration
 fields are masked. AST-based source snapshots mask recognizable credential

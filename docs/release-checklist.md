@@ -745,7 +745,7 @@ success. Keep the exact-commit release gates.
 
 Both renderer smoke runners now require `renderer Codex panel passed: native
 context, model and reasoning controls, suggestions, project context, draft
-recovery, connection settings and close`.
+recovery, connection settings, live transcript, visual preview and close`.
 The real activity-bar interaction opens the panel and checks visible geometry,
 including alignment of the chat header divider with the editor view tabs,
 two visible account quota tracks in the footer,
@@ -756,6 +756,14 @@ GPT-6.1 Terra/Sol and GPT-6.2 Sol/Astra when populated,
 suggestion insertion, the project-context disclosure, draft retention across
 close/reopen, clearing, connection settings and closing. When screenshot output is enabled it retains
 `webrad-codex-panel.png` through the existing presented-frame capture helper.
+The live transcript interaction sends a request through the panel and observes
+reasoning, commentary and draft text before the fixture completes. It then
+opens **Generation activity** to verify the finished message. With screenshots
+enabled, the live frame is saved as `webrad-codex-live.png`.
+The same fixture verifies that Apply starts disabled, the proposed visual
+preview displays its label, switching to Current omits it, and returning from
+the preview enables Apply while the open document remains untouched. With
+screenshots enabled the proposal frame is saved as `webrad-codex-preview.png`.
 No sign-in or paid inference is part of that UI smoke. These interactions have
 not been run; account/model acceptance and exact-commit native release gates
 remain separate requirements. Do not bypass existing renderer health checks,

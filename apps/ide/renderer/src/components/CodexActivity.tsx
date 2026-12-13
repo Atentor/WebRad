@@ -1,6 +1,32 @@
 import { useEffect, useState } from 'react';
-import type { CodexProgress } from '../../../shared/codex-contracts';
+import type { CodexLiveEntry, CodexProgress } from '../../../shared/codex-contracts';
 import { Icon } from './Icon';
+
+export function CodexLiveTranscript({
+  entries,
+  streaming = false,
+}: {
+  readonly entries: readonly CodexLiveEntry[];
+  readonly streaming?: boolean;
+}) {
+  return (
+    <div className="wr-codex-live-transcript">
+      {entries.map(({ id, kind, text }, index) => (
+        <div className="wr-codex-live-entry" data-kind={kind} key={id}>
+          {kind === 'reasoning' && entries[index - 1]?.kind !== 'reasoning' && (
+            <span className="wr-codex-live-label">Reasoning summary</span>
+          )}
+          <p>
+            {text}
+            {streaming && index === entries.length - 1 && (
+              <span className="wr-codex-live-cursor" aria-hidden="true" />
+            )}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Activity reflects host/provider events; elapsed time is not an estimated completion percentage. */
 export function CodexActivity({
@@ -27,12 +53,20 @@ export function CodexActivity({
     <div className="wr-codex-activity" aria-label="Codex activity">
       <div className="wr-codex-activity-heading">
         <Icon name="loader-circle" />
-        <strong>{stopping ? 'Stopping…' : 'Working on your request'}</strong>
+        <strong>{stopping ? 'Stopping…' : 'Codex'}</strong>
         <time aria-label="Elapsed time">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
         </time>
       </div>
-      <p role="status">{progress?.message ?? 'Connecting to Codex…'}</p>
+      {progress?.entries?.length ? (
+        <CodexLiveTranscript
+          entries={progress.entries}
+          streaming={!stopping && progress.phase === 'designing'}
+        />
+      ) : null}
+      <p className="wr-codex-live-status" role="status">
+        {progress?.message ?? 'Connecting to Codex…'}
+      </p>
       {!stopping && now - lastEvent > 30_000 && (
         <small>
           No new activity received for {Math.floor((now - lastEvent) / 1000)}s. Codex may still be

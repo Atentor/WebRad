@@ -2245,7 +2245,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   smokeLog('renderer last project restore passed');
   await runCodexPanelSmoke(window, smokeScreenshotPath);
   smokeLog(
-    'renderer Codex panel passed: native context, model and reasoning controls, suggestions, project context, draft recovery, connection settings and close',
+    'renderer Codex panel passed: native context, model and reasoning controls, suggestions, project context, draft recovery, connection settings, live transcript, visual preview and close',
   );
   await clickRendererControl(
     window,

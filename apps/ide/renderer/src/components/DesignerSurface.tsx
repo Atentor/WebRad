@@ -75,6 +75,7 @@ interface DesignerSurfaceProps {
   viewportName?: ViewportName;
   onViewportChange?: (viewport: ViewportName) => void;
   showToolbar?: boolean;
+  readOnly?: boolean;
 
   page: PageModel;
   reusableElements?: readonly ReusableElementModel[];
@@ -1392,6 +1393,7 @@ export function DesignerSurface({
   viewportName: controlledViewportName,
   onViewportChange,
   showToolbar = true,
+  readOnly = false,
 
   page,
   reusableElements = [],
@@ -2694,6 +2696,8 @@ export function DesignerSurface({
         ref={scrollRef}
         className="wr-designer-scroll"
         data-popup-open={floatingContainerEditor !== undefined ? '' : undefined}
+        tabIndex={readOnly ? 0 : undefined}
+        aria-label={readOnly ? 'Visual preview canvas' : undefined}
       >
         <div
           className="wr-page-zoom-frame"
@@ -2726,18 +2730,21 @@ export function DesignerSurface({
                 '--wr-designer-scale': scale,
               } as CSSProperties
             }
-            tabIndex={0}
-            onKeyDown={handleKeyboard}
+            tabIndex={readOnly ? undefined : 0}
+            onKeyDown={readOnly ? undefined : handleKeyboard}
           >
             <style data-webrad-project-styles>{compiledStylesCss}</style>
             <style data-webrad-project-themes>
               {projectThemeCss(settings.themes, { layered: true })}
             </style>
             <SharedComponentStyles />
-            <div className="wr-designer-page-content" inert={floatingEditorIds !== undefined}>
+            <div
+              className="wr-designer-page-content"
+              inert={readOnly || floatingEditorIds !== undefined}
+            >
               {root !== undefined && (
                 <ComponentView node={root} designTime styleClassName={rootStyleClassName}>
-                  {settings.showGrid && (
+                  {!readOnly && settings.showGrid && (
                     <div
                       className="wr-page-grid"
                       style={{ backgroundSize: `${settings.gridSize}px ${settings.gridSize}px` }}
@@ -2822,6 +2829,7 @@ export function DesignerSurface({
               )}
             <div
               className="wr-design-overlay"
+              hidden={readOnly}
               style={{
                 minWidth: workspaceBounds.x + workspaceBounds.width,
                 minHeight: workspaceBounds.y + workspaceBounds.height,
