@@ -761,13 +761,21 @@ reasoning, commentary and draft text before the fixture completes. It then
 opens **Generation activity** to verify the finished message. With screenshots
 enabled, the live frame is saved as `webrad-codex-live.png`.
 The same fixture verifies that Apply starts disabled, the proposed visual
-preview displays its label, switching to Current omits it, and returning from
-the preview enables Apply while the open document remains untouched. With
+preview displays its label, and the proposed view is acknowledged before
+switching to Current. The acknowledgement appears as an enabled Apply button
+behind the inert modal host. Switching to Current omits the label, and returning
+from the preview leaves Apply enabled and the open document untouched. With
 screenshots enabled the proposal frame is saved as `webrad-codex-preview.png`.
-No sign-in or paid inference is part of that UI smoke. These interactions have
-not been run; account/model acceptance and exact-commit native release gates
-remain separate requirements. Do not bypass existing renderer health checks,
-deadlines, artifact retention or publication gates.
+No sign-in or paid inference is part of that UI smoke. The earlier smoke could
+switch versions as soon as it found the proposed label in the DOM, cancelling
+the animation frame that records the acknowledgement. The final Apply check
+failed in [Ubuntu packaged validation](https://github.com/Atentor/WebRad/actions/runs/49146758653/job/151184128853),
+[Windows development validation](https://github.com/Atentor/WebRad/actions/runs/49144882447/job/151178103373),
+and [macOS Intel packaged verification](https://github.com/Atentor/WebRad/actions/runs/49144882370/job/151178175978).
+The [v0.0.57 preflight](https://github.com/Atentor/WebRad/actions/runs/49146758648/job/151184128961)
+blocked publication because the tagged commit lacked successful six-target
+verification. Keep renderer health checks, deadlines, artifact retention and
+publication gates in place.
 
 ## Windows development smoke at efe20a6 (2026-11-14)
 

@@ -235,6 +235,11 @@ export async function runCodexPanelSmoke(
         return proposed?.textContent.includes('Codex preview smoke label') === true &&
           editor?.textContent.includes('Codex preview smoke label') === false;
       })()`);
+      // The proposal is acknowledged on an animation frame while Proposed is mounted.
+      // Wait for that acknowledgement before switching versions or closing the dialog.
+      await waitFor(`document.querySelector('.wr-codex-proposal-preview[open]') !== null &&
+        [...document.querySelectorAll('.wr-codex-review-actions button')]
+          .find((button) => button.textContent.trim() === 'Apply changes')?.disabled === false`);
       if (screenshotPath) {
         const image = await capturePresentedSmokePage(
           window,

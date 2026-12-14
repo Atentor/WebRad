@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Codex proposal preview release verification
+
+Wait for the proposal acknowledgement before the Electron smoke switches to
+Current, then check that closing preserves the document and keeps Apply enabled.
+Verify the corrected commit through the hosted quality, security and six-target
+release workflows before tagging the next version.
+
 ## Local validation of the Codex changes
 
 Pass the parsed project to the Codex MCP snapshot. Address lint findings in
