@@ -1,5 +1,6 @@
 import type { WebComponent, WebNonvisualComponent } from './component.js';
 import { WebPanel } from './controls.js';
+import { refreshTabFitContent } from './fit-content-refresh.js';
 import type { RuntimeContainerLayoutMode } from './layout.js';
 import { bindPageIntegrationEvents } from './page-event-hooks.js';
 import {
@@ -325,6 +326,8 @@ export class WebPage<Parameters extends object = object> extends WebComponentSco
       this.#created = true;
       this.emit('OnCreate');
     }
+    const panel = this.element.parentElement;
+    if (panel?.dataset.webradPageScope !== undefined) refreshTabFitContent(panel);
     this.emit('OnShow');
   }
 

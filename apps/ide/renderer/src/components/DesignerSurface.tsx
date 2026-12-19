@@ -222,14 +222,16 @@ function sameBounds(left: Bounds, right: Bounds): boolean {
   );
 }
 
-function sameBoundsMap(
-  left: ReadonlyMap<string, Bounds>,
-  right: ReadonlyMap<string, Bounds>,
-): boolean {
+// A null measurement means the wrapper generates no layout box. A missing entry
+// has not been measured yet and can still use the component's model bounds.
+type MeasuredNodeBounds = ReadonlyMap<string, Bounds | null>;
+
+function sameBoundsMap(left: MeasuredNodeBounds, right: MeasuredNodeBounds): boolean {
   if (left.size !== right.size) return false;
   for (const [id, bounds] of left) {
     const next = right.get(id);
-    if (next === undefined || !sameBounds(bounds, next)) return false;
+    if (bounds === next) continue;
+    if (!bounds || !next || !sameBounds(bounds, next)) return false;
   }
   return true;
 }
@@ -466,12 +468,12 @@ function localBoundsWithPreview(node: ComponentNode, interaction: Interaction | 
 function buildLayout(
   page: PageModel,
   byId: ReadonlyMap<string, ComponentNode>,
-  measuredBounds: ReadonlyMap<string, Bounds>,
+  measuredBounds: MeasuredNodeBounds,
   floatingContainerEditor?: FloatingContainerEditor,
 ): readonly LayoutNode[] {
   const output: LayoutNode[] = [];
   let order = 0;
-  const visitChildren = (parentId: string, origin: Point, depth: number): void => {
+  const visitChildren = (parentId: string, origin: Point | undefined, depth: number): void => {
     const parent = byId.get(parentId);
     if (!parent) return;
     const positioned =
@@ -484,17 +486,20 @@ function buildLayout(
           ? floatingContainerEditor.bounds
           : undefined;
       if (!child || (!appearsOnDesignerCanvas(child.type) && editorBounds === undefined)) continue;
-      const fallback = editorBounds ?? {
-        ...child.bounds,
-        x: origin.x + child.bounds.x + (positioned ? parent.layout.container.paddingLeft : 0),
-        y: origin.y + child.bounds.y + (positioned ? parent.layout.container.paddingTop : 0),
-      };
-      // A floating editor deliberately uses its projected centered bounds.
-      // Its children still use measured browser geometry just like canvas nodes.
-      const absoluteBounds = editorBounds ?? measuredBounds.get(child.id) ?? fallback;
-      output.push({ node: child, absoluteBounds, order, depth });
-      order += 1;
-      visitChildren(child.id, { x: absoluteBounds.x, y: absoluteBounds.y }, depth + 1);
+      let absoluteBounds = editorBounds ?? measuredBounds.get(child.id);
+      if (absoluteBounds === undefined && origin !== undefined) {
+        absoluteBounds = {
+          ...child.bounds,
+          x: origin.x + child.bounds.x + (positioned ? parent.layout.container.paddingLeft : 0),
+          y: origin.y + child.bounds.y + (positioned ? parent.layout.container.paddingTop : 0),
+        };
+      }
+      if (absoluteBounds) {
+        output.push({ node: child, absoluteBounds, order, depth });
+        order += 1;
+      }
+      // Floating descendants can have their own box outside a collapsed parent.
+      visitChildren(child.id, absoluteBounds ?? undefined, depth + 1);
     }
   };
   visitChildren(page.rootComponentId, { x: 0, y: 0 }, 0);
@@ -1464,9 +1469,7 @@ export function DesignerSurface({
     setLocalViewportName(value);
     onViewportChange?.(value);
   };
-  const [measuredBounds, setMeasuredBounds] = useState<ReadonlyMap<string, Bounds>>(
-    () => new Map(),
-  );
+  const [measuredBounds, setMeasuredBounds] = useState<MeasuredNodeBounds>(() => new Map());
   const [fitContentSizes, setFitContentSizes] = useState<
     ReadonlyMap<string, RuntimeFitContentSize>
   >(() => new Map());
@@ -1637,11 +1640,16 @@ export function DesignerSurface({
     if (surfaceBounds.width <= 0 || surfaceBounds.height <= 0) return;
     const horizontalScale = 1 / scale;
     const verticalScale = 1 / scale;
-    const next = new Map<string, Bounds>();
+    const next = new Map<string, Bounds | null>();
     for (const element of surface.querySelectorAll<HTMLElement>('[data-designer-node-id]')) {
       const id = element.dataset.designerNodeId;
       if (id === undefined) continue;
       const bounds = element.getBoundingClientRect();
+      // A collapsed wrapper reports the window origin, regardless of the page's position.
+      if (bounds.width === 0 && bounds.height === 0 && element.getClientRects().length === 0) {
+        next.set(id, null);
+        continue;
+      }
       next.set(id, {
         x: (bounds.left - surfaceBounds.left) * horizontalScale,
         y: (bounds.top - surfaceBounds.top) * verticalScale,

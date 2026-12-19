@@ -870,9 +870,11 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
       return { x: bounds.left - canvas.left, y: bounds.top - canvas.top };
     });
     if (positions.some(position => position === null)) return null;
-    const order = [...document.querySelectorAll('.wr-element-row')]
-      .map(row => row.dataset.componentId).filter(id => ids.includes(id));
-    return { order, positions, direction: getComputedStyle(host).flexDirection,
+    const rows = [...document.querySelectorAll('.wr-element-row')];
+    const order = rows.map(row => row.dataset.componentId).filter(id => ids.includes(id));
+    const defaultCursor = rows.every(row =>
+      [row, ...row.children].every(element => getComputedStyle(element).cursor === 'default'));
+    return { order, positions, defaultCursor, direction: getComputedStyle(host).flexDirection,
       display: getComputedStyle(host).display };
   })()`;
   const readOrder = (
@@ -887,6 +889,7 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
       (value) =>
         typeof value === 'object' &&
         value !== null &&
+        Reflect.get(value, 'defaultCursor') === true &&
         JSON.stringify(Reflect.get(value, 'order')) === JSON.stringify(order) &&
         (Reflect.get(value, 'display') === 'flex' &&
           Reflect.get(value, 'direction') === 'column') === flow &&
@@ -1013,6 +1016,61 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
         Reflect.get(value, 'label') === hostWidth
       );
     },
+  );
+  await drag(buttonId, groupId, 0.5);
+  await clickRendererControl(window, treeRow(buttonId), 'the nested Button in the Element Tree');
+  const checkbox = (caption: string): string =>
+    `[...document.querySelectorAll('.wr-object-inspector label')].find(label => label.textContent.trim() === ${JSON.stringify(caption)})?.control`;
+  const waitForButtonVisibility = async (
+    visible: boolean,
+    originalPosition?: readonly number[],
+  ): Promise<number[]> =>
+    (await waitForRendererResult(
+      window,
+      `(() => {
+        const surface = document.querySelector('.wr-page-surface');
+        const group = surface?.querySelector('[data-designer-parent-id=${JSON.stringify(groupId)}]');
+        const label = group?.querySelector(':scope > [data-designer-node-id="${labelId}"]');
+        const button = group?.querySelector(':scope > [data-designer-node-id="${buttonId}"]');
+        const hit = surface?.querySelector('.wr-design-hit[data-component-id="${buttonId}"]');
+        const inspector = document.querySelector('.wr-inspector-selection');
+        const row = document.querySelector(${JSON.stringify(treeRow(buttonId))});
+        const visible = ${checkbox('Visible')};
+        const collapse = ${checkbox('Collapse when hidden')};
+        if (!surface || !label || !button || button.previousElementSibling !== label ||
+            row?.getAttribute('aria-selected') !== 'true' || inspector?.title !== '${buttonId}' ||
+            !(visible instanceof HTMLInputElement) || visible.checked !== ${visible} ||
+            !(collapse instanceof HTMLInputElement) || !collapse.checked) return null;
+        if (visible.checked) {
+          const bounds = button.getBoundingClientRect();
+          if (!bounds.width || !bounds.height || !hit?.classList.contains('selected')) return null;
+        } else if (button.getClientRects().length || hit) return null;
+        const page = surface.getBoundingClientRect();
+        const sibling = label.getBoundingClientRect();
+        if (!page.width || !page.height || !sibling.width || !sibling.height) return null;
+        return [page.left, page.top, sibling.left, sibling.top];
+      })()`,
+      `the selected nested Button ${visible ? 'visible' : 'collapsed'} with stable page and Label positions`,
+      (value) =>
+        Array.isArray(value) &&
+        value.length === 4 &&
+        (originalPosition?.every((coordinate, index) => Math.abs(value[index] - coordinate) < 1) ??
+          true),
+    )) as number[];
+  const beforeHide = await waitForButtonVisibility(true);
+  await window.webContents.executeJavaScript(`(${checkbox('Visible')}).click()`, true);
+  const afterHide = await waitForButtonVisibility(false, beforeHide);
+  await undo();
+  await waitForButtonVisibility(true, beforeHide);
+  await undo();
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-page-surface [data-designer-node-id="${buttonId}"]')?.parentElement?.dataset.designerParentId === '${rootId}'`,
+    'the visible example Button restored to the page root',
+    (value) => value === true,
+  );
+  smokeLog(
+    `renderer Designer collapsed Button passed: ${JSON.stringify({ beforeHide, afterHide })}`,
   );
   for (let change = 0; change < changedLayout; change++) await undo();
   smokeLog(`renderer Designer nested responsive layout passed: ${JSON.stringify(fill)}`);

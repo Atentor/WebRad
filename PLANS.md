@@ -1,5 +1,31 @@
 # WebRAD delivery plan
 
+## Page Tabs height with nested content
+
+A Text Area with `fit-content` height follows its text and line wrapping.
+An embedded page and Page Tabs with the same height setting grow and shrink
+with the field. The runtime refreshes measurements when the tab becomes
+visible. The compiled Electron smoke covers editing, switching tabs and
+wrapping at desktop and mobile widths. Both Windows Electron runners measured
+the edited field at 212 px on desktop and 352 px on mobile. Reopening the tab
+preserved its height and value. A single short line restored the 64 px minimum.
+
+## Element Tree cursor
+
+Component rows use the default arrow cursor, including over their names, icons
+and expand controls. The existing Electron reorder smoke checks the cursor while
+exercising drag and drop in fixed and column layouts. Both reorder checks passed
+in the Windows development and packaged smokes.
+
+## Designer canvas when hiding a component
+
+The Designer excludes collapsed components from canvas hit targets and workspace
+bounds. The Element Tree keeps the selection so the Inspector can show the
+component again. Components that reserve space while hidden retain their layout
+boxes. The Electron smoke covers toggling a nested Button while the page and a
+visible sibling stay in place. Both Windows Electron runners recorded identical
+page and sibling positions before and after hiding the Button.
+
 ## Codex proposal preview release verification
 
 Wait for the proposal acknowledgement before the Electron smoke switches to

@@ -392,7 +392,7 @@
   height: 32px;
   padding-right: 9px;
   color: var(--wr-text);
-  cursor: pointer;
+  cursor: default;
 }
 
 .wr-element-row:hover {
@@ -400,7 +400,6 @@
 }
 
 .wr-element-row[draggable='true'] {
-  cursor: grab;
   user-select: none;
 }
 
@@ -435,6 +434,7 @@
 .wr-element-chevron {
   display: grid;
   place-items: center;
+  cursor: inherit;
   width: 12px;
   height: 22px;
   padding: 0;

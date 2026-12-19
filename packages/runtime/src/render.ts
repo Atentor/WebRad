@@ -633,6 +633,10 @@ runtimeComponentRegistry
     createComponent: (element) => new WebTextArea(textAreaElement(element)),
     applyProperties: (component, node) => {
       applyCommon(component, node);
+      component.element.toggleAttribute(
+        'data-webrad-textarea-fit-height',
+        node.layout?.item.height === 'fit-content',
+      );
       component.value = readStringProperty(node, 'value');
       component.placeholder = readStringProperty(node, 'placeholder');
       component.readOnly = readBooleanProperty(node, 'readOnly');

@@ -4,6 +4,7 @@ import {
   addPage,
   createPage,
   updateComponent,
+  type LayoutItem,
   type PageModel,
   type PageTabsConfiguration,
   type WebRadProject,
@@ -11,6 +12,14 @@ import {
 import type { BrowserWindow } from 'electron';
 
 const pageName = 'TabsLayout';
+const editorHostName = 'TextAreaTabsLayout';
+const initialNotes = [
+  'Inspection notes',
+  'First observation',
+  'Second observation',
+  'Third observation',
+  'A longer paragraph wraps onto more lines as the available width decreases. '.repeat(5),
+].join('\n');
 
 export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
   const fill = createPage('TabFill');
@@ -41,6 +50,7 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
     id: string,
     y: number,
     height: number,
+    sizing: Pick<LayoutItem, 'width' | 'height'>,
     configuration: Omit<PageTabsConfiguration, 'schemaVersion' | 'activeKey'>,
   ): PageModel => {
     const node = defaultComponentRegistry.createComponent('WebPageTabs', {
@@ -65,8 +75,7 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
           ...node.layout,
           item: {
             ...node.layout.item,
-            width: id === 'BoundedTabs' ? 'stretch' : 'fit-content',
-            height: id === 'FitTabs' ? 'fit-content' : 'fixed',
+            ...sizing,
             right: 12,
           },
         },
@@ -74,7 +83,14 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
       page.rootComponentId,
     );
   };
-  fitted = addTabs(fitted, 'NestedTabs', 12, 80, { tabs: [fillTab] });
+  fitted = addTabs(
+    fitted,
+    'NestedTabs',
+    12,
+    80,
+    { width: 'fit-content', height: 'fixed' },
+    { tabs: [fillTab] },
+  );
   fitted = addComponent(
     fitted,
     defaultComponentRegistry.createComponent('WebButton', {
@@ -90,12 +106,63 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
   );
 
   let host = createPage(pageName);
-  host = addTabs(host, 'BoundedTabs', 12, 150, {
-    tabs: [{ ...fitTab, caption: 'Content sized with a long tab caption' }, fillTab],
-    layout: { position: 'right', alignment: 'end', density: 'compact' },
+  host = addTabs(
+    host,
+    'BoundedTabs',
+    12,
+    150,
+    { width: 'stretch', height: 'fixed' },
+    {
+      tabs: [{ ...fitTab, caption: 'Content sized with a long tab caption' }, fillTab],
+      layout: { position: 'right', alignment: 'end', density: 'compact' },
+    },
+  );
+  host = addTabs(
+    host,
+    'FitTabs',
+    188,
+    150,
+    { width: 'fit-content', height: 'fit-content' },
+    { tabs: [fitTab, { ...fillTab, visible: false }] },
+  );
+
+  let notes = createPage('TabNotes');
+  notes = updateComponent(notes, notes.rootComponentId, (root) => ({
+    ...root,
+    layout: {
+      container: { ...root.layout.container, mode: 'column' },
+      item: { ...root.layout.item, height: 'fit-content' },
+    },
+  }));
+  const field = defaultComponentRegistry.createComponent('WebTextArea', {
+    id: 'TabNotesField',
+    name: 'TabNotesField',
+    parentId: notes.rootComponentId,
+    props: { rows: 1, value: initialNotes },
   });
-  host = addTabs(host, 'FitTabs', 188, 150, { tabs: [fitTab, { ...fillTab, visible: false }] });
-  return addPage(addPage(addPage(project, fill), fitted), host);
+  notes = addComponent(
+    notes,
+    {
+      ...field,
+      layout: {
+        ...field.layout,
+        item: { ...field.layout.item, width: 'stretch', height: 'fit-content', minHeight: 64 },
+      },
+    },
+    notes.rootComponentId,
+  );
+  const editorHost = addTabs(
+    createPage(editorHostName),
+    'TextAreaTabs',
+    12,
+    150,
+    { width: 'stretch', height: 'fit-content' },
+    { tabs: [fillTab, { key: 'notes', pageId: notes.id, caption: 'Notes', closable: false }] },
+  );
+  return [fill, fitted, host, notes, editorHost].reduce(
+    (next, page) => addPage(next, page),
+    project,
+  );
 }
 
 /** Checks the compiled browser page in the integration smoke's existing Electron window. */
@@ -161,6 +228,7 @@ export async function runPageTabsRuntimeSmoke(
           await paint();
           if (panelFor(bounded).firstElementChild !== page || page.offsetHeight !== 224)
             throw new Error('Page Tabs fit-content page changed after reactivation.');
+
           return { ...sizes, fillSize };
         })()`,
         true,
@@ -177,5 +245,107 @@ export async function runPageTabsRuntimeSmoke(
     })()`,
     true,
   );
+  await browser.loadURL(new URL(editorHostName.toLowerCase(), previewUrl).href);
+  evidence.push(await checkTextAreaTab(browser));
   log(`renderer Page Tabs responsive runtime passed: ${JSON.stringify(evidence)}`);
+}
+
+interface TextAreaTabSize {
+  fieldWidth: number;
+  fieldHeight: number;
+  pageHeight: number;
+  tabsHeight: number;
+}
+
+async function checkTextAreaTab(
+  browser: BrowserWindow,
+): Promise<Readonly<Record<string, TextAreaTabSize>>> {
+  const { webContents } = browser;
+  const controls = `
+    const tabs = document.querySelector('[data-webrad-id="TextAreaTabs"]');
+    const headers = tabs.querySelectorAll(':scope > .wr-page-tabs-strip [role="tab"]');
+    const field = tabs.querySelector('textarea[data-webrad-id="TabNotesField"]');
+    const panel = field.closest('[role="tabpanel"]');
+    const page = panel.firstElementChild;`;
+  const measure = async (value: string, width: number): Promise<TextAreaTabSize> =>
+    webContents.executeJavaScript(
+      `(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      ${controls}
+      const strip = tabs.querySelector(':scope > .wr-page-tabs-strip');
+      const size = {
+        fieldWidth: field.offsetWidth, fieldHeight: field.offsetHeight,
+        pageHeight: page.offsetHeight, tabsHeight: tabs.offsetHeight,
+      };
+      if (innerWidth !== ${width} || panel.hidden || field.value !== ${JSON.stringify(value)} ||
+          field.scrollHeight > field.clientHeight + 1 || size.pageHeight < size.fieldHeight - 1 ||
+          panel.clientHeight < size.pageHeight - 1 || size.tabsHeight < strip.offsetHeight + size.pageHeight - 1)
+        throw new Error('Text Area content does not fit in its active page and tabs: ' + JSON.stringify(size));
+      return size;
+    })()`,
+      true,
+    );
+  const grew = (after: TextAreaTabSize, before: TextAreaTabSize): boolean =>
+    after.fieldHeight > before.fieldHeight &&
+    after.pageHeight > before.pageHeight &&
+    after.tabsHeight > before.tabsHeight;
+
+  webContents.focus();
+  await webContents.executeJavaScript(
+    `(() => {
+    ${controls}
+    if (!panel.hidden || headers[0].getAttribute('aria-selected') !== 'true')
+      throw new Error('The Text Area page must start in an inactive tab.');
+    headers[1].click();
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  })()`,
+    true,
+  );
+  const initial = await measure(initialNotes, 960);
+  const addition = '\nFourth observation\nFifth observation\nSixth observation';
+  await webContents.insertText(addition);
+  const editedNotes = initialNotes + addition;
+  const edited = await measure(editedNotes, 960);
+  if (initial.fieldHeight <= 64 || !grew(edited, initial))
+    throw new Error('Typing additional lines did not grow the Text Area, page and tabs.');
+
+  browser.setContentSize(320, 500);
+  const wrapped = await measure(editedNotes, 320);
+  if (wrapped.fieldWidth >= edited.fieldWidth || !grew(wrapped, edited))
+    throw new Error(
+      'Wrapping the same text at mobile width did not grow the Text Area, page and tabs.',
+    );
+  await webContents.executeJavaScript(
+    `(() => {
+    ${controls}
+    headers[0].click();
+    if (!panel.hidden) throw new Error('The Text Area tab did not deactivate.');
+    headers[1].click();
+    if (panel.hidden || !tabs.contains(panel) || panel.firstElementChild !== page || !page.contains(field))
+      throw new Error('Reactivating the tab replaced the edited Text Area page.');
+    field.focus();
+    field.select();
+  })()`,
+    true,
+  );
+  const reopened = await measure(editedNotes, 320);
+  if (
+    reopened.fieldHeight !== wrapped.fieldHeight ||
+    reopened.pageHeight !== wrapped.pageHeight ||
+    reopened.tabsHeight !== wrapped.tabsHeight
+  )
+    throw new Error('The preserved Text Area changed height after tab reactivation.');
+
+  browser.setContentSize(960, 500);
+  const widened = await measure(editedNotes, 960);
+  if (widened.fieldWidth !== edited.fieldWidth || !grew(reopened, widened))
+    throw new Error('Widening the tab did not shrink the wrapped Text Area, page and tabs.');
+  await webContents.insertText('Short note');
+  const short = await measure('Short note', 960);
+  if (short.fieldHeight !== 64 || !grew(widened, short))
+    throw new Error(
+      'Replacing the text did not shrink the field to its minimum and resize its page and tabs.',
+    );
+  return { initial, edited, wrapped, reopened, widened, short };
 }

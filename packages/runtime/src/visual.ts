@@ -1705,6 +1705,7 @@ ${WEB_LOGIN_CSS}
 .wr-date-calendar-footer [data-date-apply]:not(:disabled):hover { background: var(--wr-theme-primary-hover, #1d4ed8); }
 .wr-webdate[aria-invalid="true"] { outline: 1px solid var(--wr-theme-danger, #dc2626); outline-offset: 1px; }
 .wr-webtextarea { resize: none; }
+.wr-webtextarea[data-webrad-textarea-fit-height] { field-sizing: content; justify-self: stretch; }
 .wr-webbutton { --webrad-border-gradient-surface: var(--wr-button-bg, #343b49); display: inline-flex; align-items: center; justify-content: center; gap: .45em; border: 1px solid var(--wr-control-border, #677184); border-radius: 4px; background: var(--wr-button-bg, #343b49); color: inherit; padding: 4px 12px; }
 .wr-button-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wr-webbutton:hover:not(:disabled) { --webrad-border-gradient-surface: var(--wr-button-hover, #414a5a); background: var(--wr-button-hover, #414a5a); }

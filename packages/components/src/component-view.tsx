@@ -836,19 +836,25 @@ const renderers: Readonly<Record<string, ComponentRenderer>> = Object.freeze({
     );
   },
   WebEdit: EditView,
-  WebTextArea: ({ node, designTime, styleClassName, onEvent }) => (
-    <textarea
-      {...sharedAttributes(node, designTime, styleClassName)}
-      aria-label={readStringProperty(node, 'placeholder', node.name)}
-      value={readStringProperty(node, 'value')}
-      disabled={!readBooleanProperty(node, 'enabled', true)}
-      placeholder={readStringProperty(node, 'placeholder')}
-      readOnly={readBooleanProperty(node, 'readOnly')}
-      rows={Math.max(1, readIntegerProperty(node, 'rows', 4))}
-      spellCheck={readBooleanProperty(node, 'spellCheck', true)}
-      onChange={() => onEvent?.('OnChange', node)}
-    />
-  ),
+  WebTextArea: ({ node, designTime, styleClassName, onEvent }) => {
+    const attributes = sharedAttributes(node, designTime, styleClassName);
+    const fitHeight = node.layout.item.height === 'fit-content';
+    return (
+      <textarea
+        {...attributes}
+        data-webrad-textarea-fit-height={fitHeight ? '' : undefined}
+        style={fitHeight ? { ...attributes.style, height: 'auto' } : attributes.style}
+        aria-label={readStringProperty(node, 'placeholder', node.name)}
+        value={readStringProperty(node, 'value')}
+        disabled={!readBooleanProperty(node, 'enabled', true)}
+        placeholder={readStringProperty(node, 'placeholder')}
+        readOnly={readBooleanProperty(node, 'readOnly')}
+        rows={Math.max(1, readIntegerProperty(node, 'rows', 4))}
+        spellCheck={readBooleanProperty(node, 'spellCheck', true)}
+        onChange={() => onEvent?.('OnChange', node)}
+      />
+    );
+  },
   WebButton: ({ node, designTime, styleClassName, onEvent }) => {
     const caption = readStringProperty(node, 'caption', 'Button');
     return (

@@ -311,6 +311,7 @@ const sourceFiles = [
   'image-resampling.ts',
   'index.ts',
   'layout.ts',
+  'fit-content-refresh.ts',
   'render.ts',
   'restgo.ts',
   'restgo-page-events.ts',

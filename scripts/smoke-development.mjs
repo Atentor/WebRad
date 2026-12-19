@@ -152,6 +152,7 @@ const requiredEvidence = {
     'renderer element tree column reorder passed:',
     'renderer element tree reparent passed:',
     'renderer Designer nested responsive layout passed:',
+    'renderer Designer collapsed Button passed:',
     'renderer Designer selection tree reveal passed:',
     'renderer Designer overflow recovery passed:',
     'renderer Label text wrap Inspector passed:',

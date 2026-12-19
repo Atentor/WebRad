@@ -35,6 +35,11 @@ its root. On the other axes, it fills the tab's content area. Set the Page
 Tabs control itself to `fit-content` to size it from the active page and the
 tab strip. A bounded tab panel scrolls when its page needs more space.
 
+For a multiline notes field, set **Responsive height** to **Fit content** on
+the Text Area, the linked page and Page Tabs. Give the field a responsive width
+so its text wraps with the page. Adding or removing lines changes the field
+height within its configured limits, and the active page and tabs follow it.
+
 ## Properties
 
 | Property         | Default | Meaning                                                             |

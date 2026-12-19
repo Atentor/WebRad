@@ -131,8 +131,9 @@ spelling caused TS2820 on all six targets after `v0.0.43`.
 
 ## Element Tree reordering
 
-The Designer workspace smoke drags the example Button above the Label in the
-Element Tree and checks that the fixed canvas coordinates stay the same. It
+The Designer workspace smoke checks that Element Tree rows, names, icons and
+expand controls use the default arrow cursor. It drags the example Button above
+the Label and checks that the fixed canvas coordinates stay the same. It
 switches the page to column layout in the Inspector and drags the Label below
 the Button, requiring the tree order and the measured canvas positions to agree.
 Undo restores the original order in both modes. The smoke restores the page layout
@@ -147,6 +148,14 @@ Before Undo, set the Group to a fit-content column with a 280 px minimum
 and stretch the Label with start alignment. Both runners require
 `renderer Designer nested responsive layout passed:` with the minimum Group
 width and equal content host and Label widths.
+
+Both runners require `renderer Designer collapsed Button passed:`. The smoke
+moves the example Button below the Label inside the same Group, selects the
+Button and clears **Visible** in the Inspector with **Collapse when hidden**
+enabled. The Button must collapse and lose its canvas hit target while the
+Element Tree and Inspector retain the selection. The smoke compares the page
+origin and the preceding Label's screen position before and after hiding the
+Button. Undo restores its visibility, hit target and original parent.
 
 ## Page Tabs configuration
 
@@ -168,6 +177,14 @@ Use the compiled Preview at desktop and mobile widths. Check intrinsic page
 and control bounds, panel scrolling, fill sizing, and the original mounted
 page after switching tabs. Check that a nested strip keeps its own density
 and that closing the last visible tab collapses the strip.
+
+The Text Area scenario opens an initially inactive tab whose control, page and
+multiline field all have fit-content height. Typing more lines and resizing
+from 960 to 320 px must grow all three without clipping the text. Switching
+away and back must preserve the page instance, edited value and measured
+heights. Widening the viewport must reduce the height again. Replacing the
+text with one short line must return the field to its 64 px minimum and
+shrink the page and tabs.
 
 Both runners also require `renderer Page Tabs style preview passed:`. Open
 Default PageTabs in Styles and check the rounded, borderless frame, transparent

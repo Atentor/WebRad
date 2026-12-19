@@ -5,6 +5,8 @@
  * runtime remains independently bundleable.
  */
 
+import { registerFitContentRefresh } from './fit-content-refresh.js';
+
 export type RuntimeContainerLayoutMode = 'fixed' | 'align-to-parent' | 'row' | 'column';
 export type RuntimeLayoutItemSizingMode = 'fixed' | 'stretch' | 'fit-content';
 export type RuntimeLayoutAnchor = 'start' | 'center' | 'end' | 'stretch';
@@ -1238,12 +1240,14 @@ export function bindRuntimeFitContent(
     subtree: true,
   });
   refresh();
+  const unregisterRefresh = registerFitContentRefresh(target, refresh);
 
   return {
     refresh,
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      unregisterRefresh();
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
     },
