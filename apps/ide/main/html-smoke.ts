@@ -487,6 +487,25 @@ async function runDesignerEditingSmoke(
   );
   if (typeof canvasWidthBefore !== 'number' || !Number.isFinite(canvasWidthBefore))
     throw new Error('ListBox canvas width is unavailable.');
+  const enterInspectorNumber = async (label: string, value: string): Promise<void> => {
+    await window.webContents.executeJavaScript(
+      `(() => { const input = ${inspectorField(label)}; input.focus(); input.select(); })()`,
+      true,
+    );
+    await window.webContents.insertText(value);
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  };
+  await enterInspectorNumber('Width', '0');
+  await ready(
+    window,
+    `(() => {
+      const width = ${inspectorField('Width')};
+      return width?.value === '0' && width.getAttribute('aria-invalid') === 'true'
+        && Number(width.getAttribute('aria-valuenow')) === ${widthBefore}
+        && document.querySelector(${JSON.stringify(canvasNode)}).getBoundingClientRect().width === ${canvasWidthBefore};
+    })()`,
+  );
   const canvasWidthDuring: unknown = await window.webContents.executeJavaScript(
     `(() => {
       const input = ${inspectorField('Width')}; input.focus();
@@ -522,6 +541,35 @@ async function runDesignerEditingSmoke(
     `${inspectorField('Width')}?.dataset.editorDraftPending !== 'true' && Math.abs(document.querySelector(${JSON.stringify(canvasNode)}).getBoundingClientRect().width - ${JSON.stringify(canvasWidthAfterPause)}) > 1`,
   );
   await undo();
+  await undo();
+  await ready(
+    window,
+    `${inspectorField('Width')}?.value === ${JSON.stringify(String(widthBefore))}`,
+  );
+  await enterInspectorNumber('Minimum width', '-1');
+  await ready(
+    window,
+    `(() => {
+      const minimum = ${inspectorField('Minimum width')};
+      const name = document.querySelector('.wr-inspector-selection strong')?.textContent;
+      return minimum?.getAttribute('aria-invalid') === 'true'
+        && minimum.getAttribute('aria-valuenow') === '0'
+        && [...document.querySelectorAll('.wr-problem-error .wr-problem-message')].some(row =>
+          row.textContent.includes('Could not change Minimum width on ' + name + '.')
+          && row.textContent.includes('layout.item.minWidth'));
+    })()`,
+  );
+  await window.webContents.executeJavaScript(`${inspectorField('Minimum width')}.blur()`, true);
+  await ready(
+    window,
+    `${inspectorField('Minimum width')}?.value === '0' && ${inspectorField('Minimum width')}?.dataset.editorDraftPending !== 'true'`,
+  );
+  window.webContents.send('webrad:menu-command', 'edit.redo');
+  await ready(
+    window,
+    `${inspectorField('Width')}?.value === ${JSON.stringify(String(widthBefore + 37))}
+      && document.querySelector(${JSON.stringify(canvasNode)}).getBoundingClientRect().width === ${canvasWidthAfterPause}`,
+  );
   await undo();
   await ready(
     window,
@@ -618,13 +666,17 @@ async function runDesignerEditingSmoke(
   const second = nodes.find((node) => node.id === secondId);
   if (
     JSON.stringify(first?.props.items) !== JSON.stringify(['First', 'Second']) ||
+    first?.bounds.width !== widthBefore ||
+    first?.layout.item.minWidth !== 0 ||
     first?.events.OnChange !== 'UxSharedChange' ||
     second?.events.OnChange !== 'UxSharedChange'
   ) {
     throw new Error(
-      'ListBox draft or selected-component event binding was not saved for both IDs.',
+      'Saved ListBox width, items or selected-component event bindings differ from the Inspector edits.',
     );
   }
+  log('renderer Inspector rejected zero width and saved later edits');
+  log('renderer Inspector redo after rejected minimum width passed');
   await click(window, root);
   await undo();
   await window.webContents.send('webrad:menu-command', 'file.save');

@@ -7,13 +7,14 @@ import {
   parseWebFloatingMenuConfiguration,
   type WebFloatingMenuConfiguration,
 } from './floating-menu-model.js';
-import { WebMenu } from './menu.js';
+import { WebMenu, type WebMenuSettingsReference } from './menu.js';
 import type {
   WebMenuAppearance,
   WebMenuBrand,
   WebMenuConfiguration,
   WebMenuItem,
   WebMenuItemEvent,
+  WebMenuItemReference,
   WebMenuItemToggleEvent,
   WebMenuSearchEvent,
   WebMenuStateEvent,
@@ -206,6 +207,55 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     this.#menu.items = value;
   }
 
+  public get accessibleLabel(): string {
+    return this.#menu.accessibleLabel;
+  }
+  public set accessibleLabel(value: string) {
+    this.#menu.accessibleLabel = value;
+  }
+
+  public get accordion(): boolean {
+    return this.#menu.accordion;
+  }
+  public set accordion(value: boolean) {
+    this.#menu.accordion = value;
+  }
+
+  public get searchable(): boolean {
+    return this.#menu.searchable;
+  }
+  public set searchable(value: boolean) {
+    this.#menu.searchable = value;
+  }
+
+  public get searchPlaceholder(): string {
+    return this.#menu.searchPlaceholder;
+  }
+  public set searchPlaceholder(value: string) {
+    this.#menu.searchPlaceholder = value;
+  }
+
+  public get emptyText(): string {
+    return this.#menu.emptyText;
+  }
+  public set emptyText(value: string) {
+    this.#menu.emptyText = value;
+  }
+
+  public get footerText(): string {
+    return this.#menu.footerText;
+  }
+  public set footerText(value: string) {
+    this.#menu.footerText = value;
+  }
+
+  public get closeOnSelect(): boolean {
+    return this.#menu.closeOnSelect;
+  }
+  public set closeOnSelect(value: boolean) {
+    this.#menu.closeOnSelect = value;
+  }
+
   public get orientation(): WebMenuConfiguration['orientation'] {
     return this.#menu.orientation;
   }
@@ -214,7 +264,7 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     this.#menu.orientation = value;
   }
 
-  public get brand(): WebMenuBrand {
+  public get brand(): WebMenuSettingsReference<WebMenuBrand> {
     return this.#menu.brand;
   }
 
@@ -222,7 +272,7 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     this.#menu.brand = value;
   }
 
-  public get appearance(): WebMenuAppearance {
+  public get appearance(): WebMenuSettingsReference<WebMenuAppearance> {
     return this.#menu.appearance;
   }
 
@@ -262,7 +312,7 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     this.#menu.searchText = value;
   }
 
-  public findItem(id: string): WebMenuItem | undefined {
+  public findItem(id: string): WebMenuItemReference | undefined {
     return this.#menu.findItem(id);
   }
 

@@ -32,13 +32,14 @@ export function InspectorTextInput({
   readonly placeholder?: string;
   readonly validate?: (value: unknown) => boolean;
   readonly description?: string;
-  readonly onChange: (value: string) => void;
+  readonly onChange: (value: string) => boolean | void;
 }): ReactElement {
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState(value);
   const [source, setSource] = useState(value);
   const [published, setPublished] = useState(value);
   const [edited, setEdited] = useState(false);
+  const [rejected, setRejected] = useState(false);
   const [composing, setComposing] = useState(false);
   const draftRef = useRef(draft);
   const editedRef = useRef(false);
@@ -53,26 +54,40 @@ export function InspectorTextInput({
       setPublished(value);
       setDraft(value);
       setEdited(false);
+      setRejected(false);
     }
   }
   const pending = !readOnly && edited && (multiple || draft !== value);
   useEditorDraftPending(pending);
-  const commit = (): void => {
-    if (readOnly || !editedRef.current) return;
+  const restore = (): void => {
+    setDraft(value);
+    draftRef.current = value;
+    setEdited(false);
+    editedRef.current = false;
+    setRejected(false);
+  };
+  const commit = (): boolean => {
+    if (readOnly || !editedRef.current) return true;
     const currentDraft = draftRef.current;
+    if (validate && !validate(currentDraft)) return false;
     if (multiple || currentDraft !== published) {
+      if (onChange(currentDraft) === false) {
+        setRejected(true);
+        return false;
+      }
       setPublished(currentDraft);
-      onChange(currentDraft);
     }
     setEdited(false);
     editedRef.current = false;
+    setRejected(false);
+    return true;
   };
   const commitCurrent = useEffectEvent(() => commit());
-  const commitActive = useEffectEvent(() => {
-    if (document.activeElement === inputRef.current) commit();
+  const commitActive = useEffectEvent((event: Event) => {
+    if (document.activeElement === inputRef.current && !commit()) event.preventDefault();
   });
   useEffect(() => {
-    const listener = (): void => commitActive();
+    const listener = (event: Event): void => commitActive(event);
     window.addEventListener('webrad:commit-editor-drafts', listener);
     return () => window.removeEventListener('webrad:commit-editor-drafts', listener);
   }, []);
@@ -82,7 +97,9 @@ export function InspectorTextInput({
     return () => window.clearTimeout(timer);
   }, [draft, edited, composing, readOnly]);
 
-  const invalid = validate !== undefined && !multiple && !validate(edited ? draft : value);
+  const invalid =
+    rejected ||
+    (validate !== undefined && (edited || !multiple) && !validate(edited ? draft : value));
   const common = {
     id,
     value: draft,
@@ -101,27 +118,25 @@ export function InspectorTextInput({
       draftRef.current = event.target.value;
       setEdited(true);
       editedRef.current = true;
+      setRejected(false);
     },
     onCompositionStart: () => setComposing(true),
     onCompositionEnd: () => setComposing(false),
     onBlur: () => {
       if (skipBlur.current) skipBlur.current = false;
-      else commit();
+      else if (!commit()) restore();
     },
     onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setDraft(value);
-        draftRef.current = value;
-        setEdited(false);
-        editedRef.current = false;
+        restore();
         skipBlur.current = true;
         event.currentTarget.blur();
       } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         event.stopPropagation();
-        commit();
+        if (!commit()) return;
         skipBlur.current = true;
         event.currentTarget.blur();
       }
@@ -146,13 +161,14 @@ export function InspectorTextInput({
       type="text"
     />
   );
-  if (validate === undefined) return input;
   return (
     <div className="wr-inspector-structured-input">
       {input}
       {invalid && (
         <small id={`${id}-error`} role="alert">
-          Invalid value. {description}
+          {rejected
+            ? 'This value could not be applied. See Problems for details.'
+            : `Invalid value. ${description ?? ''}`.trim()}
         </small>
       )}
     </div>

@@ -71,6 +71,7 @@ import { measureDesignerFitContentSize } from './designer-fit-content';
 import { isWorkbenchResizing, WORKBENCH_RESIZE_END } from './workbench-resize';
 
 interface DesignerSurfaceProps {
+  codexSnapshot?: { projectId: string; revision: number };
   previewTheme?: ResolvedThemeMode;
   viewportName?: ViewportName;
   onViewportChange?: (viewport: ViewportName) => void;
@@ -1394,6 +1395,7 @@ function hasReorderChanged(
 }
 
 export function DesignerSurface({
+  codexSnapshot,
   previewTheme = 'light',
   viewportName: controlledViewportName,
   onViewportChange,
@@ -2727,6 +2729,16 @@ export function DesignerSurface({
           <div
             ref={surfaceRef}
             className="wr-page-surface wr-project-surface"
+            data-codex-canvas={
+              codexSnapshot && !readOnly
+                ? JSON.stringify([
+                    codexSnapshot.projectId,
+                    page.id,
+                    codexSnapshot.revision,
+                    selectedIds,
+                  ])
+                : undefined
+            }
             data-webrad-theme={previewTheme}
             data-viewport={viewportName}
             data-viewport-width={responsiveWidth}

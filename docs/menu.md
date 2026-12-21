@@ -273,7 +273,34 @@ WebMenu and its configuration/item/event types are exported by @webrad/runtime.
 Properties include configuration, items, brand, user, appearance, orientation,
 selectedItemId, collapsed, searchText, floatingHorizontalAnchor (left/center/right) and
 floatingVerticalAnchor (top/center/bottom). placement and floatingZIndex are read-only.
-Configuration getters return copies; runtime changes remain transient.
+The `configuration` and `items` getters return snapshots. Changes to the
+mounted Menu apply only to that placement.
+
+Use `findItem(id)` on a Menu or Floating Menu to change an item's visibility,
+label, icon, description, badge, kind, disabled state or expansion. The ID is
+stable, so a hidden item can be shown again using the same reference. Hiding
+an item removes its row and descendants from the layout. A submenu that loses
+its last visible action closes automatically. Its parent disappears if it has
+no destination of its own.
+
+```ts
+const cart = Menu1.findItem('settings');
+if (cart) {
+  const page = await GraphQLClient1.operation.tbcarrinhocompras_query.execute();
+  cart.visible = page.rows.length > 0;
+  cart.badge = page.totalCount?.toString() ?? '';
+}
+```
+
+For a query starting on the first page, the presence of a row is sufficient to
+show the cart, even when the server omits the total. An empty badge clears its
+text. To update the Menu itself, assign its visual properties directly.
+
+```ts
+Menu1.brand.caption = 'Store';
+Menu1.appearance.itemHeight = 48;
+Menu1.searchable = true;
+```
 
 Methods include findItem, updateItem, expandItem, collapseItem, toggleItem,
 focusItem, activateItem, open, close and toggle. Events include OnItemClick,

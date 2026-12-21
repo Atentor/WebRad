@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
 import { parseProject } from '@webrad/project-model';
-import { prepareCodexEdits } from '../shared/codex-project-edits';
 import {
   CodexGenerateSchema,
   CodexPreferencesSchema,
@@ -21,7 +20,9 @@ import type {
   CodexStatus,
 } from '../shared/codex-contracts';
 import { CodexConnection } from './codex-connection';
+import { createCodexCanvasCapture } from './codex-canvas';
 import { createCodexContext } from './codex-context';
+import { CodexRequestMeter } from './codex-request-meter';
 import { createCodexProjectMcpSnapshot } from './codex-project-mcp';
 import {
   codexPanelStreamFixtures,
@@ -405,6 +406,7 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
       };
       owner.active = active;
       const { signal } = active.controller;
+      const meter = new CodexRequestMeter();
       let latestProgress: Pick<CodexProgress, 'phase' | 'message'> = {
         phase: 'connecting',
         message: 'Connecting to Codex…',
@@ -420,30 +422,52 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
             requestId: request.requestId,
             phase,
             message,
+            requestUsage: meter.snapshot(),
             ...(entries ? { entries } : {}),
           } satisfies CodexProgress);
         }
       };
       try {
+        const generation = { ...request, project };
+        const context = createCodexContext(generation, project);
+        meter.recordComponentOutline(
+          Object.keys(context.data.components).length,
+          context.data.activeDocument.componentCount,
+        );
+        const reviewPlan = createCodexPlanReviewer(generation, signal);
+        const capture = createCodexCanvasCapture(
+          owner.window,
+          generation,
+          signal,
+          () => options.requireProject(event, request.rootPath, project.id),
+          context.focusIds,
+        );
+        const projectSnapshot = createCodexProjectMcpSnapshot(
+          generation,
+          project,
+          reviewPlan,
+          context.readAuthoringReference,
+          capture,
+        );
         const streamFixture = codexPanelStreamFixtures.get(owner.window.webContents.id);
         if (streamFixture) {
           progress('designing', 'Codex is working on your request…');
-          const plan = await streamFixture.generate(signal, (entries) => {
-            if (!signal.aborted) progress(latestProgress.phase, latestProgress.message, entries);
-          });
-          signal.throwIfAborted();
-          const { candidate, ...proposal } = prepareCodexEdits(
-            project,
-            request.documentId,
-            request.userSources,
-            plan,
+          const plan = await streamFixture.generate(
+            signal,
+            (entries) => {
+              if (!signal.aborted) progress(latestProgress.phase, latestProgress.message, entries);
+            },
+            projectSnapshot,
+            (sentImage) => meter.recordCanvas(sentImage),
           );
-          void candidate;
+          signal.throwIfAborted();
+          const proposal = await reviewPlan(plan);
+          signal.throwIfAborted();
+          options.requireProject(event, request.rootPath, project.id);
           return {
             ...proposal,
-            requestId: request.requestId,
-            baseRevision: request.revision,
-            diagnostics: [],
+            contextSummary: context.summary,
+            requestUsage: meter.snapshot(),
           };
         }
         progress('connecting', 'Connecting to Codex…');
@@ -463,12 +487,7 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
             'The selected model or reasoning level is unavailable. Refresh the Codex connection.',
           );
         }
-        const context = createCodexContext({ ...request, project }, project);
-        const reviewPlan = createCodexPlanReviewer({ ...request, project }, signal);
-        progress(
-          'designing',
-          `Designing with ${context.summary.documents} project documents and ${context.summary.sources} source files in context…`,
-        );
+        progress('designing', 'Preparing context from the active document…');
         const session = {
           key: JSON.stringify([
             request.rootPath,
@@ -477,17 +496,13 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
           ]),
           data: context.data,
           request: request.prompt,
-          projectSnapshot: createCodexProjectMcpSnapshot(
-            { ...request, project },
-            project,
-            reviewPlan,
-          ),
+          projectSnapshot,
         };
         let turnSequence = 0;
-        const generate = (prompt: string) => {
+        const generate = (prompt: string, repairOf?: string) => {
           const turn = ++turnSequence;
           return connection.generate(
-            { ...session, request: prompt },
+            { ...session, request: prompt, repairOf },
             request.model,
             request.effort,
             signal,
@@ -503,6 +518,7 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
                 );
               }
             },
+            meter,
           );
         };
         const review = (plan: CodexReviewRequest['plan']) => {
@@ -516,9 +532,7 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
           const repair = createCodexRepair(proposal);
           if (!repair) break;
           progress('designing', repair.progress);
-          const revisedPlan = await generate(
-            `${repair.prompt}\n\nOriginal user request:\n${request.prompt}`,
-          ).catch(() => {
+          const revisedPlan = await generate(repair.prompt, request.prompt).catch(() => {
             signal.throwIfAborted();
             return undefined;
           });
@@ -533,8 +547,10 @@ export function registerCodexIpc(options: CodexIpcOptions): void {
         return {
           ...proposal,
           contextSummary: context.summary,
+          requestUsage: meter.snapshot(),
         };
       } finally {
+        if (meter.snapshot().turns > 0) progress(latestProgress.phase, latestProgress.message);
         active.controller.abort();
         if (owner.active === active) owner.active = undefined;
       }

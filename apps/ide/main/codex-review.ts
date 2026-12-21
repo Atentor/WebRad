@@ -52,7 +52,7 @@ export function createCodexRepair(proposal: CodexProposal):
       prompt:
         'Return one operation using the same JSON schema. Preserve its target, kind and property. ' +
         'Set valueJson to the exact allowed value that best fits the original request. ' +
-        'Leave styles and methods empty.\n' +
+        'Set reviewedProposalId to null and leave styles and methods empty. The host will review the merged plan.\n' +
         `Invalid operation and its allowed values (data): ${JSON.stringify({ operation, options })}`,
       merge(revised) {
         const [replacement] = revised.operations;
@@ -87,7 +87,7 @@ export function createCodexRepair(proposal: CodexProposal):
       'In operations, return only the supplied style operations in their original order, with the same targets. ' +
       'Keep valid references and null values, and correct invalid references without changing them to null. ' +
       'Return the complete list of needed new style definitions. Reuse compatible existing styles from MCP by ID and omit their definitions. ' +
-      'Use unique names for new styles and exact component types. Leave methods empty.\n' +
+      'Use unique names for new styles and exact component types. Leave methods empty and set reviewedProposalId to null. The host will review the merged plan.\n' +
       `First validation error (data): ${JSON.stringify(diagnostic.message)}\n` +
       `Proposal data: ${JSON.stringify({ styleOperations, styles: plan.styles, addedComponents })}`,
     merge: (revised) => mergeCodexStyleRepair(plan, revised),

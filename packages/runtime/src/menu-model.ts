@@ -23,6 +23,20 @@ export interface WebMenuItem {
   readonly children?: readonly WebMenuItem[];
 }
 
+/** Visual properties on the item returned by findItem update its Menu placement. */
+export interface WebMenuItemReference extends WebMenuItem {
+  label: string;
+  kind?: WebMenuItem['kind'];
+  icon?: WebMenuItem['icon'];
+  /** Assign text to update the displayed badge, or an empty string to clear it. */
+  badge?: string;
+  description?: string;
+  visible?: boolean;
+  disabled?: boolean;
+  /** Current disclosure state, including changes made with the pointer or keyboard. */
+  expanded?: boolean;
+}
+
 export interface WebMenuBrand {
   readonly visible: boolean;
   readonly caption: string;

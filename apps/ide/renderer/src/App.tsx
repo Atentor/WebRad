@@ -48,6 +48,7 @@ import {
   applyDefaultComponentStyle,
   projectSourceFilePath,
   portableFileNameKey,
+  ProjectValidationError,
   createPage,
   createReusableElement,
   createMenuDefinition,
@@ -607,10 +608,14 @@ export function App(): ReactElement {
   }, []);
 
   const reportError = useCallback(
-    (error: unknown, category = 'IDE'): void => {
-      const normalized = asError(error);
-      addOutput(category, normalized.message);
-      setBuildDiagnostics([{ category: 'error', source: 'ide', message: normalized.message }]);
+    (error: unknown, category = 'IDE', context?: string): void => {
+      const issue = error instanceof ProjectValidationError ? error.issues[0] : undefined;
+      const detail = issue
+        ? [issue.path.map(String).join('.'), issue.message].filter(Boolean).join(': ')
+        : asError(error).message;
+      const message = context ? `${context} ${detail}` : detail;
+      addOutput(category, message);
+      setBuildDiagnostics([{ category: 'error', source: 'ide', message }]);
       setBottomPanelTab('problems');
       setVisiblePanels((current) => ({ ...current, output: true }));
     },
@@ -1147,17 +1152,26 @@ export function App(): ReactElement {
   ]);
 
   const undo = useCallback((): void => {
-    if (!activePage || !designerController.canUndo(activePage)) return;
-    const next = designerController.undo(activePage);
-    updateActivePage(next);
-    selectionManager.retain(new Set(next.components.map((component) => component.id)));
-  }, [activePage, designerController, selectionManager, updateActivePage]);
+    if (!activePage) return;
+    try {
+      if (!designerController.canUndo(activePage)) return;
+      const next = designerController.undo(activePage);
+      updateActivePage(next);
+      selectionManager.retain(new Set(next.components.map((component) => component.id)));
+    } catch (error) {
+      reportError(error, 'DESIGNER');
+    }
+  }, [activePage, designerController, reportError, selectionManager, updateActivePage]);
 
   const redo = useCallback((): void => {
-    if (!activePage || !designerController.canRedo(activePage)) return;
-    const next = designerController.redo(activePage);
-    updateActivePage(next);
-  }, [activePage, designerController, updateActivePage]);
+    if (!activePage) return;
+    try {
+      if (!designerController.canRedo(activePage)) return;
+      updateActivePage(designerController.redo(activePage));
+    } catch (error) {
+      reportError(error, 'DESIGNER');
+    }
+  }, [activePage, designerController, reportError, updateActivePage]);
 
   const changeZOrder = useCallback(
     (direction: 'front' | 'back'): void => {
@@ -1184,31 +1198,31 @@ export function App(): ReactElement {
   );
 
   const changeProperty = useCallback(
-    (_name: string, value: unknown, definition: ComponentPropertyDefinition): void => {
-      if (!activePage) return;
+    (name: string, value: unknown, definition: ComponentPropertyDefinition): boolean => {
+      if (!activePage) return false;
       const root = activePage.components.find(
         (component) => component.id === activePage.rootComponentId,
       );
       const targets = selectedComponents.length > 0 ? selectedComponents : root ? [root] : [];
-      if (targets.length === 0) return;
+      if (targets.length === 0) return false;
       try {
         if (definition.type === 'menu-definition' && typeof value === 'string') {
           const ids = targets.filter((node) => node.type === 'WebMenu').map((node) => node.id);
           if (value === 'webrad:new-menu') {
             setMenuPlacementTarget({ documentId: activePage.id, componentIds: ids });
             setAddDocumentDialogKind('menu');
-            return;
+            return true;
           }
           let menuId = value;
           if (value === 'webrad:duplicate-menu') {
             const id = targets[0]?.props.menuDefinitionId;
-            if (typeof id !== 'string') return;
+            if (typeof id !== 'string') return false;
             menuId = projectController.duplicateProjectItem(id);
           }
           updateActivePage(
             designerController.execute(activePage, new ChangeMenuDefinitionCommand(ids, menuId)),
           );
-          return;
+          return true;
         }
         if (
           targets.length === 1 &&
@@ -1224,11 +1238,18 @@ export function App(): ReactElement {
           } else {
             projectController.renamePage(activePage.id, value);
           }
-          return;
+          return true;
         }
         updateActivePage(designerController.changeProperty(activePage, targets, definition, value));
+        return true;
       } catch (error) {
-        reportError(error, 'DESIGNER');
+        const target = targets.length === 1 ? targets[0]!.name : `${targets.length} components`;
+        reportError(
+          error,
+          'DESIGNER',
+          `Could not change ${definition.label ?? name} on ${target}.`,
+        );
+        return false;
       }
     },
     [
@@ -3391,6 +3412,11 @@ export function App(): ReactElement {
   ) : !activePage ? null : activeView === 'design' ? (
     <ErrorBoundary area="Designer">
       <DesignerSurface
+        codexSnapshot={
+          codexOpen && project
+            ? { projectId: project.id, revision: projectState.revision }
+            : undefined
+        }
         previewTheme={projectPreviewTheme}
         page={designerPage ?? activePage}
         reusableElements={designerReusableElements}

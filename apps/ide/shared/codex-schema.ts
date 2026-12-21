@@ -80,9 +80,21 @@ export const CodexPlanSchema = z
 export type CodexOperation = z.infer<typeof CodexOperationSchema>;
 export type CodexPlan = z.infer<typeof CodexPlanSchema>;
 
+/** The handle is a turn-local transport detail and is never part of a saved proposal. */
+export const CodexFinalResponseSchema = CodexPlanSchema.extend({
+  reviewedProposalId: z
+    .string()
+    .min(1)
+    .max(64)
+    .nullable()
+    .describe(
+      'For a successful review, copy its reviewedProposalId and leave operations, styles and methods empty. Use null for an inline proposal or a repair.',
+    ),
+});
+
 /** Disjoint operation tags preserve the union contract with Responses' anyOf. */
 export function codexPlanOutputSchema() {
-  const schema = z.toJSONSchema(CodexPlanSchema, {
+  const schema = z.toJSONSchema(CodexFinalResponseSchema, {
     target: 'draft-07',
     override: ({ jsonSchema }) => {
       if (jsonSchema.oneOf) {

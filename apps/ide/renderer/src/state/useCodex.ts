@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PageModel } from '@webrad/project-model';
+import type { CodexRequestUsage } from '../../../shared/codex-request-usage';
 import type {
   CodexLiveEntry,
   CodexPreferences,
@@ -20,6 +21,7 @@ export interface CodexMessage {
   readonly proposal?: CodexProposal;
   readonly disposition?: 'applied' | 'discarded';
   readonly activity?: readonly CodexLiveEntry[];
+  readonly requestUsage?: CodexRequestUsage;
 }
 
 interface Conversation {
@@ -39,6 +41,7 @@ interface ActiveRequest {
   readonly scope: string;
   readonly prompt?: string;
   readonly live: Map<string, CodexLiveEntry>;
+  requestUsage?: CodexRequestUsage;
   canceled: boolean;
 }
 
@@ -176,12 +179,13 @@ export function useCodex(
         ...value,
         chats: value.chats.map((chat) => ({
           ...chat,
-          messages: chat.messages.map(({ id, role, text, error, disposition }) => ({
+          messages: chat.messages.map(({ id, role, text, error, disposition, requestUsage }) => ({
             id,
             role,
             text,
             error,
             disposition,
+            requestUsage,
           })),
         })),
       };
@@ -206,12 +210,13 @@ export function useCodex(
           ...value,
           chats: value.chats.map((chat) => ({
             ...chat,
-            messages: chat.messages.map(({ id, role, text, error, disposition }) => ({
+            messages: chat.messages.map(({ id, role, text, error, disposition, requestUsage }) => ({
               id,
               role,
               text,
               error,
               disposition,
+              requestUsage,
             })),
           })),
         };
@@ -325,11 +330,12 @@ export function useCodex(
       if (
         !alive.current ||
         active?.id !== next.requestId ||
-        active.canceled ||
         projectScope(controller.getSnapshot()) !== active.scope
       ) {
         return;
       }
+      if (next.requestUsage) active.requestUsage = next.requestUsage;
+      if (active.canceled) return;
       for (const entry of next.entries ?? []) {
         if (active.live.has(entry.id) || active.live.size < 96) active.live.set(entry.id, entry);
       }
@@ -454,6 +460,7 @@ export function useCodex(
               role: 'assistant' as const,
               text: proposal.summary,
               proposal,
+              requestUsage: proposal.requestUsage ?? active.requestUsage,
               activity: completedCodexActivity(active),
             },
           ]),
@@ -471,6 +478,7 @@ export function useCodex(
                   ? 'Request stopped. No changes were applied.'
                   : messageOf(cause),
                 error: !active.canceled,
+                requestUsage: active.requestUsage,
                 activity: completedCodexActivity(active),
               },
             ]),

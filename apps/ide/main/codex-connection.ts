@@ -4,7 +4,8 @@ import { createInterface } from 'node:readline';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { CodexPlanSchema, codexPlanOutputSchema } from '../shared/codex-schema';
+import { codexPlanOutputSchema } from '../shared/codex-schema';
+import { CodexTurnProposal } from './codex-turn-proposal';
 import type {
   CodexLiveEntry,
   CodexModel,
@@ -15,8 +16,15 @@ import type {
 import { CODEX_AUTHORING_INSTRUCTIONS } from './codex-context';
 import { CODEX_INPUT_LIMIT } from './codex-project-context';
 import { CODEX_MCP_NAME, CODEX_MCP_TOKEN_ENV, startCodexMcpServer } from './codex-mcp-server';
-import { createCodexProjectMcpTools, type CodexProjectMcpSnapshot } from './codex-project-mcp';
+import {
+  CODEX_CANVAS_TOOL,
+  CodexCanvasHistory,
+  createCodexProjectMcpTools,
+  type CodexProjectMcpSnapshot,
+} from './codex-project-mcp';
 import { CodexLiveOutput, readCodexDraftSummary } from './codex-live-output';
+import { CodexTokenCountsSchema, type CodexTokenCounts } from '../shared/codex-request-usage';
+import { type CodexRequestMeter, emptyTokenCounts } from './codex-request-meter';
 import { version } from '../../../package.json';
 
 const recordSchema = z.record(z.string(), z.unknown());
@@ -46,6 +54,11 @@ interface PendingRpc {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 interface Generation {
+  readonly canvasHistory: CodexCanvasHistory;
+  contextCompacted?: boolean;
+  readonly meter?: CodexRequestMeter;
+  readonly tokenTotals: Map<string, CodexTokenCounts>;
+  recordTokens?: (value: CodexTokenCounts) => void;
   readonly activity: (message: string) => void;
   readonly live: CodexLiveOutput;
   threadId: string | null;
@@ -53,6 +66,7 @@ interface Generation {
   readonly messages: Map<string, AgentMessage>;
   textLength: number;
   readonly projectSnapshot: CodexProjectMcpSnapshot;
+  readonly proposal: CodexTurnProposal;
   readProject: boolean;
   readonly resolve: (value: CodexPlan) => void;
   readonly reject: (error: Error) => void;
@@ -62,7 +76,13 @@ interface Generation {
 export class CodexConnection {
   readonly #sessions = new Map<
     string,
-    { threadId: string; turns: number; data: Readonly<Record<string, unknown>> }
+    {
+      threadId: string;
+      turns: number;
+      canvasHistory: CodexCanvasHistory;
+      data?: Readonly<Record<string, unknown>>;
+      tokenTotals?: CodexTokenCounts;
+    }
   >();
 
   readonly #pending = new Map<number, PendingRpc>();
@@ -77,8 +97,19 @@ export class CodexConnection {
     if (!generation) return undefined;
     return {
       snapshot: generation.projectSnapshot,
+      canvasHistory: generation.canvasHistory,
+      onCanvasResult: (sentImage: boolean) => {
+        if (this.#generation === generation) generation.meter?.recordCanvas(sentImage);
+      },
+      onDraftChecked: (valid: boolean) => {
+        if (this.#generation === generation) generation.meter?.recordDraftCheck(valid);
+      },
       onProjectRead: () => {
         generation.readProject = true;
+      },
+      onReviewAccepted: (plan) => {
+        if (this.#generation !== generation) throw new Error('This proposal turn has ended.');
+        return generation.proposal.accept(plan);
       },
     };
   });
@@ -390,6 +421,7 @@ export class CodexConnection {
     signal: AbortSignal,
     onActivity: (message: string) => void = () => undefined,
     onLive: (entries: readonly CodexLiveEntry[]) => void = () => undefined,
+    meter?: CodexRequestMeter,
   ): Promise<CodexPlan> {
     const cacheKey = JSON.stringify([session.key, model]);
     const old = this.#sessions.get(cacheKey);
@@ -410,6 +442,9 @@ export class CodexConnection {
     void result.catch(() => undefined);
     let lastActivity = 0;
     const generation: Generation = {
+      canvasHistory: cached?.canvasHistory ?? new CodexCanvasHistory(),
+      meter,
+      tokenTotals: new Map(),
       activity: (message) => {
         const now = Date.now();
         if (now - lastActivity < 750) return;
@@ -423,6 +458,7 @@ export class CodexConnection {
       messages: new Map(),
       textLength: 0,
       projectSnapshot: session.projectSnapshot,
+      proposal: new CodexTurnProposal(),
       readProject: false,
       resolve: resolveGeneration,
       reject: rejectGeneration,
@@ -485,20 +521,17 @@ export class CodexConnection {
         );
       }
       generation.threadId = thread.thread.id;
-      const inputPrompt =
-        'Read the current project using webrad_get_project before returning a proposal.\n\n' +
-        codexContextUpdate(cached?.data, session);
+      const inputPrompt = codexContextUpdate(cached?.data, session);
       if (Buffer.byteLength(inputPrompt) > CODEX_INPUT_LIMIT) {
-        throw new Error(
-          'The Codex input is too large. Use a shorter request or open a smaller document.',
-        );
+        throw new Error('The assembled Codex request exceeds the 1 MiB text input limit.');
       }
       onActivity(
-        (cached ? 'Context update' : 'Full context') +
+        (cached?.data ? 'Context update' : 'Full context') +
           ' sent: ' +
           inputPrompt.length.toLocaleString() +
           ' characters. Waiting for Codex…',
       );
+      generation.recordTokens = meter?.startTurn(cached ? cached.tokenTotals : emptyTokenCounts);
       const turn = z.object({ turn: recordSchema.and(z.object({ id: z.string() })) }).parse(
         await this.#request(
           'turn/start',
@@ -515,6 +548,8 @@ export class CodexConnection {
         ),
       );
       generation.turnId = turn.turn.id;
+      const earlyUsage = generation.tokenTotals.get(turn.turn.id);
+      if (earlyUsage) generation.recordTokens?.(earlyUsage);
       if (['completed', 'failed', 'interrupted'].includes(String(turn.turn.status))) {
         this.#completeGeneration(generation, turn.turn);
       }
@@ -531,9 +566,11 @@ export class CodexConnection {
         }
       }
       this.#sessions.set(cacheKey, {
+        canvasHistory: generation.canvasHistory,
         threadId: generation.threadId,
         turns: (cached?.turns ?? 0) + 1,
-        data: session.data,
+        tokenTotals: generation.tokenTotals.get(turn.turn.id),
+        data: generation.contextCompacted ? undefined : session.data,
       });
       retainThread = true;
       return plan;
@@ -635,9 +672,41 @@ export class CodexConnection {
       for (const listener of this.#usageListeners) listener();
     }
     const generation = this.#generation;
-    if (!generation) return;
     const params = recordSchema.safeParse(message.params);
-    if (!params.success || params.data.threadId !== generation.threadId) return;
+    if (!params.success) return;
+    const notificationItem = params.data.item;
+    if (
+      message.method === 'thread/compacted' ||
+      ((message.method === 'item/started' || message.method === 'item/completed') &&
+        typeof notificationItem === 'object' &&
+        notificationItem !== null &&
+        'type' in notificationItem &&
+        notificationItem.type === 'contextCompaction')
+    ) {
+      // Compaction can arrive after a turn ends or while a different chat is active.
+      for (const session of this.#sessions.values()) {
+        if (session.threadId === params.data.threadId) {
+          session.canvasHistory.clear();
+          session.data = undefined;
+        }
+      }
+      if (generation && generation.threadId === params.data.threadId) {
+        generation.canvasHistory.clear();
+        generation.contextCompacted = true;
+      }
+      return;
+    }
+    if (!generation || params.data.threadId !== generation.threadId) return;
+    if (message.method === 'thread/tokenUsage/updated') {
+      const turnId = params.data.turnId;
+      if (typeof turnId !== 'string' || (generation.turnId && generation.turnId !== turnId)) return;
+      const usage = z.object({ total: CodexTokenCountsSchema }).safeParse(params.data.tokenUsage);
+      if (usage.success) {
+        generation.tokenTotals.set(turnId, usage.data.total);
+        if (turnId === generation.turnId) generation.recordTokens?.(usage.data.total);
+      }
+      return;
+    }
     if (typeof params.data.turnId === 'string') {
       if (generation.turnId && generation.turnId !== params.data.turnId) return;
       generation.turnId ??= params.data.turnId;
@@ -682,7 +751,17 @@ export class CodexConnection {
           item.data.server === CODEX_MCP_NAME &&
           this.#projectTools.some(({ name }) => name === item.data.tool)
         ) {
-          generation.activity('Codex is reading the open project through MCP…');
+          if (
+            item.data.tool === CODEX_CANVAS_TOOL &&
+            message.method === 'item/completed' &&
+            item.data.status === 'completed'
+          )
+            generation.canvasHistory.acknowledge(item.data.result);
+          generation.activity(
+            item.data.tool === CODEX_CANVAS_TOOL
+              ? 'Codex is inspecting the visible Designer canvas…'
+              : 'Codex is reading the open project through MCP…',
+          );
           return;
         }
         if (
@@ -787,7 +866,7 @@ export class CodexConnection {
       .filter((item) => item.phase !== 'commentary')
       .at(-1);
     try {
-      const plan = CodexPlanSchema.parse(JSON.parse(final?.text ?? '') as unknown);
+      const plan = generation.proposal.resolve(final?.text ?? '');
       if (
         !generation.readProject &&
         (plan.operations.length > 0 || plan.styles.length > 0 || plan.methods.length > 0)
@@ -800,9 +879,9 @@ export class CodexConnection {
         return;
       }
       generation.resolve(plan);
-    } catch {
+    } catch (error) {
       generation.reject(
-        new Error('Codex did not return a valid WebRAD proposal. Try a more specific request.'),
+        error instanceof Error ? error : new Error('Codex could not read the proposal.'),
       );
     }
   }

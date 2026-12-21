@@ -503,15 +503,24 @@ export class WebGraphQLClient<
   ): Promise<WebGraphQLPage> {
     const response = await this.#request(operation, variables, signal);
     const rawPage = record(response.pageInfo);
+    const rows = connectionRows(response, operation.selections);
+    const complete = variables._wrAfter == null && rawPage?.hasNextPage === false;
+    const count = response.totalCount;
+    const numericCount = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
     return {
-      rows: connectionRows(response, operation.selections),
+      rows,
       pageInfo: rawPage
         ? {
             endCursor: typeof rawPage.endCursor === 'string' ? rawPage.endCursor : null,
             hasNextPage: rawPage.hasNextPage === true,
           }
         : emptyPageInfo,
-      totalCount: typeof response.totalCount === 'number' ? response.totalCount : null,
+      totalCount:
+        typeof numericCount === 'number' && Number.isSafeInteger(numericCount) && numericCount >= 0
+          ? numericCount
+          : complete
+            ? rows.length
+            : null,
     };
   }
 

@@ -67,17 +67,23 @@ replaced. Connection changes, login and generation are serialized per window;
 cancelled discovery cannot revive a superseded connection. Protocol, stream and
 process failures reject pending requests and dispose the owned server.
 
-The context builder projects the current in-memory snapshot into a bounded
-project-wide inventory, active model/source, read-only supplemental document
-models and authored TypeScript, generated instance/navigation contracts and
-public runtime/Registry/style metadata. Dependency declarations and asset
-metadata are references only. AST ranges sanitize recognizable source literals
-without modifying authored files. Environment values and asset bodies are
-excluded. A character budget preserves the complete active/core context and
-reserves space for supplemental visual models; source outlines, document
-structure and inventory-only entries have explicit coverage labels. The
-renderer displays the returned coverage summary. No filesystem tools are given
-to the model.
+The context builder derives a bounded projection from the current in-memory
+snapshot and the user's request. Component names and captions identify likely
+targets. The projection includes layout context keyed by stable component ID
+and can include a small source excerpt or outline for code requests. Subsequent
+turns on the same document can send individual JSON Patch operations. The
+authenticated local MCP serves paged component, source, style and Registry
+lookups from the same snapshot. AST ranges sanitize recognizable source
+literals without modifying authored files. Environment values and asset bodies
+are excluded.
+
+For visual requests, main measures the visible Designer surface, captures the
+relevant rectangle and attaches the image with its geometry. An acknowledged
+image fingerprint belongs to one provider thread and is invalidated on context
+compaction. A receipt for a successful draft review belongs to one turn and
+resolves to the reviewed edits in memory. The renderer retains optional
+per-request token and image counts in its existing versioned conversation
+history through the main-process storage bridge.
 
 Codex returns a bounded structured operation plan. A shared pure projection
 resolves component definitions, layout aliases, properties, events and styles
@@ -634,7 +640,12 @@ projects compatible base values for the active theme when a property has no
 instance value; it does not persist copies of the style. This contract also
 applies to multi-selection, reusable documents and shared Menu definitions.
 
-`SelectionManager` owns ordered selected IDs and anchor selection. `CommandHistory` owns executable reversible commands and transactions; it does not store whole-project snapshots per edit. Multi-property edits form one transaction.
+`SelectionManager` owns ordered selected IDs and anchor selection. `CommandHistory`
+stores each Designer edit as a reversible command with inverse deltas. Before recording an edit,
+the IDE validates the resulting document in the current project and retains the
+canonical document returned by the Project Model. A multi-property edit forms one
+command, so related changes are validated together. If validation fails, the
+document and its undo and redo stacks retain their previous state.
 
 ## Code and language services
 

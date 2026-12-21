@@ -24,7 +24,9 @@ interface DraftNumberInputProps extends Omit<
   | 'step'
 > {
   readonly value: number | null | undefined;
-  readonly onChange: (value: number | null) => void;
+  readonly onChange: (value: number | null) => boolean | void;
+  readonly validate?: (value: unknown) => boolean;
+  readonly description?: string;
   readonly nullable?: boolean;
   readonly min?: number;
   readonly max?: number;
@@ -49,6 +51,8 @@ function parsedNumber(text: string): number | undefined {
 export function DraftNumberInput({
   value,
   onChange,
+  validate,
+  description,
   nullable = false,
   min,
   max,
@@ -102,18 +106,26 @@ export function DraftNumberInput({
     const result = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
     return integer ? Math.round(result) : result;
   };
-  const publish = (next: number | null, confirmed = false): void => {
+  const publish = (next: number | null, confirmed = false): boolean => {
     // A mixed selection has no single starting value to restore on Escape.
-    if (focusStartValue === undefined && !confirmed) return;
-    if (Object.is(next, lastPublished)) return;
+    if (focusStartValue === undefined && !confirmed) return true;
+    if (Object.is(next, lastPublished)) return true;
+    if (validate && !validate(next)) {
+      setError(description ?? 'Enter a valid value for this property.');
+      return false;
+    }
+    if (onChange(next) === false) {
+      setError('This value could not be applied. See Problems for details.');
+      return false;
+    }
     setLastPublished(next);
-    onChange(next);
+    return true;
   };
   const commit = (): boolean => {
     if (readOnly || disabled || !editedRef.current) return true;
     const currentDraft = draftRef.current;
     if (currentDraft.trim().length === 0 && nullable) {
-      publish(null, true);
+      if (!publish(null, true)) return false;
       setDraft('');
       draftRef.current = '';
       setError(null);
@@ -128,7 +140,7 @@ export function DraftNumberInput({
       return false;
     }
     const normalized = bounded(next);
-    publish(normalized, true);
+    if (!publish(normalized, true)) return false;
     setDraft(String(normalized));
     draftRef.current = String(normalized);
     setError(null);
@@ -196,7 +208,14 @@ export function DraftNumberInput({
         onCompositionEnd={() => setComposing(false)}
         onBlur={() => {
           if (skipBlurCommit.current) skipBlurCommit.current = false;
-          else commit();
+          else if (!commit() && commitDelay !== undefined) {
+            const saved = numberText(value);
+            setDraft(saved);
+            draftRef.current = saved;
+            setEdited(false);
+            editedRef.current = false;
+            setError(null);
+          }
         }}
         onKeyDown={(event) => {
           if (readOnly || disabled) return;

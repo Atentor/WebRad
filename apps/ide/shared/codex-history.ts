@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CodexRequestUsageSchema } from './codex-request-usage';
 
 // Persist text and decisions, never executable proposals tied to an old revision.
 export const CodexHistoryGroupSchema = z
@@ -18,6 +19,7 @@ export const CodexHistoryGroupSchema = z
                 text: z.string().max(100_000),
                 error: z.boolean().optional(),
                 disposition: z.enum(['applied', 'discarded']).optional(),
+                requestUsage: CodexRequestUsageSchema.optional(),
               }),
             )
             .max(30),

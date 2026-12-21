@@ -1209,7 +1209,19 @@ async function runMenuSmokeWorkflow(
   await click('[role="treeitem"][aria-label="Menu1"]');
   await authorItemClick(
     'Menu1ItemClick',
-    "document.documentElement.dataset.menuInteractionOrder = 'internal:' + event.detail.itemId; if (event.detail.itemId === 'home') event.preventDefault();",
+    [
+      "document.documentElement.dataset.menuInteractionOrder = 'internal:' + event.detail.itemId;",
+      "const compact = event.detail.itemId === 'home';",
+      "const group = sender.findItem('workspace');",
+      'if (group) group.visible = !compact;',
+      'sender.appearance.itemGap = compact ? 0 : 4;',
+      "const cart = sender.findItem('settings');",
+      'if (cart) {',
+      "  cart.badge = compact ? '3' : '';",
+      "  cart.label = compact ? 'Cart' : 'Settings';",
+      '}',
+      "if (event.detail.itemId === 'home') event.preventDefault();",
+    ].join('\n'),
   );
   await selectResource(smokePageName);
   await ready(`document.querySelector('.wr-page-surface') !== null`);
@@ -1428,6 +1440,7 @@ async function runMenuSmokeWorkflow(
               throw new Error('Compiled reusable Menu placements are missing');
             for (const host of placements) {
               const menu = host.querySelector('.wr-webmenu');
+              const other = placements.find(candidate => candidate !== host);
               const selection = () => menu.querySelector('[aria-current="page"]')?.getAttribute('data-menu-item') ?? null;
               const selected = selection();
               for (const itemId of ['home', 'settings']) {
@@ -1438,6 +1451,28 @@ async function runMenuSmokeWorkflow(
                   throw new Error('Menu handler order/isolation: ' + document.documentElement.dataset.menuInteractionOrder);
                 if (selection() !== selected)
                   throw new Error('Menu cancellation did not preserve selection');
+                const badge = menu.querySelector('[data-menu-item="settings"] .wr-menu-badge');
+                if (itemId === 'home' ? badge?.textContent !== '3' : badge !== null)
+                  throw new Error('Menu item badge did not reflect the handler assignment');
+                const compact = itemId === 'home';
+                const list = menu.querySelector('.wr-menu-list');
+                const settings = menu.querySelector('[data-menu-item="settings"]');
+                const group = menu.querySelector('[data-menu-item="workspace"]');
+                if (Boolean(group) === compact || settings.getAttribute('aria-label') !== (compact ? 'Cart' : 'Settings') ||
+                    getComputedStyle(list).gap !== (compact ? '0px' : '4px'))
+                  throw new Error('Menu item visibility, caption or appearance did not update');
+                if (compact) {
+                  const homeRow = menu.querySelector('[data-menu-item="home"]').closest('li');
+                  const cartRow = settings.closest('li');
+                  const home = homeRow.getBoundingClientRect();
+                  const cart = cartRow.getBoundingClientRect();
+                  const gap = getComputedStyle(list).flexDirection === 'row' ? cart.left - home.right : cart.top - home.bottom;
+                  if (home.height <= 0 || cart.height <= 0 || Math.abs(gap) > 1)
+                    throw new Error('Hidden Menu group left space between Home and Cart: ' + gap);
+                  if (!other.querySelector('[data-menu-item="workspace"]') ||
+                      other.querySelector('[data-menu-item="settings"]').getAttribute('aria-label') === 'Cart')
+                    throw new Error('Menu item edits leaked into the other reusable placement');
+                }
               }
               for (let cycle = 0; cycle < 4; cycle++) {
                 for (const collapsed of [true, false]) {
@@ -1485,7 +1520,7 @@ async function runMenuSmokeWorkflow(
   if (!interactionsPassed)
     throw new Error('Reusable Menu Interaction Preview did not become ready.');
   options.log(
-    'renderer reusable Menu Interaction passed: nine Inspector events, typed page/internal authoring, persisted bindings, compiled F9 internal-before-page order, two isolated placements and cancellation in either handler',
+    'renderer reusable Menu Interaction passed: nine Inspector events, typed page/internal authoring, persisted bindings, compiled F9 internal-before-page order, badge assignment and clearing, item visibility, collapsed row geometry, label and item gap updates, two isolated placements and cancellation in either handler',
   );
   options.log(
     'renderer native shared Menu Interaction passed: palette drag, shared TypeScript root, typed page handlers, persisted references, compiled F9 internal-before-page order, cancellation, independent search and collapse in two placements',

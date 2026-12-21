@@ -1,5 +1,55 @@
 # WebRAD delivery plan
 
+## Automatic context and usage in the Codex assistant
+
+Resolve the request against component names and visible text, using a bounded
+page outline for general requests. Look up additional project and API details
+on demand. Send changes by stable component ID on follow-up turns. Frame the
+visible Designer around inferred targets and reuse identical delivered images.
+Return successfully reviewed edits by a turn-scoped reference. Keep provider
+token counts, repair attempts and canvas deliveries with each response.
+The Electron panel smoke exercises the automatic flow with a local provider
+fixture. Two captured frames revealed the example Button changing color during
+its CSS transition. Capture now waits for short running transitions. The smoke
+waits for the project stylesheet and compares an unchanged canvas, then removes
+a color swatch and requires delivery of a new image. Both Windows Electron
+runners verified these captures, the review receipt and the request counters.
+
+The Windows battery passed all 1,839 tests in 246 files with Chrome enabled.
+The Login smoke now measures the centered 120 px sign-in button after the
+modal's project style transitions finish. Development and packaged Preview
+both passed the exact geometry assertion.
+
+## Codex layout review on large pages
+
+Prioritize the selected components and their layout in the initial prompt.
+Expose paged component, source and authoring reference reads for larger projects.
+The project MCP can capture the visible Designer canvas for the active request
+and return its image and geometry to Codex. The Electron panel smoke covers
+context compaction and canvas capture. Both Windows Electron runners passed.
+
+## Inspector recovery after a rejected edit
+
+The Inspector requires positive component dimensions and restores the applied
+value when a user leaves a rejected text or numeric edit. The Designer validates
+each complete command before recording it in Undo or Redo. Project validation
+errors identify the field and the failed rule in Problems. The existing Electron
+smoke exercises rejected edits followed by further edits and a project save.
+Both Windows Electron runners passed the zero-width, save and redo scenarios.
+
+## GraphQL query totals
+
+Query results accept numeric and decimal-string totals. When the endpoint omits
+the count, a first page that explicitly reports no next page supplies its own
+row count. Partial pages keep an unknown total.
+
+## Menu appearance and item visibility at runtime
+
+Menu and Floating Menu expose live visual properties through `findItem(id)`.
+Visibility changes reclaim the row's space, close hidden submenus and remove
+empty disclosure parents. Brand and appearance changes update each placement
+independently. The Menu also exposes its profile and navigation settings.
+
 ## Page Tabs height with nested content
 
 A Text Area with `fit-content` height follows its text and line wrapping.

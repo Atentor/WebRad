@@ -414,8 +414,30 @@ export async function runLoginSmoke(
 
       const result = await frame.executeJavaScript(
         `(async () => {
+      // Project styles can transition the submit button's min-width when the modal opens,
+      // and transition field styles when the login mode changes.
+      async function waitForLayout(root) {
+        for (;;) {
+          void root.offsetWidth;
+          const animations = root.getAnimations({ subtree: true }).filter(animation =>
+            animation.playState !== 'finished' && animation.playState !== 'idle'
+            && animation.effect?.getComputedTiming().iterations !== Infinity);
+          if (!animations.length) return;
+          let timer;
+          try {
+            await Promise.race([
+              Promise.allSettled(animations.map(animation => animation.finished)),
+              new Promise((_, reject) => { timer = setTimeout(() =>
+                reject(new Error('Login style transitions did not settle.')),
+                Math.max(1, ${String(deadline)} - Date.now())); }),
+            ]);
+          } finally { clearTimeout(timer); }
+          if (Date.now() >= ${String(deadline)}) throw new Error('Login style transitions exceeded the existing deadline.');
+        }
+      }
       const popup = document.querySelector('.wr-login-dialog');
       if (!popup.matches(':modal') || !popup.contains(document.activeElement)) throw new Error('Popup is not modal or lacks focus: ' + JSON.stringify({ open: popup.open, modal: popup.matches(':modal'), documentFocused: document.hasFocus(), containsFocus: popup.contains(document.activeElement), activeTag: document.activeElement?.tagName, activeName: document.activeElement?.getAttribute('name') }));
+      await waitForLayout(popup);
       const loginButton = popup.querySelector('.wr-login-submit').getBoundingClientRect();
       const loginFields = popup.querySelector('.wr-login-fields').getBoundingClientRect();
       if (Math.abs(loginButton.width - 120) > 1 ||
@@ -432,25 +454,7 @@ export async function runLoginSmoke(
       const reopened = document.querySelector('.wr-login-dialog');
       reopened.querySelector('.wr-login-close').click();
       const panel = document.querySelector('[data-webrad-id=${JSON.stringify(panelId)}]');
-      // Mode switches transition inherited field styles. Measure the settled
-      // registration panel while retaining the existing exact geometry checks.
-      for (;;) {
-        void panel.offsetWidth;
-        const animations = panel.getAnimations({ subtree: true }).filter(animation =>
-          animation.playState !== 'finished' && animation.playState !== 'idle'
-          && animation.effect?.getComputedTiming().iterations !== Infinity);
-        if (!animations.length) break;
-        let timer;
-        try {
-          await Promise.race([
-            Promise.all(animations.map(animation => animation.finished.catch(() => undefined))),
-            new Promise((_, reject) => { timer = setTimeout(() =>
-              reject(new Error('Login panel style transitions did not settle.')),
-              Math.max(1, ${String(deadline)} - Date.now())); }),
-          ]);
-        } finally { clearTimeout(timer); }
-        if (Date.now() >= ${String(deadline)}) throw new Error('Login panel style transitions exceeded the existing deadline.');
-      }
+      await waitForLayout(panel);
       const title = panel.querySelector('.wr-login-title');
       const field = panel.querySelector('.wr-login-input');
       const buttonBounds = panel.querySelector('.wr-login-submit').getBoundingClientRect();

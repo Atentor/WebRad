@@ -6,6 +6,7 @@ import {
   ChangeLayoutPropertyCommand,
   ChangePropertyCommand,
   CommandHistory,
+  CompositeCommand,
   copyComponents,
   PasteComponentsCommand,
   RenameComponentCommand,
@@ -177,7 +178,9 @@ export class DesignerController {
   readonly #histories = new Map<string, DesignerHistory>();
   #clipboard: DesignerClipboardData | null = null;
 
-  public constructor(private readonly normalizeDocument?: (page: PageModel) => PageModel) {}
+  public constructor(
+    private readonly normalizeDocument: (page: PageModel) => PageModel = parseVisualDocument,
+  ) {}
 
   public synchronize(page: PageModel): CommandHistory<PageModel> {
     const current = this.#histories.get(page.id);
@@ -202,13 +205,8 @@ export class DesignerController {
   }
 
   public execute(page: PageModel, command: Command<PageModel>): PageModel {
-    return this.synchronize(page).execute(this.canonicalCommand(command));
-  }
-
-  private canonicalCommand(command: Command<PageModel>): Command<PageModel> {
-    return this.normalizeDocument
-      ? new CanonicalDesignerCommand(command, this.normalizeDocument)
-      : command;
+    const canonical = new CanonicalDesignerCommand(command, this.normalizeDocument);
+    return this.synchronize(page).execute(canonical);
   }
 
   public executeMany(
@@ -216,11 +214,8 @@ export class DesignerController {
     label: string,
     commands: readonly Command<PageModel>[],
   ): PageModel {
-    const history = this.synchronize(page);
-    history.runTransaction(label, () => {
-      commands.forEach((command) => history.execute(this.canonicalCommand(command)));
-    });
-    return history.state;
+    if (commands.length === 0) return page;
+    return this.execute(page, new CompositeCommand(label, commands));
   }
 
   public undo(page: PageModel): PageModel {

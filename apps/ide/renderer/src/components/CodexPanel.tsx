@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import type { PageModel } from '@webrad/project-model';
 import type { CodexProposal } from '../../../shared/codex-contracts';
+import type { CodexRequestUsage } from '../../../shared/codex-request-usage';
 import type { CodexAssistant, CodexMessage } from '../state/useCodex';
 import { Icon } from './Icon';
 import { CodexActivity, CodexLiveTranscript } from './CodexActivity';
@@ -34,7 +35,7 @@ const suggestions = [
     icon: 'code-xml' as const,
     label: 'Add typed behavior',
     prompt:
-      'Review the selected components and suggest useful typed event handlers. Ask for any missing business rules before adding behavior.',
+      'Review this page and suggest useful typed event handlers. Ask for any missing business rules before adding behavior.',
   },
 ];
 
@@ -48,6 +49,44 @@ const effortLabels: Readonly<Record<string, string>> = {
   max: 'Maximum',
   ultra: 'Ultra',
 };
+
+function RequestUsage({ usage }: { readonly usage: CodexRequestUsage }): ReactElement {
+  const { tokens } = usage;
+  return (
+    <details className="wr-codex-message-activity wr-codex-request-usage">
+      <summary>Request usage</summary>
+      {usage.componentOutline && (
+        <p>
+          Context outline: {usage.componentOutline.included} of {usage.componentOutline.total}{' '}
+          component instances
+        </p>
+      )}
+      {tokens ? (
+        <>
+          <p>
+            Input tokens: {tokens.inputTokens.toLocaleString()} (
+            {tokens.cachedInputTokens.toLocaleString()} cached)
+          </p>
+          <p>
+            Output tokens: {tokens.outputTokens.toLocaleString()} (
+            {tokens.reasoningOutputTokens.toLocaleString()} reasoning)
+          </p>
+          {usage.reportedTurns < usage.turns && (
+            <p>
+              Usage reported for {usage.reportedTurns} of {usage.turns} turns.
+            </p>
+          )}
+        </>
+      ) : (
+        <p>Token usage unavailable</p>
+      )}
+      <p>
+        Canvas images sent: {usage.imagesSent} · Reused: {usage.imagesReused}
+      </p>
+      <p>Repair attempts: {usage.repairs}</p>
+    </details>
+  );
+}
 
 function SourceVersion({
   label,
@@ -545,6 +584,7 @@ export function CodexPanel(props: CodexPanelProps): ReactElement {
               </details>
             ) : null}
             <p>{message.text}</p>
+            {message.requestUsage && <RequestUsage usage={message.requestUsage} />}
             <ProposalReview
               message={message}
               assistant={assistant}

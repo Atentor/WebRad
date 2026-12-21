@@ -34,8 +34,16 @@ invalid name for correction; use the visible apply/cancel actions or Enter/Escap
   changes the step; Home/End use the minimum/maximum size.
 - Enter inserts the focused palette component into the selected container.
 - Numeric editors retain incomplete text while typing and identify invalid
-  values beside the field. ListBox items retain line breaks while editing;
-  blur or Ctrl+Enter applies the list.
+  values beside the field. Component Width and Height require a value greater
+  than zero. For example, a grid with Responsive width set to `stretch` can
+  have a Minimum width of `0` and a Maximum width of `500`. Its Width field
+  still represents a positive fallback size.
+- If the Inspector rejects a text or numeric edit, correct the value in the
+  field or leave the field to restore the applied value. Project validation
+  errors identify the affected property in Problems. Earlier edits remain
+  available through Undo and Redo.
+- ListBox items retain line breaks while editing. Blur or Ctrl+Enter applies
+  the list.
 - Save and Preview also confirm the focused field, including when invoked from
   a native menu shortcut. Invalid numeric text keeps the editor open with an
   inline error, and a mixed selection retains its individual values on Escape.

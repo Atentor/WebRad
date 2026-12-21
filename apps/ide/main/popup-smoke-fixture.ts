@@ -243,6 +243,10 @@ export function popupSmokeProject() {
           ...createDefaultWebFloatingMenuConfiguration(),
           anchorComponentId: 'ResponsiveGrid',
           anchorColumnId: 'column-1',
+          items: [
+            { id: 'action', label: 'Action' },
+            { id: 'details', label: 'Details' },
+          ],
         },
       },
     ],
@@ -371,6 +375,10 @@ export class index extends indexGenerated {
       if (event.key === 'F2') ViewportToast.Notifier('Grid is ready');
       if (event.key === 'F3') FitWideChild.visible = !FitWideChild.visible;
       if (event.key === 'F1') void this.loadFloatingMenuRows();
+      if (event.key === 'F9') {
+        const details = this.GridFloatingMenu.findItem('details');
+        if (details) details.visible = details.visible === false;
+      }
       if (event.key === 'F5') {
         this.RowFloatingMenu.configuration = {
           ...this.RowFloatingMenu.configuration,

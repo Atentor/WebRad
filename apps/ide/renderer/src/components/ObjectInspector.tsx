@@ -96,7 +96,7 @@ export interface ObjectInspectorProps {
     propertyName: string,
     value: unknown,
     definition: ComponentPropertyDefinition,
-  ) => void;
+  ) => boolean | void;
   onEventChange: (
     eventName: string,
     handlerName: string | null,
@@ -199,37 +199,41 @@ function commonProperties(
 ): readonly ComponentPropertyDefinition[] {
   const first = definitions[0];
   if (first === undefined) return [];
-  return first.properties
-    .filter((property) =>
-      definitions
-        .slice(1)
-        .every((definition) =>
-          definition.properties.some((candidate) => compatibleProperty(property, candidate)),
-        ),
-    )
-    .map((property) => {
-      const resolved = selection.map((component) =>
+  return first.properties.flatMap((property) => {
+    const resolved: ComponentPropertyDefinition[] = [];
+    for (const [index, definition] of definitions.entries()) {
+      const component = selection[index];
+      const candidate =
+        index === 0
+          ? property
+          : definition.properties.find((item) => compatibleProperty(property, item));
+      if (!component || !candidate) return [];
+      resolved.push(
         resolveInspectorLayoutProperty(
-          property,
+          candidate,
           component,
           page?.components.find((node) => node.id === component.parentId)?.layout.container.mode,
         ),
       );
-      return {
+    }
+    const validators = resolved.flatMap((item) => (item.validateValue ? [item.validateValue] : []));
+    return [
+      {
         ...(resolved[0] ?? property),
-        readOnly: definitions.some((definition, index) => {
-          const candidate = definition.properties.find((item) =>
-            compatibleProperty(property, item),
-          );
+        validateValue:
+          validators.length > 1
+            ? (value: unknown) => validators.every((validate) => validate(value))
+            : validators[0],
+        readOnly: resolved.some((item, index) => {
           const component = selection[index];
           return (
-            resolved[index]?.readOnly === true ||
-            candidate?.readOnly === true ||
-            (component !== undefined && candidate?.readOnlyWhen?.(component.props) === true)
+            item.readOnly === true ||
+            (component !== undefined && item.readOnlyWhen?.(component.props) === true)
           );
         }),
-      };
-    });
+      },
+    ];
+  });
 }
 
 function commonEvents(
@@ -464,7 +468,7 @@ interface PropertyEditorProps {
   readonly availableComponents: readonly ComponentNode[];
   readonly availableReusableElements: readonly ReusableElementModel[];
   readonly availableMenus: readonly PageModel[];
-  readonly onChange: (value: unknown) => void;
+  readonly onChange: (value: unknown) => boolean | void;
   readonly onDesignerAction?: (action: ComponentDesignerAction) => void;
   readonly onIconPickerOpenChange?: (open: boolean) => void;
 }
@@ -709,6 +713,8 @@ function PropertyEditor({
           }
           nullable={property.nullable}
           {...property.numberEditor}
+          validate={property.validateValue}
+          description={property.description}
           commitDelay={INSPECTOR_COMMIT_DELAY}
           placeholder={placeholder}
           readOnly={disabled}
@@ -1254,7 +1260,7 @@ function PropertyRow({
               availableReusableElements={availableReusableElements}
               availableMenus={availableMenus}
               onChange={(nextValue) => {
-                if (property.readOnly !== true) onChange(property.name, nextValue, property);
+                if (property.readOnly !== true) return onChange(property.name, nextValue, property);
               }}
               onDesignerAction={(action) => {
                 const component = selection.at(-1);

@@ -2302,6 +2302,10 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   );
   smokeLog('renderer last project restore passed');
   await runCodexPanelSmoke(window, smokeScreenshotPath);
+  smokeLog('renderer Codex large active document and canvas MCP image passed');
+  smokeLog(
+    'renderer Codex automatic focus, field update, image reuse, reviewed proposal reference and request usage passed',
+  );
   smokeLog(
     'renderer Codex panel passed: native context, model and reasoning controls, suggestions, project context, draft recovery, connection settings, live transcript, visual preview and close',
   );

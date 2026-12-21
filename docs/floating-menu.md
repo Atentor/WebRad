@@ -5,6 +5,11 @@ Use **Configure Floating Menu** to edit items, submenus, icons, links, search,
 brand and appearance. The Floating Menu has no account profile or account
 settings. Items can use the same optional RestGO privilege rules as Menu.
 
+Use `findItem(id)` to change an item while the application is running. For
+example, assigning `item.visible = false` removes its row and collapses its
+submenu, including when the Floating Menu is open. Assign `true` to restore
+the row. See [runtime item and appearance properties](menu.md).
+
 ## Choose an anchor
 
 In the Inspector, type a visual component's name in **Anchor component**.

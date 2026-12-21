@@ -37,6 +37,8 @@ Example requests:
 - “Create a registration form with name and email fields, a save button and
   typed validation. Use a column layout with consistent spacing.”
 - “Improve this page's spacing and alignment while preserving its behavior.”
+- “Look at the shopping cart. Align the grid and the monthly total using
+  the existing styles. Keep the payment buttons and their handlers.”
 - “Bind the selected button to a typed handler that copies NameEdit.value
   into SummaryLabel.text.”
 
@@ -48,6 +50,17 @@ them. The panel follows the latest text while you are at the bottom. Scrolling
 up lets you read earlier messages. **Generation activity** keeps commentary and
 reasoning summaries available for that response during the current IDE session.
 The transcript is excluded from saved conversation history.
+
+Expand **Request usage** under a response to see reported input and output
+tokens, including the cached input and reasoning portions. WebRAD attributes
+changes in the provider's cumulative thread counters to the individual request,
+including its repair turns. The panel identifies partial coverage or displays
+**Token usage unavailable** when the provider supplies insufficient data.
+It also shows how many of the page's component instances appear in the context
+outline, the number of canvas images sent or reused, and repair attempts.
+Repairs count resubmissions after a failed draft check and extra turns the IDE
+requests to repair a proposal.
+These request details are saved with the local conversation.
 
 The activity indicator shows elapsed time and the latest host or provider
 status. A quiet-period note appears after 30 seconds without an update.
@@ -65,9 +78,8 @@ the current project. **New conversation** preserves the current chat and starts
 an independent conversation context. Each chat retains its draft; the history
 shows its first request as the title, message count and last update. Chats can
 be deleted from this list without changing the project or undoing applied edits.
-Switching and deletion are unavailable during generation or review. History is
-kept for the current IDE session, including reopening a project, and is cleared
-when the application exits. It is not disk-persisted history.
+Switching and deletion are unavailable during generation or review. WebRAD
+restores saved messages and drafts when the project reopens.
 
 The review lists each component, layout, style and code change. Expand
 **TypeScript** to inspect current and proposed authored source. Model and Registry
@@ -149,21 +161,35 @@ are disabled for proposal threads, and unexpected tool/approval requests are
 rejected by the host.
 
 Requests use the current in-memory project snapshot, including unsaved edits.
-Context includes the active document and its authored source, selection, the
-inventory of all pages, reusables, menus and TypeScript sources, navigation and
-instance types, native component metadata, runtime declarations, styles, themes,
-package declarations, API configuration and asset metadata. Asset binary bodies
-and environment-variable values are excluded. Other document models and source
-files, including Models and Units, are read-only reference; changes still target
-the active visual document only.
+Describe the change in the composer. WebRAD uses names and visible text to
+find likely targets in the active document. An existing selection can help
+resolve an ambiguous request. For a general page request, the assistant starts
+with a bounded outline. For a targeted request, it receives the relevant
+layout and component descriptions, keyed by instance ID. The page component
+count includes each instance, so several labels of the same type count separately.
+Codex can inspect other pages, reusables, menus, Models and Units as references.
+Proposed edits target the active visual document.
+
+For visual work, Codex can call `webrad_capture_canvas` to inspect the rendered
+Designer. The tool frames visible targets with surrounding space or returns the
+visible page area for an overview. The image includes viewport, zoom and crop
+coordinates. WebRAD compares each fresh capture with the last image delivered
+in that provider thread. Matching image content and geometry can be referenced
+by ID. A new thread or provider context compaction clears the reference, and
+the assistant can request a fresh image. The capture excludes surrounding IDE
+panels. For offscreen elements or a hidden Designer, the project model still
+supplies component bounds, parent layout and style assignments.
 
 The built-in project MCP uses an authenticated loopback connection. Codex reads
-the current project inventory before proposing edits. It can search for existing
+the project identity, active document and inventory counts before proposing edits.
+It can request individual entries as needed, search for existing
 styles by component type, read their states and theme overrides, inspect
 component trees, and read authored TypeScript in pages. The MCP reads the same
 snapshot as review, with the same source redaction. The MCP draft check uses the
 full proposal review, including strict TypeScript and event binding checks. The
-IDE reuses a successful review when Codex returns the same edits.
+IDE gives a successfully reviewed draft an ID scoped to that generation turn.
+Codex can return that ID with empty edit lists. WebRAD uses the exact reviewed
+edits for preview and apply.
 
 Event bindings use the parameter types registered for the component. Handlers
 may omit unused trailing parameters. Normal events accept both synchronous
@@ -172,16 +198,16 @@ synchronous execution, such as `OnBeforeTabClose` and row or cell calculation,
 require a `void` result. Binding diagnostics identify the component, event and
 handler directly.
 
-The initial prompt includes style IDs, names and types. Codex can look up style
-details and supplemental project files through MCP. Review reuses an existing
+Codex can look up style IDs, names, types and definitions through MCP. Review reuses an existing
 style when the component type and state definitions match and there are no
 theme overrides. A conflicting project-wide style name is flagged for repair.
 
-Input is capped at 1 MiB measured as UTF-8. The active document, its source and
-core metadata must fit. A smaller allowance covers supplemental files and
-documents, with AST outlines and component structure available as fallbacks.
-The full inventory remains visible. MCP can retrieve details omitted from the
-initial prompt. Large omitted runtime type aliases are identified in the context.
+Each assembled text prompt is capped at 1 MiB measured as UTF-8. Visual requests
+start with a bounded layout description. Code requests can include a short
+sanitized source or outline. Through MCP the assistant can filter the tree,
+read one component, find a handler in authored source and look up a registered
+property or typed API by name. Longer results are paged. Asset binary bodies
+and environment-variable values are excluded from the model and source context.
 
 Common password, token, authorization, credential and header configuration
 fields are masked. AST-based source snapshots mask recognizable credential
@@ -200,23 +226,25 @@ up to 100 conversations, each with at most 30 messages (the initial message and
 the latest 29). Storage is limited to 32 MiB; load/save errors are reported
 instead of silently overwriting unreadable history. Deleting a conversation
 removes its local messages and draft. Restored history contains text and
-apply/discard decisions, not executable proposals tied to obsolete revisions.
+apply/discard decisions and optional per-request usage. Older messages can
+omit the usage field. Executable proposals tied to obsolete revisions stay
+out of restored history.
 Request a fresh proposal before applying changes after restarting the IDE.
 
 Within one connection, consecutive requests in the same conversation/model reuse
-the Codex thread. Context updates replace only changed top-level sections and
-explicitly remove absent sections, using the current Project Model and authored
-sources. A complete snapshot is sent on reconnect, a model change, eviction, or
-after eight turns. At most eight threads are retained; evicted threads are
+the Codex thread. Updates to the same document use JSON Patch. A change to one
+included component can send just its changed property. Removals are explicit.
+Switching documents or losing the previous context sends a fresh bounded
+description. Reconnects, model changes, eviction and the eight-turn renewal
+start a new thread when needed. At most eight threads are retained. Evicted threads are
 archived. Provider threads remain ephemeral: saved local history is restored
 as a bounded textual handoff, including the initial request and recent messages,
 when a new thread is needed. Full proposal JSON and compiler diagnostic lists
 are no longer echoed as chat history. At most five current review errors, each
 capped at 500 characters, are included for a focused repair. The progress
-message reports actual input
-characters sent, not an estimated token count or a claimed billing reduction.
-Thread reuse still carries provider-side context cost; renewal bounds growth
-but no fixed percentage of token savings is guaranteed.
+message reports the number of characters sent. **Request usage** uses provider
+token counters. Saved usage and canvas images are excluded from the textual
+handoff. Thread reuse still carries provider-side context cost.
 
 Failed or cancelled sends restore the prompt when its draft is still empty.
 Late responses cannot populate another project's conversation. Project edits

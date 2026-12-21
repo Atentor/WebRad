@@ -22,6 +22,15 @@ const SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 
 export class ToolInputError extends Error {}
 
+/** An image produced by a tool, accompanied by its capture metadata. */
+export class McpImageResult {
+  public constructor(
+    public readonly data: string,
+    public readonly mimeType: 'image/jpeg',
+    public readonly description: string,
+  ) {}
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -50,6 +59,15 @@ export function mcpError(id: string | number | null, code: number, message: stri
 }
 
 function toolResult(value: unknown, isError: boolean): unknown {
+  if (value instanceof McpImageResult) {
+    return {
+      content: [
+        { type: 'text', text: value.description },
+        { type: 'image', data: value.data, mimeType: value.mimeType },
+      ],
+      isError,
+    };
+  }
   return {
     content: [
       { type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value ?? null) },

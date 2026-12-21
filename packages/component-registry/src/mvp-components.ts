@@ -61,6 +61,12 @@ const standardCategory = 'Standard';
 const containersCategory = 'Containers';
 const nonvisualCategory = 'Nonvisual';
 
+const dimensionValidation = {
+  validateValue: (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0,
+  description: 'Enter a dimension greater than zero.',
+};
+
 const marginProperty: ComponentPropertyDefinition = {
   name: 'margin',
   label: 'Margin',
@@ -116,6 +122,7 @@ export function geometryProperties(
       category: 'Layout',
       source: 'bounds',
       defaultValue: bounds.width,
+      ...dimensionValidation,
     },
     {
       name: 'height',
@@ -124,6 +131,7 @@ export function geometryProperties(
       category: 'Layout',
       source: 'bounds',
       defaultValue: bounds.height,
+      ...dimensionValidation,
     },
     ...layoutItemProperties(),
     marginProperty,
@@ -204,6 +212,7 @@ function trayVisualProperties(
       category: 'Size',
       source: 'bounds',
       defaultValue: bounds.width,
+      ...dimensionValidation,
     },
     {
       name: 'height',
@@ -212,6 +221,7 @@ function trayVisualProperties(
       category: 'Size',
       source: 'bounds',
       defaultValue: bounds.height,
+      ...dimensionValidation,
     },
     {
       name: 'visible',

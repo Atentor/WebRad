@@ -363,6 +363,26 @@ async function runFloatingMenuSmoke(
         JSON.stringify({ viewport: width, fits: true, anchored: true, focused: true })
       )
         throw new Error(`Floating Menu placement failed: ${JSON.stringify(open)}`);
+      if (menu === 'GridFloatingMenu') {
+        const visibility = await evaluate(`(() => {
+          const menu = document.querySelector(${JSON.stringify(overlay)});
+          const height = () => menu.getBoundingClientRect().height;
+          const details = () => menu.querySelector('[data-menu-item="details"]');
+          const toggle = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true }));
+          if (!details()) throw new Error('Missing second Floating Menu item');
+          const before = height();
+          toggle();
+          const hidden = height();
+          if (!menu.matches(':popover-open') || details() || hidden >= before)
+            throw new Error('Hiding a Floating Menu item did not collapse its open panel');
+          toggle();
+          const restored = height();
+          if (!details() || Math.abs(before - restored) > 1)
+            throw new Error('Showing a Floating Menu item did not restore its row');
+          return { before, hidden, restored };
+        })()`);
+        evidence.push({ visibility });
+      }
       await click(`${overlay} [data-menu-item="action"]`);
       const result = await evaluate(`(() => ({
         action: JSON.parse(document.querySelector('.wr-webpage').dataset.floatingMenuAction ?? 'null'),

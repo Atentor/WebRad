@@ -6,11 +6,13 @@ import {
   mcpError,
   type ToolDefinition,
 } from '../../mcp-server/protocol';
+import { CODEX_CANVAS_TOOL } from './codex-project-mcp';
 
 export const CODEX_MCP_NAME = 'webrad_project';
 export const CODEX_MCP_TOKEN_ENV = 'WEBRAD_CODEX_PROJECT_MCP_TOKEN';
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 const MAX_RESULT_BYTES = 96 * 1024;
+const MAX_CANVAS_RESULT_BYTES = 1024 * 1024;
 
 export async function startCodexMcpServer(tools: readonly ToolDefinition[], version: string) {
   const token = randomBytes(32).toString('hex');
@@ -79,9 +81,15 @@ export async function startCodexMcpServer(tools: readonly ToolDefinition[], vers
       return;
     }
     const output = JSON.stringify(result);
+    const canvasResult =
+      message.method === 'tools/call' &&
+      typeof message.params === 'object' &&
+      message.params !== null &&
+      'name' in message.params &&
+      message.params.name === CODEX_CANVAS_TOOL;
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(
-      Buffer.byteLength(output) <= MAX_RESULT_BYTES
+      Buffer.byteLength(output) <= (canvasResult ? MAX_CANVAS_RESULT_BYTES : MAX_RESULT_BYTES)
         ? output
         : JSON.stringify(
             mcpError(message.id ?? null, -32603, 'Result too large. Request a narrower selection.'),

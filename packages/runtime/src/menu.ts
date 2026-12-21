@@ -14,6 +14,7 @@ import {
   webMenuItemPath,
   type WebMenuConfiguration,
   type WebMenuItem,
+  type WebMenuItemReference,
   type WebMenuItemEvent,
   type WebMenuStateEvent,
   type WebMenuSearchEvent,
@@ -36,6 +37,24 @@ export interface WebMenuOptions {
   readonly onCloseOnSelect?: (detail: WebMenuItemEvent) => void;
 }
 
+/** A live view of a Menu settings group. Each assignment updates the mounted Menu. */
+export type WebMenuSettingsReference<T> = { -readonly [K in keyof T]: T[K] };
+
+function settingsReference<T extends object>(
+  read: () => T,
+  write: (settings: T) => void,
+): WebMenuSettingsReference<T> {
+  const reference = { ...read() };
+  for (const key of Object.keys(reference) as (keyof T)[]) {
+    Object.defineProperty(reference, key, {
+      enumerable: true,
+      get: () => read()[key],
+      set: (value: T[keyof T]) => write({ ...read(), [key]: value }),
+    });
+  }
+  return reference;
+}
+
 const scrollLocks = new WeakMap<Document, { count: number; overflow: string }>();
 const menuInstances = new WeakMap<HTMLElement, WebMenu>();
 const menuInitializers = new WeakMap<HTMLElement, (menu: WebMenu) => void>();
@@ -55,16 +74,17 @@ function hasPrivilegeRules(items: readonly WebMenuItem[]): boolean {
 
 function projectItems(
   items: readonly WebMenuItem[],
-  privilegeTag: string | undefined,
+  privilegeTag: string | null | undefined,
 ): readonly WebMenuItem[] {
   const projected: WebMenuItem[] = [];
   for (const item of items) {
-    if (item.visible === false || !isActionableItem(item)) {
+    if (item.visible === false) continue;
+    if (!isActionableItem(item)) {
       projected.push(item);
       continue;
     }
     const allowed = item.allowedPrivilegeTags;
-    if (allowed?.length && (privilegeTag === undefined || !allowed.includes(privilegeTag))) {
+    if (privilegeTag !== null && allowed?.length && !allowed.includes(privilegeTag ?? '')) {
       if (item.deniedBehavior === 'disable')
         projected.push({ ...item, disabled: true, children: [] });
       continue;
@@ -72,16 +92,15 @@ function projectItems(
     const children = item.children && projectItems(item.children, privilegeTag);
     // An empty disclosure has no destination to activate when its submenu is unavailable.
     if (children === item.children) projected.push(item);
-    else if (children && (item.page || item.href || children.some(isActionableItem)))
-      projected.push({ ...item, children });
+    else if (children?.some(isActionableItem)) projected.push({ ...item, children });
+    else if (item.page || item.href) projected.push({ ...item, children: [] });
   }
   if (projected.length === items.length)
     return projected.every((item, index) => item === items[index]) ? items : projected;
-  const visible = projected.filter((item) => item.visible !== false);
-  while (visible.at(-1)?.kind === 'separator') visible.pop();
-  return visible.filter(
+  while (projected.at(-1)?.kind === 'separator') projected.pop();
+  return projected.filter(
     (item, index) =>
-      item.kind !== 'separator' || (index > 0 && visible[index - 1]?.kind !== 'separator'),
+      item.kind !== 'separator' || (index > 0 && projected[index - 1]?.kind !== 'separator'),
   );
 }
 
@@ -292,11 +311,11 @@ export class WebMenu extends WebComponent<HTMLElement> {
   #projectedItems:
     | {
         readonly source: readonly WebMenuItem[];
-        readonly privilegeTag: string | undefined;
+        readonly privilegeTag: string | null | undefined;
         readonly items: readonly WebMenuItem[];
       }
     | undefined;
-  #renderedPrivilegeItems: readonly WebMenuItem[] | undefined;
+  #renderedItems: readonly WebMenuItem[] | undefined;
   #renderedPrivilegeTag: string | undefined;
 
   #syncRestGoUser(): void {
@@ -332,8 +351,8 @@ export class WebMenu extends WebComponent<HTMLElement> {
 
   #visibleItems(): readonly WebMenuItem[] {
     const source = this.#configuration.items;
-    if (!this.#observePrivileges) return source;
-    const privilegeTag = this.#restGoBinding?.privilegeTag;
+    // null bypasses privilege filtering. An undefined tag represents a signed-out visitor.
+    const privilegeTag = this.#observePrivileges ? this.#restGoBinding?.privilegeTag : null;
     const cached = this.#projectedItems;
     if (cached?.source === source && cached.privilegeTag === privilegeTag) return cached.items;
     const items = projectItems(source, privilegeTag);
@@ -603,6 +622,20 @@ export class WebMenu extends WebComponent<HTMLElement> {
       selectedItemId: this.#selectedItemId,
     });
   }
+  public override get visible(): boolean {
+    return super.visible;
+  }
+  public override set visible(value: boolean) {
+    super.visible = value;
+    if (!value) {
+      this.closeUserSettings();
+      this.close();
+      if (this.orientation === 'horizontal' && this.#expanded.size) {
+        this.#expanded.clear();
+        this.#render();
+      }
+    }
+  }
   public override get enabled(): boolean {
     return super.enabled;
   }
@@ -641,6 +674,9 @@ export class WebMenu extends WebComponent<HTMLElement> {
     return structuredClone(this.#configuration.items);
   }
   public set items(value: readonly WebMenuItem[]) {
+    this.#replaceItems(value);
+  }
+  #replaceItems(value: readonly WebMenuItem[], applyExpansionFor?: string): void {
     const parsed = parseWebMenuConfiguration({
       ...this.configuration,
       items: value,
@@ -656,45 +692,111 @@ export class WebMenu extends WebComponent<HTMLElement> {
       [...expanded].filter((id) => webMenuItemPath(parsed.items, id).length > 0),
     );
     this.#syncRestGoUser();
+    if (applyExpansionFor !== undefined) {
+      const items = this.#visibleItems();
+      const path = activeItemPath(items, applyExpansionFor);
+      const item = path.at(-1);
+      if (item?.children?.length) this.#applyExpansion(items, path, item, item.expanded === true);
+    }
     this.#render();
   }
+  public get accessibleLabel(): string {
+    return this.#configuration.accessibleLabel;
+  }
+  public set accessibleLabel(value: string) {
+    this.#patchConfiguration({ accessibleLabel: value });
+  }
+  public get collapsible(): boolean {
+    return this.#configuration.collapsible;
+  }
+  public set collapsible(value: boolean) {
+    this.#patchConfiguration({ collapsible: value });
+  }
+  public get accordion(): boolean {
+    return this.#configuration.accordion;
+  }
+  public set accordion(value: boolean) {
+    this.#patchConfiguration({ accordion: value });
+  }
+  public get searchable(): boolean {
+    return this.#configuration.searchable;
+  }
+  public set searchable(value: boolean) {
+    this.#patchConfiguration({ searchable: value });
+  }
+  public get searchPlaceholder(): string {
+    return this.#configuration.searchPlaceholder;
+  }
+  public set searchPlaceholder(value: string) {
+    this.#patchConfiguration({ searchPlaceholder: value });
+  }
+  public get emptyText(): string {
+    return this.#configuration.emptyText;
+  }
+  public set emptyText(value: string) {
+    this.#patchConfiguration({ emptyText: value });
+  }
+  public get footerText(): string {
+    return this.#configuration.footerText;
+  }
+  public set footerText(value: string) {
+    this.#patchConfiguration({ footerText: value });
+  }
+  public get closeOnSelect(): boolean {
+    return this.#configuration.closeOnSelect;
+  }
+  public set closeOnSelect(value: boolean) {
+    this.#patchConfiguration({ closeOnSelect: value });
+  }
+  public get mobileIconPosition(): WebMenuConfiguration['mobileIconPosition'] {
+    return this.#configuration.mobileIconPosition;
+  }
+  public set mobileIconPosition(value: WebMenuConfiguration['mobileIconPosition']) {
+    this.#patchConfiguration({ mobileIconPosition: value });
+  }
+
   public get orientation(): WebMenuConfiguration['orientation'] {
     return this.#configuration.orientation;
   }
   public set orientation(value: WebMenuConfiguration['orientation']) {
     this.#patchConfiguration({ orientation: value });
   }
-  public get brand(): WebMenuConfiguration['brand'] {
-    return structuredClone(this.#configuration.brand);
+  public get brand(): WebMenuSettingsReference<WebMenuConfiguration['brand']> {
+    return settingsReference(
+      () => this.#configuration.brand,
+      (brand) => this.#patchConfiguration({ brand }),
+    );
   }
   public set brand(value: WebMenuConfiguration['brand']) {
     this.#patchConfiguration({ brand: value });
   }
-  public get user(): WebMenuConfiguration['user'] {
-    return structuredClone(this.#configuration.user);
+  public get user(): WebMenuSettingsReference<WebMenuConfiguration['user']> {
+    return settingsReference(
+      () => this.#configuration.user,
+      (user) => this.#patchConfiguration({ user }),
+    );
   }
   public set user(value: WebMenuConfiguration['user']) {
     this.#patchConfiguration({ user: value });
   }
-  public get appearance(): WebMenuConfiguration['appearance'] {
-    return { ...this.#configuration.appearance };
+  public get appearance(): WebMenuSettingsReference<WebMenuConfiguration['appearance']> {
+    return settingsReference(
+      () => this.#configuration.appearance,
+      (appearance) => this.#patchConfiguration({ appearance }),
+    );
   }
   public set appearance(value: WebMenuConfiguration['appearance']) {
     this.#patchConfiguration({ appearance: value });
   }
   public get selectedItemId(): string {
-    if (
-      this.#observePrivileges &&
-      !activeItemPath(this.#visibleItems(), this.#selectedItemId).length
-    )
+    if (this.#selectedItemId && !activeItemPath(this.#visibleItems(), this.#selectedItemId).length)
       return '';
     return this.#selectedItemId;
   }
   public set selectedItemId(value: string) {
     const path = webMenuItemPath(this.#configuration.items, value);
     if (value && !path.length) throw new RangeError(`Unknown menu item: ${value}`);
-    if (value && this.#observePrivileges && !activeItemPath(this.#visibleItems(), value).length)
-      return;
+    if (value && !activeItemPath(this.#visibleItems(), value).length) return;
     this.#selectedItemId = value;
     if (this.orientation === 'vertical')
       for (const item of path.slice(0, -1)) this.#expanded.add(item.id);
@@ -739,19 +841,49 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.#query = String(value);
     this.#render();
   }
-  public findItem(id: string): WebMenuItem | undefined {
-    const item = webMenuItemPath(this.#configuration.items, id).at(-1);
-    return item ? structuredClone(item) : undefined;
+  public findItem(id: string): WebMenuItemReference | undefined {
+    const currentItem = () => webMenuItemPath(this.#configuration.items, id).at(-1);
+    const item = currentItem();
+    if (!item) return undefined;
+    const reference = structuredClone(item);
+    for (const key of [
+      'label',
+      'kind',
+      'icon',
+      'badge',
+      'description',
+      'visible',
+      'disabled',
+      'expanded',
+    ] as const) {
+      Object.defineProperty(reference, key, {
+        enumerable: true,
+        get: () => {
+          const current = currentItem();
+          if (!current) return key === 'label' ? item.label : undefined;
+          if (key === 'expanded') return this.#expanded.has(id);
+          if (key === 'visible') return current.visible !== false;
+          if (key === 'disabled') return current.disabled === true;
+          return current[key];
+        },
+        set: (value: WebMenuItem[typeof key]) => this.updateItem(id, { [key]: value }),
+      });
+    }
+    return reference;
   }
   public updateItem(id: string, changes: Partial<Omit<WebMenuItem, 'id'>>): void {
-    if (!this.findItem(id)) throw new RangeError(`Unknown menu item: ${id}`);
+    if (!webMenuItemPath(this.#configuration.items, id).length)
+      throw new RangeError(`Unknown menu item: ${id}`);
     const update = (items: readonly WebMenuItem[]): readonly WebMenuItem[] =>
       items.map((item) =>
         item.id === id
           ? { ...item, ...changes, id }
           : { ...item, ...(item.children ? { children: update(item.children) } : {}) },
       );
-    this.items = update(this.#configuration.items);
+    this.#replaceItems(
+      update(this.#configuration.items),
+      Object.hasOwn(changes, 'expanded') ? id : undefined,
+    );
   }
   public expandItem(id: string): void {
     this.#setExpanded(id, true);
@@ -786,7 +918,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     if (
       !this.emit('OnItemClick', detail) ||
       this.#disposed ||
-      (this.#observePrivileges && !activeItemPath(this.#visibleItems(), id).length)
+      !activeItemPath(this.#visibleItems(), id).length
     )
       return;
     this.#selectedItemId = id;
@@ -798,11 +930,13 @@ export class WebMenu extends WebComponent<HTMLElement> {
       this.#options.onCloseOnSelect?.(detail);
     }
     this.#render();
-    if (!this.#observePrivileges || activeItemPath(this.#visibleItems(), id).length)
-      this.#navigate(item.page ?? '', item.href ?? '', item.target);
+    const destination = activeItemPath(this.#visibleItems(), id).at(-1);
+    if (destination)
+      this.#navigate(destination.page ?? '', destination.href ?? '', destination.target);
   }
   public open(): void {
-    if (this.#options.interactive === false || this.#disposed || !this.enabled) return;
+    if (this.#options.interactive === false || this.#disposed || !this.enabled || !this.visible)
+      return;
     if (!this.#mobile) {
       this.collapsed = false;
       return;
@@ -853,6 +987,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
       this.#disposed ||
       this.#options.interactive === false ||
       !this.enabled ||
+      !this.visible ||
       !this.#configuration.user.settings ||
       !this.#configuration.user.bindToCurrentUser ||
       !this.#restGoUser
@@ -909,33 +1044,11 @@ export class WebMenu extends WebComponent<HTMLElement> {
     const path = activeItemPath(items, id);
     const item = path.at(-1);
     if (!item?.children?.length) return;
-    if (this.#collapsed && !this.#mobile) this.#collapsed = false;
-    if (expanded && (this.#configuration.accordion || this.orientation === 'horizontal')) {
-      const siblings = path.length > 1 ? (path.at(-2)?.children ?? []) : items;
-      const closeBranch = (entry: WebMenuItem): void => {
-        this.#expanded.delete(entry.id);
-        for (const child of entry.children ?? []) closeBranch(child);
-      };
-      for (const sibling of siblings) if (sibling.id !== id) closeBranch(sibling);
-    }
-    if (expanded) {
-      for (const parent of path.slice(0, -1)) this.#expanded.add(parent.id);
-      this.#expanded.add(id);
-    } else {
-      const close = (entry: WebMenuItem): void => {
-        this.#expanded.delete(entry.id);
-        for (const child of entry.children ?? []) close(child);
-      };
-      close(item);
-    }
+    this.#applyExpansion(items, path, item, expanded);
     const authoredItem = webMenuItemPath(this.#configuration.items, id).at(-1) ?? item;
     this.#render();
     this.focusItem(id);
-    if (
-      this.#disposed ||
-      (this.#observePrivileges && !activeItemPath(this.#visibleItems(), id).length)
-    )
-      return;
+    if (this.#disposed || !activeItemPath(this.#visibleItems(), id).length) return;
     this.emit('OnItemToggle', {
       item: structuredClone(authoredItem),
       itemId: id,
@@ -943,10 +1056,36 @@ export class WebMenu extends WebComponent<HTMLElement> {
       expanded,
     });
   }
+  #applyExpansion(
+    items: readonly WebMenuItem[],
+    path: readonly WebMenuItem[],
+    item: WebMenuItem,
+    expanded: boolean,
+  ): void {
+    const closeBranch = (entry: WebMenuItem): void => {
+      this.#expanded.delete(entry.id);
+      for (const child of entry.children ?? []) closeBranch(child);
+    };
+    if (!expanded) {
+      closeBranch(item);
+      return;
+    }
+    if (this.#collapsed && !this.#mobile) this.#collapsed = false;
+    if (this.#configuration.accordion || this.orientation === 'horizontal') {
+      const siblings = path.at(-2)?.children ?? items;
+      for (const sibling of siblings) if (sibling.id !== item.id) closeBranch(sibling);
+    }
+    for (const entry of path) this.#expanded.add(entry.id);
+  }
   #patchConfiguration(changes: Partial<WebMenuConfiguration>): void {
-    if (changes.orientation !== undefined && changes.orientation !== this.orientation)
+    const configuration = parseWebMenuConfiguration({ ...this.configuration, ...changes });
+    if (
+      configuration.orientation !== this.orientation ||
+      (configuration.accordion && !this.#configuration.accordion)
+    )
       this.#expanded.clear();
-    this.#configuration = parseWebMenuConfiguration({ ...this.configuration, ...changes });
+    if (!configuration.searchable && this.#configuration.searchable) this.#query = '';
+    this.#configuration = configuration;
     this.#syncRestGoUser();
     this.#render();
   }
@@ -995,12 +1134,12 @@ export class WebMenu extends WebComponent<HTMLElement> {
       return;
     }
     const items = this.#visibleItems();
-    if (this.#observePrivileges && items !== this.#renderedPrivilegeItems) {
+    if (items !== this.#renderedItems) {
       if (!activeItemPath(items, this.#selectedItemId).length) this.#selectedItemId = '';
       for (const id of this.#expanded)
         if (!activeItemPath(items, id).at(-1)?.children?.length) this.#expanded.delete(id);
     }
-    this.#renderedPrivilegeItems = this.#observePrivileges ? items : undefined;
+    this.#renderedItems = items;
     this.#renderedPrivilegeTag = this.#restGoBinding?.privilegeTag;
     this.#mobile = mobile;
     const collapsed = this.#collapsed && !mobile && this.orientation === 'vertical';
@@ -1108,7 +1247,6 @@ export class WebMenu extends WebComponent<HTMLElement> {
       if (!this.#dialog) {
         this.#dialog = menuElement(document, 'dialog', 'wr-menu-dialog');
         this.#dialog.id = `${this.#idPrefix}-drawer`;
-        this.#dialog.setAttribute('aria-label', this.#configuration.accessibleLabel);
         this.#dialog.addEventListener('cancel', (event) => {
           event.preventDefault();
           this.close();
@@ -1127,6 +1265,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
           }
         });
       }
+      this.#dialog.setAttribute('aria-label', this.#configuration.accessibleLabel);
       this.#dialog.dataset.side = this.floatingHorizontalAnchor;
       if (panel.parentElement !== this.#dialog) this.#dialog.replaceChildren(panel);
       // Keep an open dialog connected; removing it would discard its top-layer state.
@@ -1144,7 +1283,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
       this.#disposePopovers = bindWebMenuPopovers(this.element);
     if (focusedItem && focused && !focused.isConnected) {
       if (activeItemPath(items, focusedItem).length) this.#itemControl(focusedItem)?.focus();
-      else if (this.#observePrivileges) {
+      else {
         const fallback = panel.querySelectorAll<HTMLElement>(
           '.wr-menu-item:not([aria-disabled="true"]), .wr-menu-search-input, button:not(:disabled)',
         );

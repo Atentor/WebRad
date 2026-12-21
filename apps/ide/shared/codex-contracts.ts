@@ -1,6 +1,7 @@
 import type { CodexHistory, CodexHistoryGroup } from './codex-history';
 import type { PageModel, ComponentStyleModel, WebRadProject } from '@webrad/project-model';
 import type { CodexConversationEntry, CodexPlan } from './codex-schema';
+import type { CodexRequestUsage } from './codex-request-usage';
 
 export type { CodexPlan, CodexOperation } from './codex-schema';
 
@@ -71,6 +72,7 @@ export interface CodexProposal {
     readonly file?: string;
   }[];
   readonly contextSummary?: CodexContextSummary;
+  readonly requestUsage?: CodexRequestUsage;
 }
 
 export interface CodexContextSummary {
@@ -104,6 +106,7 @@ export interface CodexProgress {
   readonly phase: 'connecting' | 'designing' | 'checking';
   readonly message: string;
   readonly entries?: readonly CodexLiveEntry[];
+  readonly requestUsage?: CodexRequestUsage;
 }
 
 export interface CodexUsageWindow {

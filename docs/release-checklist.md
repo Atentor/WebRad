@@ -52,6 +52,9 @@ of zero behind a fixed button caption, a second field read through `getValue`,
 dismissal, and focus restoration.
 The Data Grid anchor also verifies the horizontal and vertical Inspector
 offsets against the measured menu bounds.
+With this menu open, its typed page handler hides the Details item and restores
+it. The panel must shrink and regain its original height before the Action
+item is clicked.
 The fixture also anchors directly to a Repeating Group, activates its second
 row, and replaces the list while the menu is open. The previous action must
 be dismissed, and opening the replacement row must return its new data.
@@ -777,6 +780,27 @@ The live transcript interaction sends a request through the panel and observes
 reasoning, commentary and draft text before the fixture completes. It then
 opens **Generation activity** to verify the finished message. With screenshots
 enabled, the live frame is saved as `webrad-codex-live.png`.
+Both runners also require `renderer Codex large active document and canvas MCP image passed`.
+Both also require `renderer Codex automatic focus, field update, image reuse, reviewed proposal reference and request usage passed`.
+The fixture puts more than one MiB of UTF-8 text in a Label and the active
+source combined, using an in-memory copy of the open project. The request
+names the Label with an empty selection. The prompt must fit the byte budget
+and retain the inferred Label, document and source path. Changing only that
+Label's width on the same document must produce a single width patch.
+During the panel request the fixture calls `webrad_capture_canvas` through the
+authenticated project MCP server. It decodes the returned JPEG, checks its
+document ID, revision and dimensions, and looks for a color swatch on the
+Designer page. A second swatch in the chat panel must stay outside the image.
+The fixture waits for the project stylesheet and disables canvas transitions
+while comparing the two static frames. It requests the same overview again
+with the acknowledged image ID and requires a text-only confirmation with that
+ID. Removing the swatch must deliver different image data with a new ID. With screenshots
+enabled, `webrad-codex-canvas.jpg` contains the tool's image.
+
+The simulated provider submits its edits to the project MCP for local review.
+It returns the accepted proposal reference with empty edit arrays. The panel
+must recover the reviewed edits and display **Request usage** with two sent
+images, one reused image, zero repairs and unavailable provider token usage.
 The same fixture verifies that Apply starts disabled, the proposed visual
 preview displays its label, and the proposed view is acknowledged before
 switching to Current. The acknowledgement appears as an enabled Apply button
@@ -875,10 +899,17 @@ Project Explorer is open and requires its selected tree row to be visible while
 the canvas retains keyboard focus. Both smoke runners require this evidence. The
 updated interaction has not been run; retain all existing native release gates.
 
-The Designer editing smoke now also checks that an Inspector width draft leaves
-the canvas unchanged while typing, applies after a pause and on blur, and can be
-undone. The updated smoke has not been run; retain its existing evidence and
-the native release gates.
+In the Designer editing smoke, enter zero for the ListBox width and press Enter.
+The Inspector must flag the field and preserve the committed width on the canvas.
+Correct the width, check that typing keeps the canvas unchanged until the editing
+pause, then change it again on blur. Undo both edits and check the original width
+in the saved project alongside the subsequently edited list items and event bindings.
+Both runners require `renderer Inspector rejected zero width and saved later edits`.
+With those width edits available to redo, enter a negative minimum width. Problems
+must identify the ListBox and the failed limit. Leaving the field restores its
+previous value. Redo must restore the earlier width on the canvas, and Undo must
+restore the original width again. Both runners require
+`renderer Inspector redo after rejected minimum width passed`.
 
 Commit `c133ee276fd2309c028ad82006d0642723d5fecb` passed validate, security,
 all six portable jobs and five release builds. Release run 43607366437 failed
@@ -1389,7 +1420,9 @@ and F9, real compiled password input focus with the project Style's visible oute
 indicator and no inner outline or shadow, preview/runtime form-spacing parity,
 palette/configuration persistence (including Registration metadata), Panel, native modal
 Popup and mobile field geometry. The compiled sign-in button is centered at
-120 px with the default caption. The default desktop form uses 14 px type,
+120 px with the default caption. Measure the modal button and the registration
+panel after their finite style transitions finish within the existing deadline.
+The default desktop form uses 14 px type,
 36 px fields, 20 px panel padding on all sides in desktop/mobile, 8 px field gaps
 and a shared remember/password-options row; the
 registration card with the default bound label styles fits within 500 px. Mobile inputs retain at least 44 px touch
@@ -1561,6 +1594,14 @@ drag, definition-owned configuration and TypeScript, typed handlers, compiled
 internal-before-page dispatch/cancellation, and isolated state in two placements.
 The 2026-11-02 local development and packaged Windows runs passed these workflows.
 Updating definitions afterward still requires new execution evidence.
+
+The compiled reusable Menu interaction must also show and clear the Settings
+badge when its typed item-click handler assigns to `findItem('settings').badge`
+after checking that the item exists. The same handler hides and restores the
+Workspace group, updates the Settings caption and changes the appearance's
+item gap. With the group hidden and the gap set to zero, the Settings row
+must touch the Home row. Check the visibility and caption in the other
+placement while the edits are active.
 
 1. With authorization, push the commit to main or `codex/verify-release-*`, or
    open a PR. Release verification performs all six builds, smokes, installers,

@@ -1,8 +1,229 @@
-import type { BrowserWindow } from 'electron';
+import { nativeImage, type BrowserWindow } from 'electron';
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { version } from '../../../package.json';
+import type { CodexPlan } from '../shared/codex-contracts';
+import { codexDocument, replaceCodexDocument } from '../shared/codex-project-edits';
+import { createCodexContext } from './codex-context';
+import { codexContextUpdate } from './codex-context-session';
+import { startCodexMcpServer } from './codex-mcp-server';
 import { armCodexPanelStreamFixture } from './codex-panel-stream-fixture';
+import { buildProjectContext, CODEX_INPUT_LIMIT } from './codex-project-context';
+import {
+  CodexCanvasHistory,
+  createCodexProjectMcpTools,
+  type CodexProjectMcpSnapshot,
+} from './codex-project-mcp';
+import { CodexTurnProposal } from './codex-turn-proposal';
 import { capturePresentedSmokePage } from './smoke-capture';
+
+function checkLargeDocumentContext(snapshot: CodexProjectMcpSnapshot): void {
+  const { request } = snapshot;
+  const { page, kind, sourcePath } = codexDocument(snapshot.project, request.documentId);
+  const source = request.userSources[sourcePath];
+  if (source === undefined) throw new Error('Missing active Codex smoke source.');
+  const label = page.components.find((component) => component.type === 'WebLabel');
+  if (!label) throw new Error('The Codex panel fixture needs a Label on the active page.');
+  const text = 'ç'.repeat(320_000);
+  const project = replaceCodexDocument(
+    snapshot.project,
+    {
+      ...page,
+      components: page.components.map((component) =>
+        component.id === label.id
+          ? { ...component, props: { ...component.props, caption: text } }
+          : component,
+      ),
+    },
+    kind,
+    snapshot.project.styles,
+  );
+  const largeRequest = {
+    ...request,
+    project,
+    prompt: `Align ${label.name} with its parent.`,
+    selection: [],
+    userSources: { ...request.userSources, [sourcePath]: source + '\n//' + text },
+  };
+  const context = createCodexContext(largeRequest, project);
+  const session = {
+    key: request.requestId,
+    data: context.data,
+    request: largeRequest.prompt,
+    projectSnapshot: snapshot,
+  };
+  const prompt = codexContextUpdate(undefined, session);
+  if (
+    Buffer.byteLength(prompt) > CODEX_INPUT_LIMIT ||
+    !context.focusIds.includes(label.id) ||
+    !Object.hasOwn(context.data.components, label.id) ||
+    !prompt.includes(request.documentId) ||
+    !prompt.includes(label.id) ||
+    !prompt.includes(sourcePath)
+  ) {
+    throw new Error('The Codex prompt exceeded its byte budget or lost the editing target.');
+  }
+  const largePage = codexDocument(project, request.documentId).page;
+  const width = label.bounds.width + 1;
+  const resized = replaceCodexDocument(
+    project,
+    {
+      ...largePage,
+      components: largePage.components.map((node) =>
+        node.id === label.id ? { ...node, bounds: { ...node.bounds, width } } : node,
+      ),
+    },
+    kind,
+    project.styles,
+  );
+  const next = buildProjectContext({ ...largeRequest, project: resized }, resized);
+  const delta = codexContextUpdate(context.data, { ...session, data: next.data });
+  const pointer = label.id.replaceAll('~', '~0').replaceAll('/', '~1');
+  const patch = JSON.stringify([
+    { op: 'replace', path: `/components/${pointer}/bounds/width`, value: width },
+  ]);
+  if (!delta.includes(`\n${patch}\n`))
+    throw new Error('Changing one width must send only its component field in the context update.');
+}
+
+async function reviewWithProjectTools(
+  snapshot: CodexProjectMcpSnapshot,
+  signal: AbortSignal,
+  plan: CodexPlan,
+  onCanvasResult: (sentImage: boolean) => void,
+  removeSwatches: () => Promise<void>,
+  screenshotPath?: string,
+): Promise<CodexPlan> {
+  const canvasHistory = new CodexCanvasHistory();
+  const proposal = new CodexTurnProposal();
+  let projectRead = false;
+  const tools = createCodexProjectMcpTools(() => ({
+    snapshot,
+    canvasHistory,
+    onCanvasResult,
+    onProjectRead: () => {
+      projectRead = true;
+    },
+    onReviewAccepted: (reviewed) => proposal.accept(reviewed),
+  }));
+  const server = await startCodexMcpServer(tools, version);
+  let sequence = 0;
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const response = await fetch(server.url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: ++sequence,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }),
+      signal,
+    });
+    if (!response.ok) throw new Error(`${name} returned HTTP ${response.status}.`);
+    const imageBlock = z.object({
+      type: z.literal('image'),
+      mimeType: z.literal('image/jpeg'),
+      data: z.string(),
+    });
+    const textBlock = z.object({ type: z.literal('text'), text: z.string() });
+    const reply = z.object({
+      result: z.object({
+        isError: z.literal(false).optional(),
+        content: z.array(z.discriminatedUnion('type', [imageBlock, textBlock])),
+      }),
+    });
+    const { result } = reply.parse(await response.json());
+    const metadata = result.content.find((block) => block.type === 'text');
+    if (!metadata) throw new Error(`Missing MCP metadata from ${name}.`);
+    return { content: result.content, metadata: JSON.parse(metadata.text) as unknown };
+  };
+  try {
+    const project = await call('webrad_get_project', {});
+    z.object({
+      id: z.literal(snapshot.project.id),
+      documents: z.number(),
+      styles: z.number(),
+    }).parse(project.metadata);
+    if (!projectRead) throw new Error('The Codex fixture did not read the project.');
+    const first = await call('webrad_capture_canvas', { overview: true });
+    const image = first.content.find((block) => block.type === 'image');
+    if (!image) throw new Error(`Missing Codex canvas image: ${JSON.stringify(first.metadata)}`);
+    const geometry = z.object({
+      documentId: z.literal(snapshot.request.documentId),
+      revision: z.literal(snapshot.request.revision),
+      imageId: z.uuid(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+    });
+    const info = geometry.parse(first.metadata);
+    const bytes = Buffer.from(image.data, 'base64');
+    if (screenshotPath) {
+      await writeFile(path.join(path.dirname(screenshotPath), 'webrad-codex-canvas.jpg'), bytes);
+    }
+    const frame = nativeImage.createFromBuffer(bytes);
+    const size = frame.getSize();
+    if (frame.isEmpty() || size.width !== info.width || size.height !== info.height) {
+      throw new Error('Codex canvas metadata does not match the decoded image.');
+    }
+    // Both swatches use equal red and blue channels in RGBA and BGRA bitmaps.
+    const pixels = frame.toBitmap();
+    let pagePixels = 0;
+    let chatPixels = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const red = pixels.readUInt8(i);
+      const green = pixels.readUInt8(i + 1);
+      const blue = pixels.readUInt8(i + 2);
+      if (Math.abs(red - 83) < 6 && Math.abs(green - 197) < 6 && Math.abs(blue - 83) < 6)
+        pagePixels++;
+      if (Math.abs(red - 184) < 6 && Math.abs(green - 51) < 6 && Math.abs(blue - 184) < 6)
+        chatPixels++;
+    }
+    if (pagePixels < 100 || chatPixels >= 100)
+      throw new Error(`Unexpected canvas crop (${pagePixels} page / ${chatPixels} chat pixels).`);
+    const reused = await call('webrad_capture_canvas', {
+      overview: true,
+      previousImageId: info.imageId,
+    });
+    if (reused.content.some((block) => block.type === 'image'))
+      throw new Error(`Canvas changed between captures: ${JSON.stringify(reused.metadata)}`);
+    geometry
+      .extend({
+        imageId: z.literal(info.imageId),
+        unchanged: z.literal(true),
+      })
+      .parse(reused.metadata);
+    await removeSwatches();
+    const changed = await call('webrad_capture_canvas', {
+      overview: true,
+      previousImageId: info.imageId,
+    });
+    if (
+      geometry.parse(changed.metadata).imageId === info.imageId ||
+      !changed.content.some((block) => block.type === 'image' && block.data !== image.data)
+    )
+      throw new Error('Removing the canvas swatch must deliver a new image and ID.');
+
+    const checked = await call('webrad_check_proposal', { proposalJson: JSON.stringify(plan) });
+    const receipt = z
+      .object({ valid: z.literal(true), reviewedProposalId: z.string().min(1) })
+      .safeParse(checked.metadata);
+    if (!receipt.success)
+      throw new Error(`MCP did not accept the smoke proposal: ${JSON.stringify(checked.metadata)}`);
+    return proposal.resolve(
+      JSON.stringify({
+        summary: plan.summary,
+        reviewedProposalId: receipt.data.reviewedProposalId,
+        operations: [],
+        styles: [],
+        methods: [],
+      }),
+    );
+  } finally {
+    server.close();
+  }
+}
 
 /** Real panel interactions; no login or paid inference is performed by a smoke. */
 export async function runCodexPanelSmoke(
@@ -162,7 +383,29 @@ export async function runCodexPanelSmoke(
         image.toPNG(),
       );
     }
-    const stream = armCodexPanelStreamFixture(window.webContents.id);
+    const removeSwatches = "document.getElementById('webrad-codex-smoke-swatches')?.remove()";
+    let expectedOutline = '';
+    const stream = armCodexPanelStreamFixture(
+      window.webContents.id,
+      async (snapshot, signal, plan, onCanvasResult) => {
+        checkLargeDocumentContext(snapshot);
+        const { data } = buildProjectContext(snapshot.request, snapshot.project);
+        const included = Object.keys(data.components).length;
+        const total = codexDocument(snapshot.project, snapshot.request.documentId).page.components
+          .length;
+        expectedOutline = `Context outline: ${included} of ${total} component instances`;
+        return reviewWithProjectTools(
+          snapshot,
+          signal,
+          plan,
+          onCanvasResult,
+          async () => {
+            await window.webContents.executeJavaScript(removeSwatches);
+          },
+          screenshotPath,
+        );
+      },
+    );
     try {
       await window.webContents.executeJavaScript(
         `(() => {
@@ -176,11 +419,30 @@ export async function runCodexPanelSmoke(
       await waitFor(
         `document.querySelector('button[aria-label="Send to Codex"]')?.disabled === false`,
       );
+      // The project stylesheet is compiled asynchronously after the renderer reloads.
+      await waitFor(
+        `Boolean(document.querySelector('.wr-page-surface style[data-webrad-project-styles]')?.textContent)`,
+      );
       await window.webContents.executeJavaScript(
-        `document.querySelector('button[aria-label="Send to Codex"]').click()`,
+        `(() => {
+          const style = document.createElement('style');
+          style.id = 'webrad-codex-smoke-swatches';
+          style.textContent = [
+            '.wr-page-surface, .wr-page-surface * { transition: none !important }',
+            '.wr-page-surface::after, .wr-codex-panel::after { content:""; position:absolute;',
+            'width:42px; height:42px; top:24px; left:24px; pointer-events:none; z-index:99999 }',
+            '.wr-page-surface::after { background:rgb(83,197,83) }',
+            '.wr-codex-panel { position:relative }',
+            '.wr-codex-panel::after { background:rgb(184,51,184) }',
+          ].join(' ');
+          document.head.append(style);
+          document.querySelector('button[aria-label="Send to Codex"]').click();
+        })()`,
         true,
       );
       await waitFor(`(() => {
+        const error = document.querySelector('.wr-codex-panel .is-error');
+        if (error) throw new Error(error.textContent);
         const live = document.querySelector('.wr-codex-activity');
         return live?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project' &&
           live.querySelector('[data-kind="commentary"]') === null &&
@@ -189,7 +451,8 @@ export async function runCodexPanelSmoke(
       stream.extend();
       await waitFor(`(() => {
         const live = document.querySelector('.wr-codex-activity');
-        return live?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project and existing styles.' &&
+        return document.getElementById('webrad-codex-smoke-swatches') === null &&
+          live?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project and existing styles.' &&
           live.querySelector('[data-kind="commentary"] p')?.textContent === 'I found a compatible style.' &&
           live.querySelector('[data-kind="draft"] p')?.textContent === 'The proposal is ready.' &&
           live.querySelector('[data-kind="draft"] .wr-codex-live-cursor') !== null;
@@ -206,17 +469,33 @@ export async function runCodexPanelSmoke(
         );
       }
       stream.finish();
-      await waitFor(`document.querySelector('.wr-codex-activity') === null &&
-        document.querySelector('.wr-codex-message.is-assistant > p')?.textContent === 'The proposal is ready.'`);
+      await waitFor(`(() => {
+        const error = document.querySelector('.wr-codex-panel .is-error');
+        if (error) throw new Error(error.textContent);
+        return document.querySelector('.wr-codex-activity') === null &&
+          document.querySelector('.wr-codex-message.is-assistant > p')?.textContent === 'The proposal is ready.';
+      })()`);
       await window.webContents.executeJavaScript(
-        `document.querySelector('.wr-codex-message-activity > summary').click()`,
+        `document.querySelector('.wr-codex-message-activity:not(.wr-codex-request-usage) > summary').click()`,
         true,
       );
       await waitFor(`(() => {
-        const details = document.querySelector('.wr-codex-message-activity[open]');
+        const details = document.querySelector('.wr-codex-message-activity:not(.wr-codex-request-usage)[open]');
         return details?.querySelector('[data-kind="reasoning"] p')?.textContent === 'Inspecting the project and existing styles.' &&
           details.querySelector('[data-kind="commentary"] p')?.textContent === 'I found a compatible style.' &&
           details.querySelector('[data-kind="draft"]') === null;
+      })()`);
+      await window.webContents.executeJavaScript(
+        `document.querySelector('.wr-codex-message.is-assistant .wr-codex-request-usage > summary').click()`,
+        true,
+      );
+      await waitFor(`(() => {
+        const usage = document.querySelector('.wr-codex-message.is-assistant .wr-codex-request-usage[open]');
+        return usage?.querySelector('summary')?.textContent === 'Request usage' &&
+          [...usage.querySelectorAll('p')].some((p) => p.textContent === ${JSON.stringify(expectedOutline)}) &&
+          usage.textContent.includes('Token usage unavailable') &&
+          usage.textContent.includes('Canvas images sent: 2') &&
+          usage.textContent.includes('Reused: 1') && usage.textContent.includes('Repair attempts: 0');
       })()`);
       await waitFor(`(() => {
         const controls = [...document.querySelectorAll('.wr-codex-review-actions button')];
@@ -270,6 +549,7 @@ export async function runCodexPanelSmoke(
           .find((button) => button.textContent.trim() === 'Apply changes')?.disabled === false &&
         document.querySelector('.wr-ide-modal-host .wr-designer-page-content')?.textContent.includes('Codex preview smoke label') === false`);
     } finally {
+      await window.webContents.executeJavaScript(removeSwatches);
       await window.webContents.executeJavaScript(
         `document.querySelector('button[aria-label="Close Codex preview"]')?.click()`,
         true,
