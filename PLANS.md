@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Embedded assets after the dependency update
+
+The compiler now embeds Shaka Player 5.3.8 and the Fontsource versions from
+the lockfile. PR #53 updated these dependencies while the embedded copies
+still reflected the previous versions. The next CI run will check the
+regenerated assets across the build matrix.
+
 ## Automatic context and usage in the Codex assistant
 
 Resolve the request against component names and visible text, using a bounded
