@@ -17,6 +17,7 @@ export async function createPwaOutput(
   settings: ProjectSettings,
   appFiles: Readonly<Record<string, string>>,
   appBinaryFiles: Readonly<Record<string, Uint8Array>>,
+  historyRoutes: readonly string[],
 ): Promise<PwaOutput> {
   const icon = settings.applicationIcon;
   const iconSource =
@@ -70,6 +71,11 @@ export async function createPwaOutput(
   const shellFiles = Object.keys({ ...appFiles, ...files, ...appBinaryFiles, ...binaryFiles })
     .filter((name) => !name.endsWith('.map') && !name.includes('/licenses/'))
     .sort();
+  const navigationEntries = [
+    '',
+    'index.html',
+    ...historyRoutes.flatMap((route) => [route.slice(1), route.slice(1) + '/']),
+  ];
   const revision = createHash('sha256');
   for (const [name, contents] of Object.entries({
     ...appFiles,
@@ -87,6 +93,7 @@ const offline = ${String(settings.pwa.offline)};
 const shell = ${JSON.stringify(shellFiles)}.map((path) => new URL(path.split('/').map(encodeURIComponent).join('/'), scope).href);
 const shellUrls = new Set(shell);
 const indexUrl = new URL('index.html', scope).href;
+const navigationPaths = new Set(${JSON.stringify(navigationEntries)}.map((path) => new URL(path, scope).pathname));
 
 self.addEventListener('install', (event) => {
   if (offline) event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(shell.map((url) => new Request(url, { cache: 'reload' })))));
@@ -99,7 +106,7 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (!offline || request.method !== 'GET' || url.origin !== scope.origin) return;
-  const navigation = request.mode === 'navigate' && (url.pathname === scope.pathname || url.pathname === new URL(indexUrl).pathname);
+  const navigation = request.mode === 'navigate' && navigationPaths.has(url.pathname);
   if (!navigation && url.search !== '') return;
   if (!navigation && !shellUrls.has(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async (cache) => {

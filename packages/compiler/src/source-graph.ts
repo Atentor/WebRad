@@ -52,6 +52,11 @@ export interface VirtualSourceGraph {
   readonly stylePath: string;
   readonly diagnostics: readonly CompileDiagnostic[];
   readonly componentTypes: ReadonlySet<string>;
+  readonly routePaths: readonly string[];
+}
+
+function pageRoutePath(page: PageModel, entryPage: string): string {
+  return page.id === entryPage ? '/index' : '/' + page.name.toLowerCase();
 }
 
 function hasDrivePrefix(value: string): boolean {
@@ -227,7 +232,7 @@ function createEntrySource(
       return `  {
     id: ${JSON.stringify(page.id)},
     name: ${JSON.stringify(page.name)},
-    path: ${JSON.stringify(page.id === project.entryPage ? '/index' : `/${page.name.toLowerCase()}`)},
+    path: ${JSON.stringify(pageRoutePath(page, project.entryPage))},
     parameters: ${JSON.stringify(page.parameters ?? [])},
     model: ${model} as unknown as RuntimePageModel,
     createPage: (element: HTMLElement) => new WebRadPage${String(index)}(element),
@@ -347,7 +352,7 @@ export function createVirtualSourceGraph(
   const diagnostics: CompileDiagnostic[] = [];
   const routePaths = new Set<string>();
   for (const page of project.pages) {
-    const routePath = page.id === project.entryPage ? '/index' : '/' + page.name.toLowerCase();
+    const routePath = pageRoutePath(page, project.entryPage);
     if (
       !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(routePath) ||
       routePath.split('/').some((part) => part === 'assets')
@@ -501,5 +506,13 @@ export function createVirtualSourceGraph(
         ] as const,
     ),
   ]);
-  return { sources, componentScopes, entryPath, stylePath, diagnostics, componentTypes };
+  return {
+    sources,
+    componentScopes,
+    entryPath,
+    stylePath,
+    diagnostics,
+    componentTypes,
+    routePaths: [...routePaths],
+  };
 }

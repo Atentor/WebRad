@@ -44,9 +44,10 @@ application replacement. See [releases and updates](docs/releases.md).
 6. Open **Project → Build Application…** and select **Web/PWA**. Exported files
    are written to a project-named subfolder in the selected destination.
 
-Serve exported files over HTTP/HTTPS. History routing uses clean URLs and requires
-page routes to fall back to `index.html`; Hash routing supports hosting without
-that fallback. See [routing and hosting](docs/browser-routing.md).
+Serve the entire export over HTTP/HTTPS. In History mode, each page gets a
+directory index so direct links and refresh work on static hosts that serve
+`index.html` from directories. Hash mode uses links such as `/#/login`.
+See [routing and hosting](docs/browser-routing.md).
 
 The IDE tries to reopen the last saved project at startup. If its files are
 missing or invalid, the startup screen lets you open or create another project.

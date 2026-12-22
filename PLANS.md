@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Direct links on static hosts
+
+History-mode Deploy and Web/PWA exports generate a directory index for every
+validated page route. The entries share the root application bundle, and the
+offline worker can serve its cached shell for those routes. Nixpacks uses the
+export root even when the mandatory `index/` page directory exists.
+
 ## Panel background images in exported applications
 
 Styled Panels resolve image URLs against the document base before passing them

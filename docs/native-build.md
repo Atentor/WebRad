@@ -39,6 +39,9 @@ A saved absolute destination is reused. Results update
 `<destination>/<sanitized-project-name>`, replacing corresponding generated files
 and preserving unrelated files. Compilation uses separate staging, preserving
 previous output on compilation failure. Symlink destinations are rejected.
+Web/PWA builds in History mode include the directory indexes for direct page
+links. A rebuild removes obsolete generated route entries after a rename,
+deletion, or switch to Hash. Files added alongside a page entry are preserved.
 Building user applications does not change IDE versions or releases.
 
 Generation writes `frontend/`, `src-tauri/tauri.conf.json`, Cargo/Rust entry points,

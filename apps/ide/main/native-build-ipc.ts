@@ -24,7 +24,7 @@ import {
 } from '@webrad/project-model';
 import type { NativeBuildProgress, NativeBuildResponse } from '../shared/native-build-contracts';
 import { DeployDirectoryGrants } from './deploy-grants';
-import { resolveDeploymentDirectory, writeDeployment } from './deploy-files';
+import { mergeWebBuildOutput, resolveDeploymentDirectory, writeDeployment } from './deploy-files';
 import { saveProjectFiles } from './project-files';
 
 const requestSchema = z
@@ -424,7 +424,8 @@ export function registerNativeBuildIpc(options: NativeBuildIpcOptions): void {
         await fs.mkdir(finalOutput, { recursive: true });
         await rejectLinks(finalOutput);
         check();
-        await fs.cp(outputDirectory, finalOutput, { recursive: true, force: true });
+        if (web) await mergeWebBuildOutput(outputDirectory, finalOutput);
+        else await fs.cp(outputDirectory, finalOutput, { recursive: true, force: true });
         const stagingOutput = outputDirectory;
         response = {
           ...response,

@@ -4,8 +4,8 @@ Generated applications use History routing over HTTP/HTTPS by default. `Navigate
 
 Select **Project settings > Build and publishing > Browser routing**:
 
-- **History (clean URLs)** uses `history.pushState`, `history.replaceState` and `popstate`.
-- **Hash (static hosting compatibility)** uses fragment paths such as `#/pagecustomers`. Choose this when the host cannot serve an application fallback.
+- **History (clean URLs)** uses paths such as `/pagecustomers`. Deploy and Web/PWA exports include a directory index for every page so direct links and refresh work on static hosts that serve directory indexes.
+- **Hash (static hosting compatibility)** uses fragment paths such as `#/pagecustomers`. Choose this when the host can only serve the application's root document.
 
 File URLs and other non-HTTP protocols always use Hash, including local native delivery. HTTP Preview serves compiled routes and unknown document paths under its temporary publication token so the router can display the mandatory 404 page. Missing assets retain real HTTP errors. Revoking a Preview revokes all of these paths.
 
@@ -89,13 +89,17 @@ New and existing projects include an editable mandatory page named `404`. Its vi
 
 An unmatched URL automatically displays this page and replaces the address with `/404` (or `#/404` in Hash mode), respecting the application base path. The same resolution runs on startup, Back/Forward and internal `Navigate` calls. An empty initial URL or `index.html` still opens `index`; external destinations retain normal browser behavior. The redirect replaces an invalid history entry to avoid a Back loop.
 
-This is client-side routing: the host must deliver the application shell for unknown document paths before the application can handle them. It does not generate a server HTTP 404 response.
+On a static host, a direct request for an unknown path can return the host's own HTTP 404. To show the project's 404 page for those requests, configure a document fallback as described below.
 
 ## Hosting and subdirectories
 
 **Application base path** is `/` by default. Set it to `/portal/` when publishing at `https://example.com/portal/`. It must start and end with `/`; intermediate segments use letters, digits, underscores or hyphens. Generated HTML sets its resource base to this directory so scripts, styles and imported assets resolve when opening nested routes directly.
 
-Configure the host to serve the application's `index.html` for page routes. For Nginx, a root deployment can use:
+Publish the entire output directory. In History mode, a page named `Login` has an entry at `login/index.html`. A static server such as Nginx can redirect `/login` to `/login/` and serve that entry. Both URLs resolve to the Login page and retain its query parameters. All entries load the same JavaScript, CSS and assets from the configured application base. Under `/portal/`, publish the same directory tree there and open `/portal/login`.
+
+The included `nixpacks.toml` sets the static site root to the export directory so Nixpacks on EasyPanel serves the whole site when it finds the generated `index/` folder. Each new Deploy replaces the previous generated entries, including entries for renamed or removed pages.
+
+If you want the application's 404 page for unknown document paths, you can also configure a host fallback. For Nginx at the domain root, use:
 
 ```nginx
 location / {
@@ -106,6 +110,6 @@ location /assets/ {
 }
 ```
 
-For a `/portal/` deployment, use a corresponding `location /portal/` with fallback `/portal/index.html`, and keep missing files under `/portal/assets/` as 404. Preserve API endpoints and other server routes outside this fallback. Without it, refreshing or directly opening `/pagecustomers` may return a server 404. Choose Hash when host configuration is unavailable.
+For a `/portal/` deployment, use a corresponding `location /portal/` with fallback `/portal/index.html`, and keep missing files under `/portal/assets/` as 404. Preserve API endpoints and other server routes outside this fallback.
 
 History routing does not provide server rendering or automatic search indexing. Existing format-v2 projects without routing settings acquire `routingMode: 'history'` and `routingBasePath: '/'` when parsed; choose Hash explicitly to retain fragment navigation.

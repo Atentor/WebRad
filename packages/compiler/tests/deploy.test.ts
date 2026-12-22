@@ -39,7 +39,7 @@ function fixture() {
   );
 }
 describe('hosting deployment', () => {
-  it('exports the Preview bundle layout and omits unreferenced code', async () => {
+  it('exports History page entries with the Preview bundle and omits unreferenced code', async () => {
     let project = fixture();
     project = addReusableElement(project, createReusableElement('UnusedVideo'));
     project = parseProject({
@@ -72,12 +72,15 @@ describe('hosting deployment', () => {
     expect(result.files['index.html']).toContain('<script src="./assets/app.js"></script>');
     expect(result.files['index.html']).not.toContain('type="module"');
     expect(Object.keys(result.files).sort()).toEqual([
+      '404/index.html',
       'assets/app.css',
       'assets/app.js',
       'assets/licenses/Lucide.txt',
       'assets/licenses/WebRAD-MIT.txt',
       'assets/licenses/fonts/roboto-OFL-1.1.txt',
       'index.html',
+      'index/index.html',
+      'nixpacks.toml',
       'service-worker.js',
     ]);
     const preview = await compileProjectToMemory(

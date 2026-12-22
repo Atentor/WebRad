@@ -1233,29 +1233,31 @@ export async function compileProject(
     const documentMetadata = {
       ...project.settings,
       themeConfiguration: projectThemeRuntimeConfiguration(project.settings.themes, project.id),
-      routePaths: project.pages.map((page) =>
-        page.id === project.entryPage ? '/index' : '/' + page.name.toLowerCase(),
-      ),
+      routePaths: graph.routePaths,
       browserTitle:
         typeof entryRoot?.props.browserTitle === 'string' ? entryRoot.props.browserTitle : '',
     };
-    const files: Record<string, string> = {
-      ...bundleFiles,
-      'index.html': createIndexHtml(
-        documentMetadata,
-        iconOutputPath === null ? null : `./${iconOutputPath}`,
-        socialImageOutputPathValue === null ? null : `./${socialImageOutputPathValue}`,
-        {
-          ...(target === 'deploy' ? { pwa: project.settings.pwa } : {}),
-        },
-      ),
-    };
-    if (target === 'deploy' && project.settings.pwa.enabled) {
-      const pwa = await createPwaOutput(project.settings, files, binaryFiles);
-      Object.assign(files, pwa.files);
-      Object.assign(binaryFiles, pwa.binaryFiles);
-    } else if (target === 'deploy') {
-      files['service-worker.js'] = createPwaRetirementWorker();
+    const indexHtml = createIndexHtml(
+      documentMetadata,
+      iconOutputPath === null ? null : `./${iconOutputPath}`,
+      socialImageOutputPathValue === null ? null : `./${socialImageOutputPathValue}`,
+      target === 'deploy' ? { pwa: project.settings.pwa } : {},
+    );
+    const files: Record<string, string> = { ...bundleFiles, 'index.html': indexHtml };
+    if (target === 'deploy') {
+      const historyRoutes = project.settings.routingMode === 'history' ? graph.routePaths : [];
+      if (project.settings.pwa.enabled) {
+        const pwa = await createPwaOutput(project.settings, files, binaryFiles, historyRoutes);
+        Object.assign(files, pwa.files);
+        Object.assign(binaryFiles, pwa.binaryFiles);
+      } else {
+        files['service-worker.js'] = createPwaRetirementWorker();
+      }
+      if (historyRoutes.length > 0) {
+        for (const route of historyRoutes) files[route.slice(1) + '/index.html'] = indexHtml;
+        // Nixpacks would otherwise serve the generated index/ page as the entire site.
+        files['nixpacks.toml'] = '[variables]\nNIXPACKS_STATICFILE_ROOT = "."\n';
+      }
     }
     const diagnostics = [...preBundleDiagnostics, ...bundle.diagnostics];
     if (options.write ?? true) {

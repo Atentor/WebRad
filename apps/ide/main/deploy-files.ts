@@ -121,6 +121,12 @@ function directoryPaths(files: readonly string[]): Set<string> {
   return directories;
 }
 
+async function loadDeploymentManifest(destination: string): Promise<DeploymentManifest> {
+  const markerPath = path.join(destination, DEPLOY_MANIFEST);
+  if (!(await fs.lstat(markerPath)).isFile()) throw new Error('Invalid deploy manifest file.');
+  return deploymentSchema.parse(JSON.parse(await fs.readFile(markerPath, 'utf8')) as unknown);
+}
+
 async function readDeploymentManifest(
   destination: string,
   projectId: string,
@@ -133,11 +139,9 @@ async function readDeploymentManifest(
     throw error;
   }
   if (entries.length === 0) return null;
-  const markerPath = path.join(destination, DEPLOY_MANIFEST);
   let manifest: DeploymentManifest;
   try {
-    if ((await fs.lstat(markerPath)).isSymbolicLink()) throw new Error('Linked deploy manifest.');
-    manifest = deploymentSchema.parse(JSON.parse(await fs.readFile(markerPath, 'utf8')) as unknown);
+    manifest = await loadDeploymentManifest(destination);
   } catch {
     throw new Error(
       "The deploy folder contains existing files. Choose an empty folder or this project's previous deploy folder.",
@@ -184,6 +188,67 @@ export async function validateDeploymentDestination(
 ): Promise<void> {
   await rejectLinkedPath(destination);
   await readDeploymentManifest(destination, projectId);
+}
+
+function isHistoryOutput(file: string): boolean {
+  return file === 'nixpacks.toml' || /^[a-z0-9_-]+\/index\.html$/u.test(file);
+}
+
+async function existingDigest(file: string): Promise<string | undefined> {
+  try {
+    return digest(await fs.readFile(file));
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw error;
+  }
+}
+
+/** Web builds can share their project-named folder with other build artifacts and user files. */
+export async function mergeWebBuildOutput(stage: string, destination: string): Promise<void> {
+  await serializeDeployment(destination, async () => {
+    const next = await loadDeploymentManifest(stage);
+    const previous = await loadDeploymentManifest(destination).catch((error: unknown) => {
+      if (isMissing(error)) return undefined;
+      throw error;
+    });
+    if (previous && previous.projectId !== next.projectId)
+      throw new Error('The Web build folder belongs to another project.');
+
+    for (const [file, checksum] of Object.entries(next.files)) {
+      if (!isHistoryOutput(file)) continue;
+      const current = await existingDigest(path.join(destination, file));
+      if (current !== undefined && current !== previous?.files[file] && current !== checksum)
+        throw new Error(`Web build would overwrite an existing file: ${file}`);
+    }
+
+    // Commit ownership last so an interrupted copy or cleanup can be retried.
+    await fs.cp(stage, destination, {
+      recursive: true,
+      filter: (source) => path.basename(source) !== DEPLOY_MANIFEST,
+    });
+    for (const [file, checksum] of Object.entries(previous?.files ?? {})) {
+      if (!isHistoryOutput(file) || Object.hasOwn(next.files, file)) continue;
+      const target = path.join(destination, file);
+      const current = await existingDigest(target);
+      if (current !== undefined && current !== checksum) continue;
+      if (current !== undefined) await fs.unlink(target);
+      const directory = path.dirname(target);
+      if (directory === destination) continue;
+      try {
+        await fs.rmdir(directory);
+      } catch (error) {
+        if (isMissing(error)) continue;
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          (error.code === 'ENOTEMPTY' || error.code === 'EEXIST')
+        )
+          continue;
+        throw error;
+      }
+    }
+    await fs.rename(path.join(stage, DEPLOY_MANIFEST), path.join(destination, DEPLOY_MANIFEST));
+  });
 }
 
 const deploymentQueues = new Map<string, Promise<void>>();
