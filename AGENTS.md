@@ -27,6 +27,8 @@ These rules apply to the entire repository.
 
 ## Portability and quality
 
+- Apply shared Payments improvements to every supported gateway, including Stripe, Asaas, and future providers. Check each applicable payment, subscription, and boleto flow against the RestGo contract. Preserve the public operation ID during checkout replacement and document provider-specific limits.
+
 - Support Windows and Linux paths and process behavior; avoid shell-specific runtime assumptions and keep macOS support architecturally possible.
 - Prefer small, testable modules and pure business logic. Do not create a single all-purpose React component or store.
 - When test coverage is requested, cover the relevant serialization, validation, registry behavior, commands/history, geometry, code generation, and compilation.

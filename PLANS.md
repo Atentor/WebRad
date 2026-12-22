@@ -1,5 +1,11 @@
 # WebRAD delivery plan
 
+## Payment gateways
+
+Shared Payments behavior covers each supported RestGo gateway. The client resumes a
+reissued Stripe or Asaas checkout with the original operation ID. RestGo handles
+provider confirmation and determines when the updated link is available.
+
 ## Direct links on static hosts
 
 History-mode Deploy and Web/PWA exports generate a directory index for every
