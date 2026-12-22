@@ -849,14 +849,22 @@ export class WebPanel extends WebComponent<HTMLElement> {
   }
 
   private applyBackgroundImage(): void {
+    const styled = this.element.dataset.webradPanelStyled === 'true';
+    let source = this.backgroundImage;
+    if (styled && source.trim() !== '') {
+      // The external stylesheet consumes the CSS variable. Resolve its URL against the document first.
+      const link = this.element.ownerDocument.createElement('a');
+      link.href = source;
+      source = link.href;
+    }
     const { '--wr-panel-background-image': image, ...style } = projectPanelBackground(
       {
-        backgroundImage: this.backgroundImage,
+        backgroundImage: source,
         backgroundSize: this.backgroundSize,
         backgroundPosition: this.backgroundPosition,
         backgroundRepeat: this.backgroundRepeat,
       },
-      this.element.dataset.webradPanelStyled === 'true',
+      styled,
     );
     if (image === '') this.element.style.removeProperty('--wr-panel-background-image');
     else this.element.style.setProperty('--wr-panel-background-image', image);

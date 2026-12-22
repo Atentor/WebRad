@@ -168,7 +168,9 @@ it('exports referenced assets and executes Panel background updates in compiled 
   try {
     dom.window.eval(compiled.files['assets/app.js']!);
     const panel = dom.window.document.querySelector<HTMLElement>('[data-webrad-id="panel"]')!;
-    expect(panel.style.getPropertyValue('--wr-panel-background-image')).toContain(panelImage);
+    expect(panel.style.getPropertyValue('--wr-panel-background-image')).toBe(
+      `url("${new URL(panelImage, dom.window.document.baseURI).href}")`,
+    );
     expect(panel.style.backgroundSize).toBe('cover, auto');
     const child = panel.querySelector<HTMLButtonElement>('button')!;
     child.click();

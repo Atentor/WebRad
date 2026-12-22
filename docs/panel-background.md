@@ -6,7 +6,7 @@ Select a Panel and use **Appearance > Background image** to enter an image URL, 
 - **Background position**: center (default), an edge, or a corner.
 - **Background repeat**: `no-repeat` (default), `repeat`, `repeat-x`, or `repeat-y`.
 
-The four properties persist in the format-v2 component property bag. Existing Panels with no image retain their appearance. The image takes precedence over the selected style's background image/gradient; clearing the URL restores the style. Child layout, events, border and component IDs are unaffected. Imported assets use a data URL projection in the Designer without changing the saved path; Preview and Deploy export the referenced asset normally.
+The four properties persist in the format-v2 component property bag. Existing Panels with no image retain their appearance. The image takes precedence over the selected style's background image/gradient; clearing the URL restores the style. Child layout, events, border and component IDs are unaffected. The Designer displays imported assets using data URLs. Preview and exported applications resolve relative Panel image URLs from the application's document base, including when hosted in a subdirectory. The `backgroundImage` property retains the authored path.
 
 The same properties are available with typed completion in page and reusable code:
 

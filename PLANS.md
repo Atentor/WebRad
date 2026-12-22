@@ -1,5 +1,11 @@
 # WebRAD delivery plan
 
+## Panel background images in exported applications
+
+Styled Panels resolve image URLs against the document base before passing them
+to the exported stylesheet. This keeps imported photos under `assets/imported/`
+when the stylesheet loads from `assets/app.css`.
+
 ## Embedded assets after the dependency update
 
 The compiler now embeds Shaka Player 5.3.8 and the Fontsource versions from
