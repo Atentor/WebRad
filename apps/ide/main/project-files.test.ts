@@ -6,6 +6,7 @@ import {
   addComponentStyle,
   addPage,
   addReusableElement,
+  AURORA_STYLE_NAMES,
   CURRENT_PAGE_FORMAT_VERSION,
   CURRENT_PROJECT_FORMAT_VERSION,
   DEFAULT_COMPONENT_STYLE_DEFINITIONS,
@@ -81,7 +82,12 @@ describe('project files', () => {
       }[];
     };
     expect(manifest.formatVersion).toBe(CURRENT_PROJECT_FORMAT_VERSION);
-    expect(manifest.styles).toHaveLength(DEFAULT_COMPONENT_STYLE_DEFINITIONS.length);
+    expect(manifest.styles.filter((style) => style.preset === 'default')).toHaveLength(
+      DEFAULT_COMPONENT_STYLE_DEFINITIONS.length,
+    );
+    expect(manifest.styles.filter((style) => style.preset === undefined)).toHaveLength(
+      Object.keys(AURORA_STYLE_NAMES).length,
+    );
     expect(manifest.styles.some((style) => style.componentType === 'WebRepeatingGroup')).toBe(true);
     expect(manifest.styles.some((style) => style.componentType === 'WebFileUpload')).toBe(false);
     const defaultPageStyle = manifest.styles.find(

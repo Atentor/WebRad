@@ -1,8 +1,13 @@
 import type {
+  ComponentStyleModel,
   ComponentStyleProperties,
   ComponentStylePropertyDefinition,
   ComponentStyleStateName,
 } from '@webrad/project-model';
+import {
+  resolveComponentStylePreviewClassName,
+  tokenizeTailwindClasses,
+} from '@webrad/runtime/visual';
 
 export type StylePropertyView = 'essential' | 'all' | 'configured';
 
@@ -122,4 +127,47 @@ export function createStylePropertyGroups({
       configuredCount: group.filter((definition) => properties[definition.name] !== undefined)
         .length,
     }));
+}
+
+const BUTTON_HOVER_PAINT = new Set([
+  'backgroundColor',
+  'backgroundGradient',
+  'borderColor',
+  'borderGradient',
+]);
+
+function buttonHoverPaint(properties: ComponentStyleProperties): ComponentStyleProperties {
+  return Object.fromEntries(
+    Object.entries(properties).filter(([name]) => BUTTON_HOVER_PAINT.has(name)),
+  );
+}
+
+/** Project hover paint without moving or resizing the visual under the Designer hit target. */
+export function resolveDesignerButtonHoverClassName(
+  style: ComponentStyleModel,
+  normalClassName: string,
+): string {
+  const themeOverrides = { ...style.themeOverrides };
+  for (const mode of ['light', 'dark'] as const) {
+    const override = themeOverrides[mode];
+    if (override?.hover !== undefined) {
+      themeOverrides[mode] = { ...override, hover: buttonHoverPaint(override.hover) };
+    }
+  }
+  const base = new Set(
+    tokenizeTailwindClasses(resolveComponentStylePreviewClassName(style, 'base')),
+  );
+  const hover = resolveComponentStylePreviewClassName(
+    {
+      ...style,
+      states: { ...style.states, hover: buttonHoverPaint(style.states.hover) },
+      themeOverrides,
+    },
+    'hover',
+  );
+  // Keep focus and disabled candidates while replacing the normal paint projection.
+  return [
+    ...tokenizeTailwindClasses(normalClassName).filter((candidate) => !base.has(candidate)),
+    hover,
+  ].join(' ');
 }

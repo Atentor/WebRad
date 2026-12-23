@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { THEME_COLOR_NAMES } from '@webrad/project-model';
+import { PROJECT_THEME_PRESETS, THEME_COLOR_NAMES } from '@webrad/project-model';
 
 import type { BrowserWindow } from 'electron';
 import { capturePresentedSmokePage } from './smoke-capture';
@@ -82,6 +82,55 @@ async function setField(window: BrowserWindow, selector: string, value: string):
   await ready(
     window,
     `document.querySelector(${JSON.stringify(selector)})?.type === 'color' ? ${colorInputValueMatches(selector, value)} : document.querySelector(${JSON.stringify(selector)})?.value === ${JSON.stringify(value)}`,
+  );
+}
+
+export async function applyFlatCrmInStylesSmoke(window: BrowserWindow): Promise<void> {
+  const themesPanel = '[aria-label="Project themes"]';
+  const presetPanel = '[aria-label="Change theme preset"]';
+  const buttons = `${presetPanel} .wr-styles-theme-actions button`;
+  const openPicker = async (): Promise<void> => {
+    await click(window, `${themesPanel} h2 + button`);
+    await setField(window, `${presetPanel} select[name="project-theme"]`, 'flat-crm');
+    await ready(
+      window,
+      `document.querySelectorAll('${presetPanel} [data-theme="flat-crm"] .wr-project-theme-sample').length === 2`,
+    );
+  };
+  const flat = PROJECT_THEME_PRESETS.find(({ id }) => id === 'flat-crm');
+  const vivid = PROJECT_THEME_PRESETS.find(({ id }) => id === 'vivid-crm');
+  if (flat === undefined || vivid === undefined) throw new Error('Missing CRM presets.');
+  const lightPrimary = (color: string): string =>
+    `document.querySelector('[aria-label="light primary value"]')?.value === ${JSON.stringify(color)}`;
+
+  await click(window, '.wr-activity-bar [aria-label="Styles"]');
+  await click(window, '[aria-label="Themes"]');
+  await openPicker();
+  await click(window, `${buttons}:first-child`);
+  await ready(window, lightPrimary(vivid.themes.colors.primary.light));
+
+  await openPicker();
+  await click(window, `${presetPanel} input[type="checkbox"]`);
+  await click(window, `${buttons}:last-child`);
+  await click(window, '[aria-label="Themes"]');
+  await ready(window, lightPrimary(flat.themes.colors.primary.light));
+  await ready(
+    window,
+    `document.querySelector('[data-custom-theme-color="flat-crm-crm-toggle-track"]') === null`,
+  );
+
+  await openPicker();
+  await click(window, `${buttons}:last-child`);
+  await ready(window, `document.querySelector('${presetPanel}') === null`);
+  await click(window, '[data-style-component-type="WebIcon"]');
+  await ready(
+    window,
+    `Array.from(document.querySelectorAll('.wr-style-list strong'), (label) => label.textContent?.trim()).includes('Icon Soft (Flat CRM)')`,
+  );
+  window.webContents.send('webrad:menu-command', 'file.save');
+  await ready(
+    window,
+    `document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'`,
   );
 }
 

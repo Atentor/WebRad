@@ -1352,7 +1352,10 @@ renderer error handling. These interactions have not been executed for this chan
 Default style typography evidence must retain centered Button icon/caption
 content, Roboto 15px/20px normal text (400), and 22px icons in all presets and
 both project templates. Check 8px card and button corners for the original
-presets and 12px card, 24px button and 18px Data Grid button corners for YouTube.
+presets, 12px card, 24px button and 18px Data Grid button corners for YouTube,
+10px card, 8px button and 6px Data Grid button corners for Flat CRM and
+Vivid CRM, and 12px card, 8px button and 6px Data Grid button corners for
+Marketplace.
 Check the YouTube tutorial menu's neutral selection colors. The existing Designer/Preview button
 parity flow also compares vertical alignment, typography and spacing. Both
 runners require the updated template-chooser and button-parity evidence strings.
@@ -1367,12 +1370,59 @@ on its line plot. Both runners require `computed plot styles` in the Charts
 configuration evidence.
 
 The template chooser smoke uses the **Application theme** combobox to select all
-five presets. It checks the Light and Dark swatches and both template previews
+eight presets. It checks the Light and Dark swatches and both template previews
 after each change. At the standard viewport it checks that both template cards
 fit without internal scrolling, the larger theme preview fits beside the
 combobox, and the aligned fields and creation actions remain visible.
+Both runners require `renderer shared Dark graphite surfaces passed:`. The
+chooser checks the graphite canvas and surface in every Dark swatch. Each
+template's generated palette must also supply the shared raised, input, border,
+overlay, media and scrollbar track colors. In the CRM presets, check that summary
+cards link to the raised Dark surface and labels keep their status tints.
+Retain the existing preset-specific Light and action color checks.
+Both runners require `renderer Default Button hover passed:`. The chooser smoke
+resolves palette references and theme overrides in each template, then compares
+the Default Button's hover and base fills in Light and Dark. Hover must increase
+CIE `L*` by at least 9 for solid fills and at both stops of each gradient fill.
+Fresh defaults use fill-only hover.
+Aurora Dark also requires a white Default Button caption and inherited icon
+color, with at least 4.5:1 contrast against both gradient stops in Base, Hover
+and Active.
+Both runners require `renderer Aurora style library passed:`. Check the
+twelve editable variants in both templates, the graphite Dark fill of Panel
+Accent, and the style bindings on Overview, Data, Media and the reusable card.
+Both runners also require `renderer Designer Default Button hover passed:`.
+Move the native pointer onto and away from the protected Default Button in the
+Vivid CRM Light Designer fixture. Its computed fill must change and restore,
+and its hit bounds, visual bounds and selection must stay stable.
+For both CRM presets it checks each solid Light and Dark palette, editable
+action, card, pipeline and **Icon Soft** styles in both templates, white
+Default Button captions and icons in both modes, and the outline button's focus
+ring. Check the violet Dark action states and lighter link color for Flat CRM,
+and the neutral Light text and green action states for Vivid CRM. The tutorial
+must bind the Overview actions, welcome card and stage labels to their intended
+styles and apply **Icon Soft** in its reusable cards. Both runners require
+`Flat CRM swatches, style variants and Overview bindings`,
+`Vivid CRM swatches, style variants and Overview bindings` and
+`white Default Button and Icon Soft in both presets` in the template chooser
+evidence.
+Marketplace requires `renderer Marketplace template chooser passed:` in both
+runners. Check the blue action fills, white Default Button caption and icon,
+editable product and offer styles, and the Icon Tile geometry in both templates.
+The Overview example must preserve navigation handlers and use the intended
+button, card, product badge and shopping bag icon styles.
 The New Project and About WebRAD checks also require a computed modal
 `box-shadow` of `none`.
+
+Both runners require `renderer existing project theme switch passed:` from the
+desktop project fixture. Open **Styles > Themes > Change preset** in the Vivid
+CRM project, select Flat CRM, check both swatches, and cancel. Reopen the picker
+and apply the palette alone. Apply again with Default styles and preset variants
+enabled, then save through the IDE. Load the saved project and compare the
+Default Button ID, existing variants, palette links, component bindings and
+authored sources. Check that the new Flat CRM variant and its conflicting
+palette entry have separate identities. Both Windows x64 runners verified this
+interaction on 2026-12-23.
 
 Project Settings draft-protection evidence must include the discard confirmation
 with both actions inset from its edges, buttons at least 34 px tall, no horizontal

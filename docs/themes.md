@@ -1,17 +1,19 @@
 # Application themes
 
-When creating a project, the **Application theme** dropdown offers five built-in presets,
+When creating a project, the **Application theme** dropdown offers eight built-in presets,
 independently of **Blank project** or **Examples & Tutorial**:
 
-- **Aurora**: soft blue and violet gradients, the existing default.
+- **Aurora**: soft blue and violet gradients, the existing default. In Dark,
+  the enabled Default Button uses white captions and icons over a deeper blue
+  and violet gradient.
 - **Prism**: violet and coral gradients, rounded surfaces and adaptive mint,
   coral and sunshine custom colors.
 - **Flat**: solid neutral surfaces, teal accents, compact corners and no
   Default style shadows or hover scaling.
-- **WebRAD**: the IDE's Light/Dark palette, solid
-  surfaces and square corners. Default styles, nested Menu controls, Data Grid
-  buttons and scrollbar corners use radius zero. Button surfaces and hover colors match the IDE.
-- **YouTube**: white and near-black canvases, blue action colors, red highlights,
+- **WebRAD**: IDE-inspired colors, solid surfaces and square corners. Default
+  styles, nested Menu controls, Data Grid buttons and scrollbar corners use
+  radius zero. Button surfaces and hover colors match the IDE.
+- **YouTube**: a white Light canvas, blue action colors, red highlights,
   and rounded controls. Default buttons use neutral fills with distinct hover
   and pressed states. The tutorial menu uses neutral selection colors. Brand red
   and inverted colors for emphasized actions are available as custom colors.
@@ -20,6 +22,56 @@ independently of **Blank project** or **Examples & Tutorial**:
   uses the canvas color, subtle grid lines and thin plot lines. **YouTube Charts
   Tonal** uses the raised surface color. The Data example shows violet line and
   bar charts with both styles.
+- **Flat CRM** uses solid Light and Dark surfaces, violet primary actions, teal
+  accents and distinct colors for lead statuses. In Dark mode the filled default
+  action uses a deeper violet. Links, the outline button's border and the
+  **Icon Soft** glyph use pale violet.
+- **Vivid CRM** uses green primary actions, olive accents and distinct lead
+  status colors. Its Light theme pairs white surfaces with charcoal and muted
+  gray text.
+- **Marketplace** uses solid Light and Dark surfaces, blue primary actions,
+  warm offer accents and distinct product labels. Enabled **Default Button**
+  captions and icons are white. Use **Button Outline** and **Button Offer**
+  for secondary actions, **Panel Product** for product cards, and **Label New**,
+  **Label Sale**, **Label In Stock** and **Label Low Stock** for product badges.
+  **Icon Tile** gives standalone icons a soft filled surface. The tutorial's
+  Overview shows the actions, product badges and shopping bag icons on reusable
+  cards.
+
+Dark mode uses shared graphite colors for the canvas, panels, raised surfaces
+and inputs in every preset. Each preset has its own action, icon, text and status
+colors. CRM summary card variants use raised graphite in Dark, with colored
+pipeline labels to distinguish stages.
+
+On reopen, eligible earlier projects receive the shared graphite colors where
+their Dark values still match the preset. WebRAD preserves authored colors and
+Dark style overrides.
+
+Aurora includes editable **Button Outline**, **Button Quiet** and **Button
+Accent** for different action priorities. **Panel Raised** and **Panel Accent**
+add two card treatments, with graphite surfaces in Dark. **Label Info**,
+**Label Success**, **Label Warning** and **Label Danger** style status labels.
+**Icon Soft** and **Icon Accent** give icons tinted tiles, and **Charts Tonal**
+uses a raised surface and subdued grid lines. The tutorial demonstrates the
+variants on Overview, Data and Media. Existing Aurora projects receive
+available variants on reopen while retaining their saved styles and bindings.
+
+Both CRM presets use white captions and icons on enabled **Default Button**
+controls in Light and Dark. They also include **Button Outline**, **Button
+Quiet** and **Button Destructive**. Use **Icon Soft** on an **Icons** component
+for a palette-colored glyph on a soft filled surface. **Panel Accent**, **Panel
+Success** and **Panel Warning** style summary cards. **Label New**, **Label
+Won**, **Label Pending** and **Label Lost** style pipeline stages. Choose a
+variant from **Style** in the component Inspector. Edit the shared Light and Dark
+palette in **Styles > Themes**. The tutorial's Overview shows the primary,
+outline and quiet actions, a highlighted card, stage labels, and **Icon Soft**
+in its reusable cards.
+
+Reopening an earlier Flat CRM project updates the Dark default action when the
+button still uses its original styling. Reopening an earlier Vivid CRM project
+updates palette entries that retain the original Default Button colors. Eligible
+projects also receive **Icon Soft** when its name is available. WebRAD keeps
+saved color edits.
 
 All presets use Roboto by default and preserve the same text sizes and
 weights in Light and Dark. Presets do not replace style typography. The project
@@ -28,7 +80,9 @@ Explicit font choices and authored per-theme typography overrides remain support
 
 New Default styles use 14px text with a 20px line height, with 15px text for
 Button. Buttons center their icon and caption together, use normal weight (400),
-a 22px icon and a 6px gap; fields
+a 22px icon and a 6px gap. The Default Button uses a visibly lighter fill on
+hover in Light and Dark, including both color stops of gradient fills. The
+Designer canvas shows the same fill change as the running application. Fields
 have balanced 6px vertical and 10px horizontal padding. Labels and checkboxes
 use regular weight, while progress and chart text inherit the readable 14px
 baseline. Label text alignment applies across the full caption width. The IDE
@@ -36,12 +90,16 @@ interface and the `ide` font choice also use bundled Roboto. Saved project
 typography and custom font choices are retained; the new seeded dimensions and
 alignment are not a migration of existing styles.
 
+On reopen, WebRAD updates Default Button fills that still match earlier preset
+colors and removes the earlier preset outline when its values match exactly.
+WebRAD preserves authored fills and outlines.
+
 The swatches beside the dropdown show the selected preset's Light and Dark palettes.
 Both template previews also update when you choose a preset.
-The selected preset is materialized as ordinary project theme settings and
-editable Default styles. It adds no template dependency or persisted preset ID;
-save/reopen, Designer, Styles, Preview/F9 and exported applications use the same
-saved values. Aurora remains selected initially. Existing projects are unchanged.
+The selected preset is materialized as ordinary project theme settings,
+editable Default styles and any supplemental styles included with the preset.
+Save/reopen, Designer, Styles, Preview/F9 and exported applications use those
+saved values. Aurora remains selected initially.
 Use `Theme.mode` or `Theme.toggle()` at runtime for every preset.
 
 Projects have Light and Dark themes, independent of the IDE appearance. Open
@@ -50,6 +108,20 @@ application theme (**Light**, **Dark** or **System**), and choose whether the
 application remembers the user's selection. **Save themes** commits the draft;
 **Cancel** discards it. Restore Aurora changes only the built-in draft colors,
 preserving custom colors. Themes is the single project color manager.
+
+To switch an existing project, open **Styles > Themes > Change preset**, pick
+one of the eight presets, and review its Light and Dark swatches. **Apply
+preset** replaces the built-in color roles for both modes. Keep **Replace
+Default styles and add preset variants** checked to also apply the preset's
+Default style appearances and add its editable variants to the library. Clear
+the checkbox to apply only the built-in color roles. Click **File > Save** to
+persist the change.
+
+The switch preserves pages, reusable definitions, authored code, component
+style assignments, custom styles and colors, and the initial mode and remember
+settings. Styles linked to the built-in color roles follow the new palette.
+The full option replaces edits made directly to a protected Default style.
+The preset name is appended to new variants with a conflicting display name.
 
 In a component property, style, gradient endpoint or scrollbar color, open the
 predefined-color picker and choose a **Theme color**. Roles include background,

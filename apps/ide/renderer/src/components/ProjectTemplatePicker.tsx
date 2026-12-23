@@ -1,6 +1,10 @@
 import { PROJECT_TEMPLATES, type ProjectTemplateId } from '@webrad/component-registry';
 import type { CSSProperties, ReactElement } from 'react';
-import { PROJECT_THEME_PRESETS, type ProjectThemePresetId } from '@webrad/project-model';
+import {
+  isCrmThemePreset,
+  PROJECT_THEME_PRESETS,
+  type ProjectThemePresetId,
+} from '@webrad/project-model';
 
 interface ProjectTemplatePickerProps {
   readonly value: ProjectTemplateId;
@@ -18,6 +22,8 @@ export function ProjectTemplatePicker({
   const preset =
     PROJECT_THEME_PRESETS.find((entry) => entry.id === themePresetId) ?? PROJECT_THEME_PRESETS[0];
   const colors = preset?.themes.colors;
+  const crmTheme = isCrmThemePreset(themePresetId);
+  const largerCorners = themePresetId === 'youtube' || themePresetId === 'marketplace';
   const previewStyle =
     colors === undefined
       ? undefined
@@ -28,13 +34,14 @@ export function ProjectTemplatePicker({
           '--wr-template-text': colors.heading.light,
           '--wr-template-primary': colors.primary.light,
           '--wr-template-accent': colors.accent.light,
-          '--wr-template-radius': themePresetId === 'youtube' ? '12px' : '8px',
+          '--wr-template-radius': largerCorners ? '12px' : crmTheme ? '10px' : '8px',
           '--wr-template-fill':
-            themePresetId === 'youtube'
+            preset?.previewActionFill?.light ??
+            (themePresetId === 'youtube'
               ? colors.accent.light
-              : themePresetId === 'flat' || themePresetId === 'webrad'
+              : preset?.flat
                 ? colors.primary.light
-                : `linear-gradient(135deg, ${colors.primary.light}, ${colors.accent.light})`,
+                : `linear-gradient(135deg, ${colors.primary.light}, ${colors.accent.light})`),
         } as CSSProperties);
 
   return (

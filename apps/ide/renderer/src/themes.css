@@ -17,6 +17,7 @@
 
 .wr-style-theme-layer select,
 .wr-themes-options select,
+.wr-styles-themes-panel .wr-project-theme-picker select,
 .wr-theme-color-row input[type='text'],
 .wr-designer-theme-select select {
   min-width: 0;
@@ -59,6 +60,11 @@
   max-width: 75ch;
   line-height: 1.5;
 }
+
+.wr-styles-themes-panel .wr-project-theme-picker {
+  max-width: 380px;
+}
+
 .wr-theme-colors-table {
   overflow-x: auto;
 }

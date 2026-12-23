@@ -2,6 +2,7 @@ import {
   createDefaultApiClientConfiguration,
   applyDefaultComponentStyle,
   applyProjectThemePreset,
+  AURORA_STYLE_NAMES,
   createDefaultDataGridConfiguration,
   createDefaultChartsConfiguration,
   createDefaultRepeatingGroupConfiguration,
@@ -9,7 +10,11 @@ import {
   createProject,
   createReusableElement,
   defaultIdFactory,
+  CRM_STYLE_NAMES,
+  isCrmThemePreset,
+  MARKETPLACE_STYLE_NAMES,
   parseProject,
+  PROJECT_THEME_PRESETS,
   themeColorReference,
   YOUTUBE_STYLE_NAMES,
   type ApiClientResponseSchema,
@@ -127,12 +132,16 @@ function navigationMenu(
           ...defaults.user,
           visible: true,
           name: 'Demo user',
-          description: 'Aurora Workspace',
+          description:
+            themePresetId === 'marketplace' ? 'Marketplace tutorial' : 'Aurora Workspace',
         },
         brand: {
           ...defaults.brand,
           caption: name,
-          subtitle: 'Aurora component showcase',
+          subtitle:
+            themePresetId === 'marketplace'
+              ? 'Marketplace component showcase'
+              : 'Aurora component showcase',
           page: home.id,
         },
         items: [
@@ -228,29 +237,64 @@ function navigationPlacement(definitionId: string): DemoNode {
   };
 }
 
-function featureCard(styles: readonly ComponentStyleModel[], youtube: boolean): PageModel {
+function featureCard(
+  styles: readonly ComponentStyleModel[],
+  themePresetId: ProjectThemePresetId,
+): PageModel {
+  const marketplace = themePresetId === 'marketplace';
+  const aurora = themePresetId === 'aurora';
+  const iconStyleName = marketplace
+    ? MARKETPLACE_STYLE_NAMES.iconTile
+    : isCrmThemePreset(themePresetId)
+      ? CRM_STYLE_NAMES.iconSoft
+      : aurora
+        ? AURORA_STYLE_NAMES.iconSoft
+        : undefined;
+  const iconStyle = styles.find((style) => style.name === iconStyleName);
+  const iconSize = iconStyle === undefined ? 28 : 36;
+  const heading = row('CardHeading', [
+    {
+      type: 'WebIcon',
+      name: 'CardIcon',
+      width: iconSize,
+      height: iconSize,
+      styleId: iconStyle?.id,
+      item: { width: 'fixed' },
+      props: {
+        icon: marketplace ? 'shopping-bag' : themePresetId === 'youtube' ? 'layout-grid' : 'layers',
+        accessibleLabel: 'Reusable component',
+      },
+    },
+    {
+      ...text('CardTitle', 'REUSABLE CARD', 30),
+      width: 144,
+      item: { width: 'fixed', grow: 1, shrink: true },
+    },
+  ]);
+
+  const reusable = createReusableElement('FeatureCard', { width: 440, height: 312 });
+  const raisedStyle = aurora
+    ? styles.find((style) => style.name === AURORA_STYLE_NAMES.panelRaised)
+    : undefined;
+  const quietStyle = aurora
+    ? styles.find((style) => style.name === AURORA_STYLE_NAMES.buttonQuiet)
+    : undefined;
+  const document =
+    raisedStyle === undefined
+      ? reusable
+      : {
+          ...reusable,
+          components: reusable.components.map((node) =>
+            node.id === reusable.rootComponentId ? { ...node, styleId: raisedStyle.id } : node,
+          ),
+        };
   return composeDemoDocument(
-    createReusableElement('FeatureCard', { width: 440, height: 312 }),
+    document,
     styles,
     [
-      row('CardHeading', [
-        {
-          type: 'WebIcon',
-          name: 'CardIcon',
-          width: 28,
-          height: 28,
-          item: { width: 'fixed' },
-          props: {
-            icon: youtube ? 'layout-grid' : 'layers',
-            accessibleLabel: 'Reusable component',
-          },
-        },
-        {
-          ...text('CardTitle', 'REUSABLE CARD', 30),
-          width: 144,
-          item: { width: 'fixed', grow: 1, shrink: true },
-        },
-      ]),
+      iconStyle === undefined
+        ? heading
+        : { ...heading, container: { ...heading.container, alignItems: 'center' } },
       text('CardStatus', 'This instance: 50%', 28),
       {
         type: 'WebProgressBar',
@@ -260,7 +304,10 @@ function featureCard(styles: readonly ComponentStyleModel[], youtube: boolean): 
         props: { value: 50, format: 'dunnet' },
         item: { width: 'fixed', alignSelf: 'center' },
       },
-      button('AdvanceButton', 'Advance this instance', 'AdvanceProgress', 'add'),
+      {
+        ...button('AdvanceButton', 'Advance this instance', 'AdvanceProgress', 'add'),
+        styleId: quietStyle?.id,
+      },
     ],
     { ...padding, gap: 12 },
   );
@@ -270,24 +317,108 @@ function overview(
   reusableId: string,
   visualCount: number,
   nonvisualCount: number,
+  styles: readonly ComponentStyleModel[],
+  themePresetId: ProjectThemePresetId,
 ): readonly DemoNode[] {
-  return [
-    panel('WelcomePanel', [
-      text('WelcomeHeading', 'AURORA COMPONENT SHOWCASE', 30),
-      paragraph(
-        'WelcomeText',
-        'Explore ' +
-          visualCount +
-          ' visual and ' +
-          nonvisualCount +
-          ' nonvisual components in a working example. Every styled component uses its original Default style.',
-      ),
-      row('ExploreActions', [
-        button('ExploreForms', 'Explore the form', 'OpenForm', 'user'),
-        button('ExploreData', 'Explore the data', 'OpenData', 'table'),
-        button('ExploreMedia', 'Explore the media', 'OpenMedia', 'play'),
-      ]),
+  const marketplace = themePresetId === 'marketplace';
+  const aurora = themePresetId === 'aurora';
+  const showcasesStyles = aurora || marketplace || isCrmThemePreset(themePresetId);
+  const themeLabel = showcasesStyles
+    ? (PROJECT_THEME_PRESETS.find((preset) => preset.id === themePresetId)?.label ?? 'Aurora')
+    : 'Aurora';
+  const styleId = (name: string) =>
+    showcasesStyles ? styles.find((style) => style.name === name)?.id : undefined;
+  const actionLayout =
+    showcasesStyles && !aurora
+      ? { width: 204, item: { width: 'fixed' as const, minWidth: 180, shrink: true } }
+      : {};
+  const outlineStyle = marketplace
+    ? MARKETPLACE_STYLE_NAMES.buttonOutline
+    : aurora
+      ? AURORA_STYLE_NAMES.buttonOutline
+      : CRM_STYLE_NAMES.buttonOutline;
+  const mediaStyle = marketplace
+    ? MARKETPLACE_STYLE_NAMES.buttonOffer
+    : aurora
+      ? AURORA_STYLE_NAMES.buttonAccent
+      : CRM_STYLE_NAMES.buttonQuiet;
+  const welcomeStyle = marketplace
+    ? MARKETPLACE_STYLE_NAMES.panelProduct
+    : aurora
+      ? AURORA_STYLE_NAMES.panelAccent
+      : themePresetId === 'vivid-crm'
+        ? CRM_STYLE_NAMES.panelSuccess
+        : CRM_STYLE_NAMES.panelAccent;
+  const badges = marketplace
+    ? ([
+        ['NewProductBadge', 'New', MARKETPLACE_STYLE_NAMES.labelNew],
+        ['InStockBadge', 'In stock', MARKETPLACE_STYLE_NAMES.labelInStock],
+        ['SaleBadge', 'Sale', MARKETPLACE_STYLE_NAMES.labelSale],
+        ['LowStockBadge', 'Low stock', MARKETPLACE_STYLE_NAMES.labelLowStock],
+      ] as const)
+    : aurora
+      ? ([
+          ['InfoBadge', 'Info', AURORA_STYLE_NAMES.labelInfo],
+          ['SuccessBadge', 'Success', AURORA_STYLE_NAMES.labelSuccess],
+          ['WarningBadge', 'Warning', AURORA_STYLE_NAMES.labelWarning],
+          ['DangerBadge', 'Error', AURORA_STYLE_NAMES.labelDanger],
+        ] as const)
+      : ([
+          ['NewLeadBadge', 'New lead', CRM_STYLE_NAMES.labelNew],
+          ['FollowUpBadge', 'Follow up', CRM_STYLE_NAMES.labelPending],
+          ['WonDealBadge', 'Won', CRM_STYLE_NAMES.labelWon],
+          ['LostDealBadge', 'Lost', CRM_STYLE_NAMES.labelLost],
+        ] as const);
+  const welcome = panel('WelcomePanel', [
+    text('WelcomeHeading', `${themeLabel.toUpperCase()} COMPONENT SHOWCASE`, 30),
+    paragraph(
+      'WelcomeText',
+      'Explore ' +
+        visualCount +
+        ' visual and ' +
+        nonvisualCount +
+        ' nonvisual components in a working example. ' +
+        (showcasesStyles
+          ? `Edit the ${themeLabel} styles in the Designer.`
+          : 'Every styled component uses its original Default style.'),
+    ),
+    row('ExploreActions', [
+      { ...button('ExploreForms', 'Explore the form', 'OpenForm', 'user'), ...actionLayout },
+      {
+        ...button('ExploreData', 'Explore the data', 'OpenData', 'table'),
+        ...actionLayout,
+        styleId: styleId(outlineStyle),
+      },
+      {
+        ...button('ExploreMedia', 'Explore the media', 'OpenMedia', 'play'),
+        ...actionLayout,
+        styleId: styleId(mediaStyle),
+      },
     ]),
+    ...(showcasesStyles
+      ? [
+          marketplace
+            ? text('ProductLabelsHeading', 'Example product labels', 24)
+            : aurora
+              ? text('StatusLabelsHeading', 'Status labels', 24)
+              : text('LeadStagesHeading', 'Example lead stages', 24),
+          {
+            ...row(
+              marketplace ? 'ProductLabels' : aurora ? 'StatusLabels' : 'LeadStages',
+              badges.map(([name, caption, style]): DemoNode => ({
+                ...text(name, caption, 30),
+                width: 108,
+                item: { width: 'fixed' },
+                styleId: styleId(style),
+              })),
+            ),
+            container: { mode: 'row', gap: 8, wrap: true, alignItems: 'center' },
+          } satisfies DemoNode,
+        ]
+      : []),
+  ]);
+  return [
+    { ...welcome, styleId: styleId(welcomeStyle) },
     text('ReusableHeading', 'SHARED DESIGN / INDEPENDENT STATE', 30),
     paragraph(
       'ReusableDescription',
@@ -483,7 +614,7 @@ function pageTabsPanel(pages: readonly { readonly id: string; readonly name: str
   ]);
 }
 
-function dataControls(tonalChartStyleId?: string): readonly DemoNode[] {
+function dataControls(tonalChartStyleId?: string, mainChartStyleId?: string): readonly DemoNode[] {
   const clientId = defaultIdFactory();
   const operationId = defaultIdFactory();
   const api = createDefaultApiClientConfiguration();
@@ -515,6 +646,7 @@ function dataControls(tonalChartStyleId?: string): readonly DemoNode[] {
   const projectsChart: DemoNode = {
     type: 'WebCharts',
     name: 'ProjectsChart',
+    styleId: mainChartStyleId,
     height: 320,
     props: { chartsConfig: chartConfig },
     events: { OnPointClick: 'SelectChartProject' },
@@ -772,6 +904,14 @@ export function createAuroraWorkspace(
     (style) => style.name === YOUTUBE_STYLE_NAMES.tonalCharts,
   );
   const tonalIconStyle = base.styles.find((style) => style.name === YOUTUBE_STYLE_NAMES.tonalIcon);
+  const auroraChartStyle =
+    themePresetId === 'aurora'
+      ? base.styles.find((style) => style.name === AURORA_STYLE_NAMES.chartsTonal)
+      : undefined;
+  const auroraIconStyle =
+    themePresetId === 'aurora'
+      ? base.styles.find((style) => style.name === AURORA_STYLE_NAMES.iconAccent)
+      : undefined;
   const entry = base.pages.find((page) => page.id === base.entryPage);
   const notFound = base.pages.find((page) => page.name === '404');
   if (!entry || !notFound) throw new Error('Demo requires the mandatory index and 404 pages.');
@@ -788,7 +928,7 @@ export function createAuroraWorkspace(
       ...AURORA_RESTGO_PAGES,
     ].map((pageName) => createPage(pageName, { width: 1120, height: 1200 })),
   ];
-  const reusable = featureCard(base.styles, themePresetId === 'youtube');
+  const reusable = featureCard(base.styles, themePresetId);
   const menu = sharedNavigation(name, pages, base.styles, themePresetId);
   const tabPages = ['Forms', 'Media'].map((pageName) => {
     const page = pages.find((candidate) => candidate.name === pageName);
@@ -821,10 +961,16 @@ export function createAuroraWorkspace(
       reusable.id,
       defaultComponentRegistry.list().filter((definition) => definition.visual).length,
       defaultComponentRegistry.list().filter((definition) => !definition.visual).length,
+      base.styles,
+      themePresetId,
     ),
     formControls(),
-    [...dataControls(tonalChartStyle?.id), pageTabsPanel(tabPages), quickLinksButton],
-    mediaControls(tonalIconStyle?.id),
+    [
+      ...dataControls(tonalChartStyle?.id, auroraChartStyle?.id),
+      pageTabsPanel(tabPages),
+      quickLinksButton,
+    ],
+    mediaControls(tonalIconStyle?.id ?? auroraIconStyle?.id),
     pokemonControls(),
     timerControls(),
     fileControls(),

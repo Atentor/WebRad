@@ -89,6 +89,7 @@ export async function runPopupLayoutSmoke(
       const root = document.querySelector('.wr-webpage');
       const popup = document.querySelector('dialog');
       const opens = root.dataset.barePageOpens;
+      const light = getComputedStyle(popup).backgroundImage;
       if (root.dataset.themeAtCreate !== 'light') throw new Error('Theme was not initialized before OnCreate');
       const change = async key => {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
@@ -97,16 +98,17 @@ export async function runPopupLayoutSmoke(
       await change('F6');
       if (document.documentElement.dataset.webradTheme !== 'dark' || root.dataset.themeMode !== 'dark' || getComputedStyle(root).color !== 'rgb(241, 245, 249)') throw new Error('Dark runtime theme failed');
       const dark = getComputedStyle(popup).backgroundImage;
-      if (!dark.includes('30, 41, 59')) throw new Error('Open Popup did not follow the dark theme: ' + dark);
+      if (dark === light || !dark.startsWith('linear-gradient(rgb(34, 35, 38), rgb(41, 42, 46))')) throw new Error('Open Popup did not switch to the graphite Dark gradient: ' + dark);
       if (document.querySelector('.wr-webpage') !== root || document.querySelector('dialog') !== popup || !popup.open || root.dataset.barePageOpens !== opens) throw new Error('Theme replaced mounted components or their state');
       await change('F7');
       if (document.documentElement.dataset.webradTheme !== 'light' || root.dataset.themeResolved !== 'light') throw new Error('Light runtime theme failed');
+      if (getComputedStyle(popup).backgroundImage !== light) throw new Error('Open Popup did not restore its Light gradient');
       await change('F8');
       const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       if (document.documentElement.dataset.webradThemeMode !== 'system' || document.documentElement.dataset.webradTheme !== system) throw new Error('System runtime theme failed');
       await change('F6');
       if (localStorage.getItem(${JSON.stringify(`webrad:${project.id}:theme`)}) !== 'dark') throw new Error('Theme choice was not persisted');
-      return { dark, system, retainedState: true };
+      return { light, dark, system, retainedState: true };
     })()`,
       true,
     );

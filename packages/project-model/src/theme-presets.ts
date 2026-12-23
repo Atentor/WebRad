@@ -1,13 +1,41 @@
 import {
   DEFAULT_PROJECT_THEMES,
+  GRAPHITE_DARK_SURFACES,
+  MAX_PROJECT_CUSTOM_THEME_COLORS,
+  ORIGINAL_AURORA_THEMES,
+  bindDefaultStylesToTheme,
+  customThemeColorId,
   themeColorReference,
   customThemeColorReference,
+  withGraphiteDarkSurfaces,
   type ProjectThemeColor,
   type ProjectThemeSettings,
   type ResolvedThemeMode,
 } from './project-themes.js';
 import { parseProject } from './schemas.js';
-import { createComponentStyle } from './factories.js';
+import { createComponentStyle, createDefaultComponentStyles } from './factories.js';
+import { portableFileNameKey } from './naming.js';
+import type { ProjectThemePresetId } from './theme-preset-ids.js';
+import { addAuroraStyleLibrary } from './aurora-styles.js';
+import {
+  createCrmStyles,
+  crmDefaultStyleStates,
+  upgradeCrmPanelDarkSurfaces,
+} from './crm-styles.js';
+import { applyFlatCrmDarkButtonPaint, upgradeFlatCrmDefaults } from './crm-style-defaults.js';
+import {
+  applyDefaultButtonLightHover,
+  applyStrongerDefaultButtonHover,
+  DEFAULT_BUTTON_FEEDBACK_BASE,
+  DEFAULT_BUTTON_LIGHT_HOVER,
+  upgradeDefaultButtonHover,
+} from './default-button-hover.js';
+import {
+  createMarketplaceStyles,
+  MARKETPLACE_DEFAULT_STATES,
+  MARKETPLACE_THEMES,
+} from './marketplace-theme.js';
+import { upgradeVividCrmDefaults, VIVID_CRM_ACTION_COLORS } from './vivid-crm-styles.js';
 import {
   COMPONENT_STYLE_STATE_NAMES,
   type ComponentStyleModel,
@@ -16,8 +44,14 @@ import {
   type WebRadProject,
 } from './types.js';
 
-export const PROJECT_THEME_PRESET_IDS = ['aurora', 'prism', 'flat', 'webrad', 'youtube'] as const;
-export type ProjectThemePresetId = (typeof PROJECT_THEME_PRESET_IDS)[number];
+export { CRM_STYLE_NAMES, CRM_STYLE_NAMES as FLAT_CRM_STYLE_NAMES } from './crm-styles.js';
+export { AURORA_STYLE_NAMES } from './aurora-styles.js';
+export { MARKETPLACE_STYLE_NAMES } from './marketplace-theme.js';
+export { PROJECT_THEME_PRESET_IDS, type ProjectThemePresetId } from './theme-preset-ids.js';
+
+export function isCrmThemePreset(presetId: ProjectThemePresetId): boolean {
+  return presetId === 'flat-crm' || presetId === 'vivid-crm';
+}
 
 export const YOUTUBE_STYLE_NAMES = {
   tonalCharts: 'YouTube Charts Tonal',
@@ -154,7 +188,11 @@ const WEBRAD_THEMES: ProjectThemeSettings = {
     'on-media': pair('#202936', '#cccccc'),
   },
   customColors: [
-    { id: 'webrad-button-hover', name: 'Button hover', ...pair('#dfe6ef', '#454545') },
+    {
+      id: 'webrad-button-hover',
+      name: 'Button hover',
+      ...pair(DEFAULT_BUTTON_LIGHT_HOVER.webrad, '#454545'),
+    },
     { id: 'webrad-selection', name: 'Selection', ...pair('#d6e6f5', '#094771') },
   ],
 };
@@ -213,43 +251,222 @@ const YOUTUBE_THEMES: ProjectThemeSettings = {
   ],
 };
 
-export const PROJECT_THEME_PRESETS: readonly {
+const FLAT_CRM_THEMES: ProjectThemeSettings = {
+  ...DEFAULT_PROJECT_THEMES,
+  colors: {
+    background: pair('#f3f5fb', '#101526'),
+    'background-end': pair('#f3f5fb', '#101526'),
+    surface: pair('#ffffff', '#191f34'),
+    'surface-end': pair('#ffffff', '#191f34'),
+    'surface-muted': pair('#eeebff', '#28234a'),
+    input: pair('#ffffff', '#1e253c'),
+    'input-end': pair('#ffffff', '#1e253c'),
+    'control-thumb': pair('#ffffff', '#ede9ff'),
+    text: pair('#202746', '#f2f1ff'),
+    'text-muted': pair('#53607b', '#b2bdd9'),
+    heading: pair('#25204a', '#ede9ff'),
+    border: pair('#dce2ef', '#38425f'),
+    'border-accent': pair('#c9bef7', '#564980'),
+    primary: pair('#5b3bd9', '#b8a7ff'),
+    'primary-hover': pair('#4d2fc0', '#ccbeff'),
+    'primary-active': pair('#40269e', '#a28dfa'),
+    'on-primary': pair('#ffffff', '#201644'),
+    accent: pair('#007d78', '#52e2c2'),
+    'accent-hover': pair('#006965', '#7aefd6'),
+    'accent-active': pair('#005652', '#2ac6a4'),
+    'on-accent': pair('#ffffff', '#102b2e'),
+    focus: pair('#7255e8', '#c4b3ff'),
+    'disabled-surface': pair('#e9edf5', '#272f46'),
+    'disabled-text': pair('#666e87', '#a0a9c1'),
+    success: pair('#116a47', '#78e1b5'),
+    warning: pair('#895405', '#ffcf7b'),
+    danger: pair('#af244c', '#ff9db3'),
+    overlay: pair('#1a2242', '#0a0e1a'),
+    'scrollbar-track': pair('#f3f5fb', '#101526'),
+    'scrollbar-thumb': pair('#c4cbdf', '#4b5574'),
+    'scrollbar-thumb-hover': pair('#a49ace', '#6b6198'),
+    'scrollbar-thumb-active': pair('#7255e8', '#a28dfa'),
+    'media-background': pair('#25204a', '#15182b'),
+    'media-background-end': pair('#25204a', '#15182b'),
+    'on-media': pair('#ffffff', '#f2f1ff'),
+  },
+  customColors: [
+    { id: 'crm-primary-pressed', name: 'Pressed lavender', ...pair('#e3dbff', '#342958') },
+    { id: 'crm-toggle-track', name: 'Enabled toggle', ...pair('#5b3bd9', '#6e58bf') },
+    { id: 'crm-accent-surface', name: 'Teal surface', ...pair('#e5f7f4', '#173a3e') },
+    { id: 'crm-success-surface', name: 'Mint surface', ...pair('#e3f6ec', '#1a3a35') },
+    { id: 'crm-warning-surface', name: 'Amber surface', ...pair('#fff2d7', '#3d3027') },
+    { id: 'crm-danger-surface', name: 'Rose surface', ...pair('#fdebf0', '#44243a') },
+    { id: 'crm-danger-pressed', name: 'Pressed rose', ...pair('#f9d6e2', '#59304a') },
+  ],
+};
+
+const VIVID_CRM_THEMES: ProjectThemeSettings = {
+  ...DEFAULT_PROJECT_THEMES,
+  colors: {
+    background: pair('#f3f8ee', '#121a14'),
+    'background-end': pair('#f3f8ee', '#121a14'),
+    surface: pair('#ffffff', '#1d2920'),
+    'surface-end': pair('#ffffff', '#1d2920'),
+    'surface-muted': pair('#e9f6de', '#263b25'),
+    input: pair('#ffffff', '#212f23'),
+    'input-end': pair('#ffffff', '#212f23'),
+    'control-thumb': pair('#ffffff', '#edf4eb'),
+    text: pair('#323c32', '#e3ebe2'),
+    'text-muted': pair('#5a645a', '#b0c0ae'),
+    heading: pair('#323c32', '#edf4eb'),
+    border: pair('#d5e2cf', '#405344'),
+    'border-accent': pair('#b9d3a8', '#5b7854'),
+    primary: pair('#276f20', '#a0dc8c'),
+    'primary-hover': pair('#205f1a', '#b8ec9f'),
+    'primary-active': pair('#194d16', '#86cf6e'),
+    'on-primary': pair('#ffffff', '#27332a'),
+    accent: pair('#4d630b', '#d3ef71'),
+    'accent-hover': pair('#405707', '#e3f99e'),
+    'accent-active': pair('#354807', '#b9d94a'),
+    'on-accent': pair('#ffffff', '#27332a'),
+    focus: pair('#3b9621', '#b2ed93'),
+    'disabled-surface': pair('#e8eee5', '#28362c'),
+    'disabled-text': pair('#677266', '#a3b0a2'),
+    success: pair('#146e37', '#8fe6b5'),
+    warning: pair('#815402', '#ffd367'),
+    danger: pair('#ae2c52', '#ff9db4'),
+    overlay: pair('#27332a', '#0b120d'),
+    'scrollbar-track': pair('#f3f8ee', '#121a14'),
+    'scrollbar-thumb': pair('#bbccb4', '#4c6250'),
+    'scrollbar-thumb-hover': pair('#95b58c', '#638566'),
+    'scrollbar-thumb-active': pair('#3b9621', '#a0dc8c'),
+    'media-background': pair('#304737', '#18251d'),
+    'media-background-end': pair('#304737', '#18251d'),
+    'on-media': pair('#ffffff', '#edf4eb'),
+  },
+  customColors: [
+    ...VIVID_CRM_ACTION_COLORS,
+    { id: 'crm-primary-pressed', name: 'Pressed sage', ...pair('#d9edcc', '#31472d') },
+    { id: 'crm-toggle-track', name: 'Enabled toggle', ...pair('#33820d', '#476c40') },
+    { id: 'crm-accent-surface', name: 'Lime surface', ...pair('#e6f4bf', '#354325') },
+    { id: 'crm-success-surface', name: 'Mint surface', ...pair('#dcf5e7', '#1e4130') },
+    { id: 'crm-warning-surface', name: 'Sunflower surface', ...pair('#ffefae', '#493723') },
+    { id: 'crm-danger-surface', name: 'Rose surface', ...pair('#ffe9f0', '#462737') },
+    { id: 'crm-danger-pressed', name: 'Pressed rose', ...pair('#fadae6', '#563044') },
+  ],
+};
+
+const ORIGINAL_PROJECT_THEME_PRESETS: readonly {
   readonly id: ProjectThemePresetId;
   readonly label: string;
   readonly description: string;
+  readonly flat: boolean;
+  readonly previewActionFill?: ProjectThemeColor;
   readonly themes: ProjectThemeSettings;
 }[] = [
   {
     id: 'aurora',
     label: 'Aurora',
     description: 'Soft blue and violet gradients.',
-    themes: DEFAULT_PROJECT_THEMES,
+    flat: false,
+    themes: ORIGINAL_AURORA_THEMES,
   },
   {
     id: 'prism',
     label: 'Prism',
     description: 'Vibrant violet, coral and mint.',
+    flat: false,
     themes: PRISM_THEMES,
   },
   {
     id: 'flat',
     label: 'Flat',
     description: 'White and graphite surfaces with softer blue accents.',
+    flat: true,
     themes: FLAT_THEMES,
   },
   {
     id: 'webrad',
     label: 'WebRAD',
     description: 'The IDE palette, solid surfaces and 8px cards and buttons.',
+    flat: true,
     themes: WEBRAD_THEMES,
   },
   {
     id: 'youtube',
     label: 'YouTube',
     description: 'White and near-black surfaces, blue actions and red highlights.',
+    flat: true,
     themes: YOUTUBE_THEMES,
   },
+  {
+    id: 'flat-crm',
+    label: 'Flat CRM',
+    description: 'Violet actions, teal accents and colorful pipeline styles.',
+    flat: true,
+    previewActionFill: DEFAULT_BUTTON_FEEDBACK_BASE.flatCrm,
+    themes: FLAT_CRM_THEMES,
+  },
+  {
+    id: 'vivid-crm',
+    label: 'Vivid CRM',
+    description: 'Bright leaf green, lime accents, warm statuses and charcoal text.',
+    flat: true,
+    previewActionFill: DEFAULT_BUTTON_FEEDBACK_BASE.vividCrm,
+    themes: VIVID_CRM_THEMES,
+  },
+  {
+    id: 'marketplace',
+    label: 'Marketplace',
+    description: 'Cobalt purchase actions, warm offers and colorful inventory labels.',
+    flat: true,
+    previewActionFill: DEFAULT_BUTTON_FEEDBACK_BASE.marketplace,
+    themes: MARKETPLACE_THEMES,
+  },
 ];
+
+export const PROJECT_THEME_PRESETS: typeof ORIGINAL_PROJECT_THEME_PRESETS =
+  ORIGINAL_PROJECT_THEME_PRESETS.map((preset) => ({
+    ...preset,
+    themes: withGraphiteDarkSurfaces(preset.themes),
+  }));
+
+/** Refresh built-in appearances on open while retaining authored colors and styles. */
+export function upgradeProjectThemePreset(savedProject: WebRadProject): WebRadProject {
+  // A project that has switched presets can contain variants from several libraries.
+  if (savedProject.settings.themes.presetId !== undefined) return savedProject;
+  const crmUpgraded = upgradeFlatCrmDefaults(upgradeVividCrmDefaults(savedProject));
+  const project = upgradeDefaultButtonHover(crmUpgraded);
+  const current = project.settings.themes;
+  const original =
+    ORIGINAL_PROJECT_THEME_PRESETS.find(({ id }) =>
+      project.styles.some((style) => style.id.startsWith(`${project.id}:${id}-style:`)),
+    ) ??
+    ORIGINAL_PROJECT_THEME_PRESETS.find(({ themes }) =>
+      (['background', 'primary', 'accent'] as const).every(
+        (role) => themes.colors[role].light === current.colors[role].light.toLowerCase(),
+      ),
+    );
+  if (original === undefined) return project;
+
+  const surfaceRoles = ['background', 'surface', 'input'] as const;
+  const usesGraphite = surfaceRoles.some(
+    (role) => current.colors[role].dark.toLowerCase() === GRAPHITE_DARK_SURFACES[role],
+  );
+  const usesOriginalSurfaces = surfaceRoles.some(
+    (role) => current.colors[role].dark.toLowerCase() === original.themes.colors[role].dark,
+  );
+  const updated =
+    usesGraphite || !usesOriginalSurfaces
+      ? project
+      : {
+          ...project,
+          settings: {
+            ...project.settings,
+            themes: withGraphiteDarkSurfaces(current, original.themes),
+          },
+          styles: isCrmThemePreset(original.id)
+            ? upgradeCrmPanelDarkSurfaces(project, original.id, original.themes)
+            : project.styles,
+        };
+  return original.id === 'aurora' ? addAuroraStyleLibrary(updated) : updated;
+}
 
 function presetProperties(
   properties: ComponentStyleProperties,
@@ -393,10 +610,36 @@ export function applyProjectThemePreset(
   project: WebRadProject,
   presetId: ProjectThemePresetId,
 ): WebRadProject {
+  const themed = materializeThemePreset(project, getThemePreset(presetId));
+  return presetId === 'aurora' ? themed : parseProject(themed);
+}
+
+function getThemePreset(presetId: ProjectThemePresetId): (typeof PROJECT_THEME_PRESETS)[number] {
   const preset = PROJECT_THEME_PRESETS.find((entry) => entry.id === presetId);
   if (preset === undefined) throw new Error('Unknown project theme preset: ' + String(presetId));
-  if (presetId === 'aurora') return project;
+  return preset;
+}
+
+function materializeThemePreset<T extends Pick<WebRadProject, 'id' | 'settings' | 'styles'>>(
+  project: T,
+  preset: (typeof PROJECT_THEME_PRESETS)[number],
+): T {
+  const presetId = preset.id;
+  if (presetId === 'aurora') {
+    const styles = applyStrongerDefaultButtonHover(project.styles, project.settings.themes);
+    return addAuroraStyleLibrary(styles === project.styles ? project : { ...project, styles });
+  }
+  const crm = isCrmThemePreset(presetId);
+  const marketplace = presetId === 'marketplace';
   const styleForPreset = (style: ComponentStyleModel): ComponentStyleModel => {
+    const defaultStates =
+      style.preset !== 'default'
+        ? undefined
+        : crm
+          ? crmDefaultStyleStates(style.componentType, presetId === 'vivid-crm')
+          : marketplace
+            ? MARKETPLACE_DEFAULT_STATES[style.componentType]
+            : undefined;
     const overrides: Partial<
       Record<ResolvedThemeMode, Partial<Record<ComponentStyleStateName, ComponentStyleProperties>>>
     > = {};
@@ -412,19 +655,39 @@ export function applyProjectThemePreset(
         overrides[mode] = states;
       }
     }
-    return {
+    const presetStyle: ComponentStyleModel = {
       ...style,
       states: Object.fromEntries(
         COMPONENT_STYLE_STATE_NAMES.map((state) => [
           state,
-          presetProperties(style.states[state], presetId, style.componentType, state),
+          {
+            ...presetProperties(style.states[state], presetId, style.componentType, state),
+            ...defaultStates?.[state],
+          },
         ]),
       ) as ComponentStyleModel['states'],
       ...(Object.keys(overrides).length === 0 ? {} : { themeOverrides: overrides }),
     };
+    if (style.componentType !== 'WebButton' || style.preset !== 'default') return presetStyle;
+    if (presetId === 'flat-crm') {
+      return applyDefaultButtonLightHover(
+        applyFlatCrmDarkButtonPaint(presetStyle),
+        DEFAULT_BUTTON_LIGHT_HOVER.flatCrm,
+      );
+    }
+    return presetId === 'youtube'
+      ? applyDefaultButtonLightHover(presetStyle, DEFAULT_BUTTON_LIGHT_HOVER.youtube)
+      : presetStyle;
   };
   const styles = project.styles.map(styleForPreset);
-  return parseProject({
+  const additionalStyles = marketplace
+    ? createMarketplaceStyles(project.id, styles)
+    : crm
+      ? createCrmStyles(project.id, presetId, styles)
+      : presetId === 'youtube'
+        ? youtubeStyles(project.id, styles)
+        : [];
+  return {
     ...project,
     settings: {
       ...project.settings,
@@ -439,6 +702,117 @@ export function applyProjectThemePreset(
           }
         : {}),
     },
-    styles: presetId === 'youtube' ? [...styles, ...youtubeStyles(project.id, styles)] : styles,
+    styles: applyStrongerDefaultButtonHover([...styles, ...additionalStyles], preset.themes),
+  };
+}
+
+function remapPresetColors(value: unknown, aliases: ReadonlyMap<string, string>): unknown {
+  const id = customThemeColorId(value);
+  const alias = id === undefined ? undefined : aliases.get(id);
+  if (alias !== undefined) return customThemeColorReference(alias);
+  if (Array.isArray(value)) return value.map((entry) => remapPresetColors(entry, aliases));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, remapPresetColors(entry, aliases)]),
+  );
+}
+
+/** Apply a preset without replacing project documents or any existing style IDs. */
+export function switchProjectThemePreset(
+  project: WebRadProject,
+  presetId: ProjectThemePresetId,
+  replaceDefaultStyles: boolean,
+): WebRadProject {
+  const preset = getThemePreset(presetId);
+
+  const current = project.settings.themes;
+  const appearance = replaceDefaultStyles
+    ? materializeThemePreset(
+        {
+          id: project.id,
+          settings: { ...project.settings, themes: DEFAULT_PROJECT_THEMES },
+          styles: bindDefaultStylesToTheme(
+            createDefaultComponentStyles(project.id),
+            DEFAULT_PROJECT_THEMES,
+          ),
+        },
+        preset,
+      )
+    : undefined;
+  const presetThemes = appearance?.settings.themes ?? preset.themes;
+  const roleRefs = new Set(
+    Object.values(presetThemes.colors).flatMap(({ light, dark }) => [
+      customThemeColorId(light),
+      customThemeColorId(dark),
+    ]),
+  );
+  const customColors = new Map(current.customColors.map((color) => [color.id, color]));
+  const aliases = new Map<string, string>();
+  for (const color of presetThemes.customColors) {
+    if (appearance === undefined && !roleRefs.has(color.id)) continue;
+    let id = color.id;
+    let suffix = 0;
+    while (customColors.has(id)) {
+      const existing = customColors.get(id);
+      if (
+        existing !== undefined &&
+        existing.light.toLowerCase() === color.light.toLowerCase() &&
+        existing.dark.toLowerCase() === color.dark.toLowerCase()
+      ) {
+        break;
+      }
+      id = suffix === 0 ? `${presetId}-${color.id}` : `${presetId}-${color.id}-${suffix}`;
+      suffix += 1;
+    }
+    if (!customColors.has(id)) customColors.set(id, { ...color, id });
+    if (id !== color.id) aliases.set(color.id, id);
+  }
+  if (customColors.size > MAX_PROJECT_CUSTOM_THEME_COLORS) {
+    throw new Error(
+      `This preset would exceed the limit of ${MAX_PROJECT_CUSTOM_THEME_COLORS} custom theme colors.`,
+    );
+  }
+
+  const replaceColors = (style: ComponentStyleModel): unknown =>
+    aliases.size === 0 ? style : remapPresetColors(style, aliases);
+  const styleIds = new Set(project.styles.map(({ id }) => id));
+  const styleNames = new Set(project.styles.map(({ name }) => portableFileNameKey(name)));
+  const defaults = new Map(
+    appearance?.styles
+      .filter(({ preset }) => preset === 'default')
+      .map((style) => [style.componentType, style] as const),
+  );
+  const styles = project.styles.map((style) => {
+    const replacement = style.preset === 'default' ? defaults.get(style.componentType) : undefined;
+    return replacement === undefined
+      ? style
+      : replaceColors({ ...replacement, id: style.id, name: style.name });
+  });
+  for (const style of appearance?.styles ?? []) {
+    if (style.preset === 'default' || styleIds.has(style.id)) continue;
+    let name = style.name;
+    if (styleNames.has(portableFileNameKey(name))) {
+      const base = `${name} (${preset.label})`;
+      name = base;
+      for (let suffix = 2; styleNames.has(portableFileNameKey(name)); suffix += 1) {
+        name = `${base} ${suffix}`;
+      }
+    }
+    styleNames.add(portableFileNameKey(name));
+    styles.push(replaceColors({ ...style, name }));
+  }
+
+  return parseProject({
+    ...project,
+    styles,
+    settings: {
+      ...project.settings,
+      themes: {
+        ...current,
+        presetId,
+        colors: remapPresetColors(presetThemes.colors, aliases),
+        customColors: [...customColors.values()],
+      },
+    },
   });
 }

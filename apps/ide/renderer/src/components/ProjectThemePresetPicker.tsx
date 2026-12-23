@@ -2,7 +2,7 @@ import { PROJECT_THEME_PRESETS, type ProjectThemePresetId } from '@webrad/projec
 import type { ReactElement } from 'react';
 
 interface ProjectThemePresetPickerProps {
-  readonly value: ProjectThemePresetId;
+  readonly value: ProjectThemePresetId | '';
   readonly disabled: boolean;
   readonly onChange: (value: ProjectThemePresetId) => void;
 }
@@ -13,7 +13,6 @@ export function ProjectThemePresetPicker({
   onChange,
 }: ProjectThemePresetPickerProps): ReactElement {
   const preset = PROJECT_THEME_PRESETS.find((entry) => entry.id === value);
-  const flat = value === 'flat' || value === 'webrad' || value === 'youtube';
 
   return (
     <div className="wr-project-theme-picker">
@@ -30,6 +29,11 @@ export function ProjectThemePresetPicker({
             if (selected !== undefined) onChange(selected.id);
           }}
         >
+          {value === '' && (
+            <option value="" disabled>
+              Select a preset
+            </option>
+          )}
           {PROJECT_THEME_PRESETS.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.label}
@@ -41,15 +45,17 @@ export function ProjectThemePresetPicker({
         <div className="wr-project-theme-preview" aria-hidden="true" data-theme={value}>
           {(['light', 'dark'] as const).map((mode) => {
             const colors = preset.themes.colors;
+            const actionFill = preset.previewActionFill?.[mode] ?? colors.primary[mode];
             return (
               <span
                 key={mode}
                 className="wr-project-theme-sample"
                 style={{
                   color: colors.text[mode],
-                  background: flat
-                    ? colors.background[mode]
-                    : `linear-gradient(135deg, ${colors.background[mode]}, ${colors['background-end'][mode]})`,
+                  background:
+                    preset.flat || colors.background[mode] === colors['background-end'][mode]
+                      ? colors.background[mode]
+                      : `linear-gradient(135deg, ${colors.background[mode]}, ${colors['background-end'][mode]})`,
                 }}
               >
                 <small>{mode === 'light' ? 'Light' : 'Dark'}</small>
@@ -58,10 +64,10 @@ export function ProjectThemePresetPicker({
                   style={{
                     background: colors.surface[mode],
                     borderColor: colors.border[mode],
-                    boxShadow: flat ? 'none' : '0 3px 8px #00000012',
+                    boxShadow: preset.flat ? 'none' : '0 3px 8px #00000012',
                   }}
                 >
-                  <i style={{ background: colors.primary[mode] }} />
+                  <i style={{ background: actionFill }} />
                   <i style={{ background: colors.accent[mode] }} />
                   <i style={{ background: colors.success[mode] }} />
                 </span>

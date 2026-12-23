@@ -3364,6 +3364,10 @@ export function App(): ReactElement {
           projectController.updateThemes(themes, linkDefaults);
           addOutput('PROJECT', 'Updated application themes.');
         }}
+        onApplyThemePreset={(presetId, replaceDefaults) => {
+          projectController.applyThemePreset(presetId, replaceDefaults);
+          addOutput('PROJECT', 'Applied an application theme preset.');
+        }}
         styles={project?.styles ?? []}
         selectedComponentType={styleComponentType}
         onSelectComponentType={setStyleComponentType}

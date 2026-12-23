@@ -11,6 +11,7 @@ import {
   type ComponentStyleStateName,
   DEFAULT_PROJECT_THEMES,
   projectThemeCss,
+  type ProjectThemePresetId,
   type ProjectThemeSettings,
   type ResolvedThemeMode,
 } from '@webrad/project-model';
@@ -93,6 +94,7 @@ interface StylesWorkspaceProps {
   readonly previewTheme?: ResolvedThemeMode;
   readonly onPreviewThemeChange?: (mode: ResolvedThemeMode) => void;
   readonly onUpdateThemes?: (themes: ProjectThemeSettings, linkDefaults: boolean) => void;
+  readonly onApplyThemePreset?: (presetId: ProjectThemePresetId, replaceDefaults: boolean) => void;
   readonly styles: readonly ComponentStyleModel[];
   readonly selectedComponentType?: string;
   readonly onSelectComponentType?: (type: string) => void;
@@ -211,6 +213,7 @@ export function StylesWorkspace({
   previewTheme: controlledPreviewTheme,
   onPreviewThemeChange,
   onUpdateThemes,
+  onApplyThemePreset,
   styles,
   selectedComponentType,
   onSelectComponentType,
@@ -454,6 +457,7 @@ export function StylesWorkspace({
               <StylesThemesPanel
                 themes={themes}
                 onSave={onUpdateThemes}
+                onApplyPreset={onApplyThemePreset}
                 onClose={() => setEditingThemes(false)}
               />
             ) : selectedStyle === undefined ? (

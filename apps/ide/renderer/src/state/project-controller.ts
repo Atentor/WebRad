@@ -28,6 +28,7 @@ import {
   renameReusableElement as renameReusableElementInProject,
   updateProjectSettings as updateSettingsInProject,
   updateComponentStyle,
+  switchProjectThemePreset,
   updatePage as updateProjectPage,
   updateReusableElement as updateProjectReusableElement,
   type ComponentStyleModel,
@@ -417,6 +418,12 @@ export class ProjectController {
         scrollbar: bindScrollbarColorsToTheme(project.settings.scrollbar),
       },
     });
+  }
+
+  public applyThemePreset(presetId: ProjectThemePresetId, replaceDefaults: boolean): void {
+    this.replaceProject(
+      switchProjectThemePreset(this.#requireProject(), presetId, replaceDefaults),
+    );
   }
 
   public removeStyle(styleId: string): void {

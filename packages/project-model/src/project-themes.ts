@@ -10,6 +10,7 @@ import {
   type ThemeRuntimeConfiguration,
 } from '@webrad/runtime/theme';
 import { paletteColorId } from '@webrad/runtime/visual';
+import type { ProjectThemePresetId } from './theme-preset-ids.js';
 import type {
   ComponentStyleModel,
   ComponentStyleProperties,
@@ -35,14 +36,56 @@ export interface ProjectCustomThemeColor extends ProjectThemeColor {
   readonly name: string;
 }
 export interface ProjectThemeSettings {
+  /** Last preset applied in an existing project. Its colors and styles remain editable. */
+  readonly presetId?: ProjectThemePresetId;
   readonly initialMode: ThemeMode;
   readonly rememberChoice: boolean;
   readonly colors: Readonly<Record<ThemeColorName, ProjectThemeColor>>;
   readonly customColors: readonly ProjectCustomThemeColor[];
 }
 
+export const MAX_PROJECT_CUSTOM_THEME_COLORS = 100;
+
 const color = (light: string, dark: string): ProjectThemeColor => Object.freeze({ light, dark });
-export const DEFAULT_PROJECT_THEMES: ProjectThemeSettings = Object.freeze({
+export const GRAPHITE_DARK_SURFACES = {
+  background: '#17181b',
+  'background-end': '#17181b',
+  surface: '#222326',
+  'surface-end': '#292a2e',
+  input: '#1d1f23',
+  'input-end': '#1d1f23',
+  border: '#3b3d42',
+  overlay: '#111216',
+  'scrollbar-track': '#17181b',
+  'media-background': '#111216',
+  'media-background-end': '#111216',
+} as const satisfies Partial<Record<ThemeColorName, string>>;
+
+/** Neutral structural surfaces leave accent roles available to controls and status labels. */
+export function withGraphiteDarkSurfaces(
+  themes: ProjectThemeSettings,
+  original?: ProjectThemeSettings,
+): ProjectThemeSettings {
+  const colors = { ...themes.colors };
+  let changed = false;
+  for (const role of Object.keys(
+    GRAPHITE_DARK_SURFACES,
+  ) as (keyof typeof GRAPHITE_DARK_SURFACES)[]) {
+    const current = themes.colors[role];
+    const graphite = GRAPHITE_DARK_SURFACES[role];
+    if (
+      current.dark === graphite ||
+      (original !== undefined && current.dark.toLowerCase() !== original.colors[role].dark)
+    ) {
+      continue;
+    }
+    colors[role] = color(current.light, graphite);
+    changed = true;
+  }
+  return changed ? { ...themes, colors: Object.freeze(colors) } : themes;
+}
+
+export const ORIGINAL_AURORA_THEMES: ProjectThemeSettings = Object.freeze({
   initialMode: 'light',
   rememberChoice: true,
   customColors: Object.freeze([]),
@@ -84,6 +127,10 @@ export const DEFAULT_PROJECT_THEMES: ProjectThemeSettings = Object.freeze({
     'on-media': color('#ffffff', '#ffffff'),
   }),
 });
+
+export const DEFAULT_PROJECT_THEMES: ProjectThemeSettings = Object.freeze(
+  withGraphiteDarkSurfaces(ORIGINAL_AURORA_THEMES),
+);
 
 export function resolveProjectColor(
   value: string,

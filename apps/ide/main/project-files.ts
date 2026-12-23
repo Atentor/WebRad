@@ -19,6 +19,7 @@ import {
   projectToManifest,
   serializePage,
   serializeProjectManifest,
+  upgradeProjectThemePreset,
   type PageModel,
   type ProjectManifest,
   type ReusableElementModel,
@@ -860,7 +861,7 @@ async function loadProjectFilesUnlocked(
       'utf8',
     );
   }
-  let project = assembleProject(manifest, pages);
+  let project = upgradeProjectThemePreset(assembleProject(manifest, pages));
   if (project.packages !== undefined) {
     project = {
       ...project,

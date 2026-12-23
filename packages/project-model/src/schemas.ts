@@ -1,6 +1,7 @@
 import { materializeEntryPage } from './entry-page.js';
 import { PageParametersSchema } from './page-parameters.js';
 import { ProjectPackagesSchema } from './packages.js';
+import { PROJECT_THEME_PRESET_IDS } from './theme-preset-ids.js';
 import { parseWebLoginConfiguration } from '@webrad/runtime/login-model';
 import { STYLE_RADIUS_PRESETS } from '@webrad/runtime/visual';
 import { validateLoginStyleReferences } from './login-styles.js';
@@ -23,6 +24,7 @@ import { validateMenuDefinitions } from './menu-definitions.js';
 import { bindStyleColorsToPalette, paletteColorId } from './color-palette.js';
 import {
   DEFAULT_PROJECT_THEMES,
+  MAX_PROJECT_CUSTOM_THEME_COLORS,
   THEME_COLOR_NAMES,
   themeColorId,
   customThemeColorId,
@@ -915,6 +917,7 @@ const paletteLinkedColorSchema = z
 
 export const ProjectThemeSettingsSchema: z.ZodType<ProjectThemeSettings> = z
   .object({
+    presetId: z.enum(PROJECT_THEME_PRESET_IDS).optional(),
     initialMode: z.enum(['light', 'dark', 'system']),
     rememberChoice: z.boolean(),
     customColors: z
@@ -928,7 +931,10 @@ export const ProjectThemeSettingsSchema: z.ZodType<ProjectThemeSettings> = z
           })
           .strict(),
       )
-      .max(100, 'Use up to 100 custom theme colors.')
+      .max(
+        MAX_PROJECT_CUSTOM_THEME_COLORS,
+        `Use up to ${MAX_PROJECT_CUSTOM_THEME_COLORS} custom theme colors.`,
+      )
       .superRefine((colors, context) => {
         const ids = new Set<string>();
         colors.forEach((entry, index) => {

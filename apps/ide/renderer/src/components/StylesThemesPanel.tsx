@@ -4,6 +4,7 @@ import {
   THEME_COLOR_NAMES,
   ProjectThemeSettingsSchema,
   resolveProjectColor,
+  type ProjectThemePresetId,
   type ProjectThemeSettings,
   type ProjectThemeColor,
   type ThemeColorName,
@@ -11,21 +12,27 @@ import {
 } from '@webrad/project-model';
 import { ProjectThemeContext } from '../project-theme';
 import { ColorInput } from './ColorInput';
+import { ProjectThemePresetPicker } from './ProjectThemePresetPicker';
 
 interface StylesThemesPanelProps {
   readonly themes: ProjectThemeSettings;
   readonly onSave: (themes: ProjectThemeSettings, linkDefaults: boolean) => void;
+  readonly onApplyPreset?: (presetId: ProjectThemePresetId, replaceDefaults: boolean) => void;
   readonly onClose: () => void;
 }
 
 export function StylesThemesPanel({
   themes,
   onSave,
+  onApplyPreset,
   onClose,
 }: StylesThemesPanelProps): ReactElement {
   const [draft, setDraft] = useState(themes);
   const [error, setError] = useState<string | null>(null);
   const [linkDefaults, setLinkDefaults] = useState(false);
+  const [choosingPreset, setChoosingPreset] = useState(false);
+  const [presetId, setPresetId] = useState<ProjectThemePresetId | ''>('');
+  const [replaceDefaults, setReplaceDefaults] = useState(true);
   const [fixed, setFixed] = useState(
     () =>
       new Set(
@@ -93,9 +100,89 @@ export function StylesThemesPanel({
       setError(cause instanceof Error ? cause.message : 'Themes could not be saved.');
     }
   };
+
+  if (choosingPreset && onApplyPreset !== undefined) {
+    return (
+      <section className="wr-styles-themes-panel" aria-label="Change theme preset">
+        <h2>Change theme preset</h2>
+        <p>
+          The preset replaces the built-in Light and Dark colors. Custom colors and styles are kept.
+        </p>
+        <ProjectThemePresetPicker
+          value={presetId}
+          disabled={false}
+          onChange={(value) => {
+            setPresetId(value);
+            setError(null);
+          }}
+        />
+        <div className="wr-themes-options">
+          <label>
+            <input
+              type="checkbox"
+              checked={replaceDefaults}
+              onChange={(event) => {
+                setReplaceDefaults(event.currentTarget.checked);
+                setError(null);
+              }}
+            />
+            Replace Default styles and add preset variants
+          </label>
+        </div>
+        {(draft !== themes || linkDefaults) && (
+          <p>Applying a preset discards unsaved edits in the color editor.</p>
+        )}
+        {error !== null && <p role="alert">{error}</p>}
+        <div className="wr-styles-theme-actions">
+          <button
+            type="button"
+            onClick={() => {
+              setChoosingPreset(false);
+              setError(null);
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={presetId === ''}
+            onClick={() => {
+              if (presetId === '') return;
+              try {
+                onApplyPreset(presetId, replaceDefaults);
+                onClose();
+              } catch (cause) {
+                setError(
+                  cause instanceof Error ? cause.message : 'The preset could not be applied.',
+                );
+              }
+            }}
+          >
+            Apply preset
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="wr-styles-themes-panel" aria-label="Project themes">
-      <h2>Themes</h2>
+      <div className="wr-themes-options">
+        <h2>Themes</h2>
+        {onApplyPreset !== undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              setChoosingPreset(true);
+              setPresetId('');
+              setReplaceDefaults(true);
+              setError(null);
+            }}
+          >
+            Change preset…
+          </button>
+        )}
+      </div>
       <p>
         Manage all project colors here. Use different Light and Dark values, or the same color in
         both themes.

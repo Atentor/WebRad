@@ -405,11 +405,20 @@ not rewrite saved styles. See [Project fonts](fonts.md).
 
 `settings.themes` is the single color source in format 2: `{ initialMode: 'light' | 'dark' | 'system', rememberChoice: boolean, colors, customColors }`. `colors` contains every role in `THEME_COLOR_NAMES`, each with `{ light, dark }` values accepting six- or eight-digit hexadecimal colors (`#RRGGBB` or `#RRGGBBAA`) or custom color references. Semantic references use `var(--wr-theme-<role>)`. Roles cannot reference other roles, preventing cycles.
 
+The optional `settings.themes.presetId` records the last built-in preset applied
+to an existing project. It prevents earlier preset migrations from inferring
+the active appearance from retained variant IDs. The saved `colors`,
+`customColors`, and `styles` remain the source of the rendered appearance.
+
 `customColors` contains up to 100 `{ id, name, light, dark }` entries. IDs are unique stable lowercase slugs (up to 64 characters), names contain 1–40 characters, and both values are six- or eight-digit hexadecimal colors. **Styles > Themes** edits semantic and custom colors together with Save/Cancel. **Same** writes identical values for fixed colors; otherwise Light and Dark are independent. The shared picker writes `var(--wr-theme-custom-<id>)`. Renaming or reordering preserves links; literal edits unlink individual fields. New projects have semantic Default styles; Aurora and Flat start without custom colors, while Prism includes adaptive Coral, Mint and Sunshine colors. Restore Aurora resets semantic roles without replacing custom colors.
 
 Legacy `settings.colorPalette` lists of up to ten `{ id, name, color }` entries are consumed on loading and moved to `settings.themes.customColors`, preserving IDs/names with `light = dark = color`. The old property is omitted when saving. Existing `var(--wr-palette-<id>)` references remain supported through aliases to the migrated custom theme variables, including in authored TypeScript. A project with neither Themes nor a palette materializes the legacy Aurora entries and semantic defaults. Invalid legacy entries, duplicate identities, and the obsolete string-array shape are rejected. Missing Themes defaults to initial Light with remembering enabled; saved styles are preserved.
 
 Theme settings and references are retained by serialization, manifests, assembly and settings updates. Aggregate and manifest validation reject missing custom identities across styles, theme values, scrollbars, pages and reusable definitions. Removing a fixed custom color detaches links at its last saved value. Theme-specific fields detach to their corresponding value; removal of an adaptive color still used by a shared field is rejected atomically to preserve both appearances. Designer, Styles and compiled applications use the same CSS variables; generated applications require no Designer or Electron dependency. Project format remains 2.
+
+When the IDE opens an existing project, it applies eligible updates to built-in
+theme presets after assembling the saved model. An explicitly applied preset is
+recorded in the theme settings and its saved appearance is loaded as configured.
 
 Styles may persist optional `themeOverrides: { light?: { base?, hover?, focus?, active?, disabled? }, dark?: { base?, hover?, focus?, active?, disabled? } }`. Every supplied state uses the same property schema, component applicability and mutually exclusive paint rules as Shared `states`. Overrides merge per property before CSS generation; clearing an override inherits Shared. IDs and bindings remain stable. New projects opt into semantic Default colors, while conversion of saved Default styles and scrollbars is an explicit Themes save option. See [Application themes](themes.md).
 

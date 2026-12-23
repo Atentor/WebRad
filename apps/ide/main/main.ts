@@ -2,10 +2,15 @@ import { runToastSmoke } from './toast-smoke';
 import { runMessageDialogInspectorSmoke } from './message-dialog-smoke';
 import { runCrudToolbarInspectorSmoke } from './crud-toolbar-smoke';
 import { runCodexPanelSmoke } from './codex-panel-smoke';
-import { createProjectFromTemplate } from '@webrad/component-registry';
+import { createProjectFromTemplate, defaultComponentRegistry } from '@webrad/component-registry';
 import { parseWebFloatingMenuConfiguration } from '@webrad/runtime/floating-menu-model';
 import { parseWebMenuConfiguration } from '@webrad/runtime/menu-model';
-import { ChartsConfigurationSchema, YOUTUBE_STYLE_NAMES } from '@webrad/project-model';
+import {
+  addComponent,
+  ChartsConfigurationSchema,
+  findDefaultComponentStyle,
+  YOUTUBE_STYLE_NAMES,
+} from '@webrad/project-model';
 import { createUpdateSmokeService, runUpdateSmoke } from './update-smoke';
 import { createApplicationUpdates, scheduleUpdateChecks } from './application-updates';
 import { registerUpdateIpc } from './update-ipc';
@@ -58,7 +63,7 @@ import { installPreviewExternalLinks } from './preview-external-links';
 import { previewRouteScript } from '../shared/preview-route';
 import { closeRendererServer, publishRenderer } from './renderer-server';
 import { installReportPreviewWindows } from './report-preview-windows';
-import { createProjectFiles, loadProjectFiles } from './project-files';
+import { createProjectFiles, loadProjectFiles, saveProjectFiles } from './project-files';
 import { LastProjectStore } from './last-project';
 import { installDirtyGuard, registerIpcHandlers } from './project-ipc';
 import { ProjectOpenRequests, projectPathFromArguments } from './project-open-requests';
@@ -81,7 +86,7 @@ import { profileMenuSmoke } from './smoke-cpu-profile';
 import { runIdeIconsSmoke } from './ide-icons-smoke';
 import { runWorkbenchResizeSmoke } from './workbench-resize-smoke';
 import { confirmInspectorDrafts, setInspectorLayoutOption } from './smoke-inspector-drafts';
-import { runStylesWorkspaceSmoke } from './styles-smoke';
+import { applyFlatCrmInStylesSmoke, runStylesWorkspaceSmoke } from './styles-smoke';
 import { runPopupLayoutSmoke } from './popup-smoke';
 import { runBugReportSmoke } from './bug-report-smoke';
 import { runApiClientBrowserSmoke, runApiClientDesignerSmoke } from './api-client-smoke';
@@ -90,7 +95,13 @@ import {
   runEmptyEventCleanupSmoke,
   runTypedKeyboardInteractionSmoke,
 } from './monaco-workspace-smoke';
-import { captureDesignerButtonStyle, assertPreviewButtonStyle } from './component-style-smoke';
+import {
+  assertAuroraStyleLibrary,
+  assertDefaultButtonHover,
+  assertDesignerDefaultButtonHover,
+  assertPreviewButtonStyle,
+  captureDesignerButtonStyle,
+} from './component-style-smoke';
 import type { WebRadBridge } from '../shared/contracts';
 import { trackSmokeRendererHealth } from './smoke-renderer-health';
 import { projectExplorerRowExpression } from './project-explorer-smoke';
@@ -1516,7 +1527,34 @@ async function runDesktopProjectSmoke(window: BrowserWindow, originalPath: strin
   const document = await createProjectFiles(
     path.join(fixtureRoot, 'Desktop Project'),
     desktopProjectSmokeName,
+    'blank',
+    'vivid-crm',
   );
+  const page = document.project.pages.find(({ id }) => id === document.project.entryPage);
+  const defaultButton = findDefaultComponentStyle(document.project.styles, 'WebButton');
+  if (page === undefined || defaultButton === undefined)
+    throw new Error('The Desktop Project is missing its entry page or Default Button style.');
+  const hoverButton = defaultComponentRegistry.createComponent('WebButton', {
+    name: 'HoverButton',
+    parentId: page.rootComponentId,
+    x: 64,
+    y: 48,
+    width: 168,
+    height: 44,
+    props: { caption: 'Hover example' },
+  });
+  await saveProjectFiles({
+    rootPath: document.rootPath,
+    userSources: document.userSources,
+    project: {
+      ...document.project,
+      pages: document.project.pages.map((item) =>
+        item.id === page.id
+          ? addComponent(item, { ...hoverButton, styleId: defaultButton.id })
+          : item,
+      ),
+    },
+  });
   const profile = path.join(fixtureRoot, 'startup-document-profile');
   const logPath = path.join(profile, 'startup-document.log');
   const lastProject = new LastProjectStore(profile);
@@ -1557,7 +1595,53 @@ async function runDesktopProjectSmoke(window: BrowserWindow, originalPath: strin
     timeout: 10_000,
   });
   await waitForDesktopSmokeProject(window, 'the project forwarded by a second WebRAD process');
-  window.webContents.send('webrad:menu-command', 'file.closeProject');
+  try {
+    const hover = await assertDesignerDefaultButtonHover(
+      window,
+      hoverButton.id,
+      defaultButton,
+      document.project.settings.themes,
+      (expression, description, isReady) =>
+        waitForRendererResult(window, expression, description, isReady),
+    );
+    smokeLog(`renderer Designer Default Button hover passed: ${JSON.stringify(hover)}`);
+    const beforeSwitch = await loadProjectFiles(document.projectFilePath);
+    await applyFlatCrmInStylesSmoke(window);
+    const afterSwitch = await loadProjectFiles(document.projectFilePath);
+    const beforeTheme = beforeSwitch.project.settings.themes;
+    const afterTheme = afterSwitch.project.settings.themes;
+    const afterButton = findDefaultComponentStyle(afterSwitch.project.styles, 'WebButton');
+    const savedStyles = new Map(afterSwitch.project.styles.map((style) => [style.id, style]));
+    const savedColors = new Map(afterTheme.customColors.map((color) => [color.id, color]));
+    if (
+      afterTheme.presetId !== 'flat-crm' ||
+      afterTheme.initialMode !== beforeTheme.initialMode ||
+      afterTheme.rememberChoice !== beforeTheme.rememberChoice ||
+      afterButton === undefined ||
+      afterButton.id !== defaultButton.id ||
+      JSON.stringify(afterButton.states) === JSON.stringify(defaultButton.states) ||
+      !savedColors.has('flat-crm-crm-toggle-track') ||
+      beforeTheme.customColors.some(
+        (color) => JSON.stringify(savedColors.get(color.id)) !== JSON.stringify(color),
+      ) ||
+      beforeSwitch.project.styles.some(
+        (style) =>
+          style.preset !== 'default' &&
+          JSON.stringify(savedStyles.get(style.id)) !== JSON.stringify(style),
+      ) ||
+      JSON.stringify(afterSwitch.project.pages) !== JSON.stringify(beforeSwitch.project.pages) ||
+      JSON.stringify(afterSwitch.userSources) !== JSON.stringify(beforeSwitch.userSources)
+    ) {
+      throw new Error(
+        'The saved theme switch did not preserve the fixture documents, styles or colors.',
+      );
+    }
+    smokeLog(
+      'renderer existing project theme switch passed: cancel, palette only, preset styles and saved bindings',
+    );
+  } finally {
+    window.webContents.send('webrad:menu-command', 'file.closeProject');
+  }
   await waitForRendererResult(
     window,
     `document.querySelector('.wr-welcome-action[aria-label="Open Project"]') !== null`,
@@ -1882,7 +1966,10 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
             'RestGO accounts', 'reusable menus'].every(text => templateText.includes(text)),
         combobox: theme instanceof HTMLSelectElement &&
           theme.labels[0]?.querySelector('span')?.textContent === 'Application theme' &&
-          themeValues.join(',') === 'aurora,prism,flat,webrad,youtube' && theme.value === 'aurora',
+          themeValues.join(',') === 'aurora,prism,flat,webrad,youtube,flat-crm,vivid-crm,marketplace' && theme.value === 'aurora' &&
+          [...theme.options].find(option => option.value === 'flat-crm')?.textContent === 'Flat CRM' &&
+          [...theme.options].find(option => option.value === 'vivid-crm')?.textContent === 'Vivid CRM' &&
+          [...theme.options].find(option => option.value === 'marketplace')?.textContent === 'Marketplace',
         previews: dialog.querySelectorAll('.wr-project-theme-sample').length === 2 &&
           dialog.querySelectorAll('.wr-project-template-preview[data-theme="aurora"]').length === 2,
         viewport: bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 &&
@@ -2029,9 +2116,37 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     throw new Error('Examples & Tutorial did not wire its Floating Menu anchor and page links.');
   }
   smokeLog('renderer Aurora Floating Menu example passed: anchor button and project page link');
-  for (const themeId of ['prism', 'flat', 'webrad', 'youtube', 'aurora'] as const) {
+  for (const themeId of [
+    'prism',
+    'flat',
+    'webrad',
+    'youtube',
+    'flat-crm',
+    'vivid-crm',
+    'marketplace',
+    'aurora',
+  ] as const) {
+    const crm = themeId === 'flat-crm' || themeId === 'vivid-crm';
     for (const templateId of ['blank', 'aurora-workspace'] as const) {
       const project = createProjectFromTemplate('AlignmentSmoke', templateId, themeId).project;
+      if (themeId === 'aurora')
+        assertAuroraStyleLibrary(project, templateId === 'aurora-workspace');
+      const { colors: themeColors } = project.settings.themes;
+      if (
+        themeColors.background.dark !== '#17181b' ||
+        themeColors['background-end'].dark !== '#17181b' ||
+        themeColors.surface.dark !== '#222326' ||
+        themeColors['surface-end'].dark !== '#292a2e' ||
+        themeColors.input.dark !== '#1d1f23' ||
+        themeColors['input-end'].dark !== '#1d1f23' ||
+        themeColors.border.dark !== '#3b3d42' ||
+        themeColors.overlay.dark !== '#111216' ||
+        themeColors['media-background'].dark !== '#111216' ||
+        themeColors['media-background-end'].dark !== '#111216' ||
+        themeColors['scrollbar-track'].dark !== '#17181b'
+      ) {
+        throw new Error(`${themeId}/${templateId} must use the shared Dark graphite surfaces.`);
+      }
       const button = project.styles.find(
         (style) => style.componentType === 'WebButton' && style.preset === 'default',
       );
@@ -2061,6 +2176,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
       ) {
         throw new Error('All themes must keep normal button text and 22px icons.');
       }
+      assertDefaultButtonHover(button, project.settings.themes, themeId, templateId);
       if (
         themeId === 'prism' &&
         (project.settings.themes.colors['primary-hover'].light !== '#8b5cf6' ||
@@ -2098,8 +2214,6 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
         );
         if (
           colors.background.light !== '#ffffff' ||
-          colors.background.dark !== '#0f0f0f' ||
-          colors.surface.dark !== '#272727' ||
           colors.primary.light !== '#065fd4' ||
           colors.primary.dark !== '#3ea6ff' ||
           buttonFills.some((fill) => fill === undefined) ||
@@ -2143,21 +2257,302 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
           }
         }
       }
+      if (crm) {
+        const variants = new Map(
+          project.styles
+            .filter((style) => style.preset === undefined)
+            .map((style) => [style.name, style] as const),
+        );
+        for (const [name, componentType] of [
+          ['Button Outline', 'WebButton'],
+          ['Button Quiet', 'WebButton'],
+          ['Button Destructive', 'WebButton'],
+          ['Panel Accent', 'WebPanel'],
+          ['Panel Success', 'WebPanel'],
+          ['Panel Warning', 'WebPanel'],
+          ['Label New', 'WebLabel'],
+          ['Label Won', 'WebLabel'],
+          ['Label Pending', 'WebLabel'],
+          ['Label Lost', 'WebLabel'],
+        ] as const) {
+          if (variants.get(name)?.componentType !== componentType) {
+            throw new Error(`${themeId} must seed an editable ${name} style for ${componentType}.`);
+          }
+        }
+        for (const [name, tint] of [
+          ['Panel Accent', 'accent'],
+          ['Panel Success', 'success'],
+          ['Panel Warning', 'warning'],
+        ] as const) {
+          const panel = variants.get(name);
+          if (
+            panel?.states.base.backgroundColor !== `var(--wr-theme-custom-crm-${tint}-surface)` ||
+            panel.themeOverrides?.dark?.base?.backgroundColor !== 'var(--wr-theme-surface-end)'
+          ) {
+            throw new Error(
+              `${themeId} ${name} must use its Light tint and the raised Dark surface.`,
+            );
+          }
+        }
+        for (const [name, tint, flatColor, vividColor] of [
+          ['Label Won', 'success', '#1a3a35', '#1e4130'],
+          ['Label Pending', 'warning', '#3d3027', '#493723'],
+          ['Label Lost', 'danger', '#44243a', '#462737'],
+        ] as const) {
+          const label = variants.get(name);
+          const tintId = `crm-${tint}-surface`;
+          const color = project.settings.themes.customColors.find((entry) => entry.id === tintId);
+          if (
+            label?.states.base.backgroundColor !== `var(--wr-theme-custom-${tintId})` ||
+            color?.dark !== (themeId === 'flat-crm' ? flatColor : vividColor)
+          ) {
+            throw new Error(`${themeId} ${name} must retain its Dark status tint.`);
+          }
+        }
+        const outline = variants.get('Button Outline');
+        const outlineRing = outline?.states.focus.ringWidth;
+        const buttonFills = [button.states.base, button.states.hover, button.states.active].map(
+          (state) => state.backgroundColor,
+        );
+        const { colors, customColors } = project.settings.themes;
+        if (
+          buttonFills.some((fill) => fill === undefined || fill === 'transparent') ||
+          new Set(buttonFills).size !== 3 ||
+          button.states.base.backgroundGradient !== undefined ||
+          button.states.base.buttonIconColor !== undefined ||
+          outline?.states.base.backgroundColor !== 'transparent' ||
+          outline.states.base.borderColor !== 'var(--wr-theme-primary)' ||
+          outline.states.focus.ringColor === undefined ||
+          typeof outlineRing !== 'object' ||
+          !('value' in outlineRing) ||
+          outlineRing.value <= 0
+        ) {
+          throw new Error(
+            `${themeId} must have distinct filled action states and an outline focus ring.`,
+          );
+        }
+        if (themeId === 'vivid-crm') {
+          const actionFill = customColors.find((color) => color.id === 'crm-action-fill');
+          const actionInk = customColors.find((color) => color.id === 'crm-action-ink');
+          if (
+            colors.text.light !== '#323c32' ||
+            colors.heading.light !== '#323c32' ||
+            colors['text-muted'].light !== '#5a645a' ||
+            actionFill?.light !== '#33820d' ||
+            actionFill.dark !== '#357d26' ||
+            actionInk?.light !== '#ffffff' ||
+            actionInk.dark !== '#ffffff' ||
+            button.states.base.textColor !== 'var(--wr-theme-custom-crm-action-ink)' ||
+            buttonFills[0] !== 'var(--wr-theme-custom-crm-action-fill)' ||
+            buttonFills[1] !== 'var(--wr-theme-custom-crm-action-hover)' ||
+            buttonFills[2] !== 'var(--wr-theme-custom-crm-action-pressed)'
+          ) {
+            throw new Error(
+              'Vivid CRM must keep neutral Light text and white button captions and icons.',
+            );
+          }
+        } else {
+          const darkButton = button.themeOverrides?.dark;
+          if (
+            colors.primary.light !== '#5b3bd9' ||
+            colors.primary.dark !== '#b8a7ff' ||
+            colors['on-primary'].light !== '#ffffff' ||
+            colors['on-primary'].dark !== '#201644' ||
+            button.states.base.textColor !== 'var(--wr-theme-on-primary)' ||
+            buttonFills[0] !== 'var(--wr-theme-primary)' ||
+            darkButton?.base?.textColor !== '#ffffff' ||
+            darkButton.base.buttonIconColor !== undefined ||
+            darkButton.base.backgroundColor !== '#5d41c4' ||
+            darkButton.base.borderColor !== darkButton.base.backgroundColor ||
+            darkButton.hover?.backgroundColor !== '#7f5ee7' ||
+            darkButton.hover.borderColor !== darkButton.hover.backgroundColor ||
+            darkButton.active?.backgroundColor !== '#5638bd' ||
+            darkButton.active.borderColor !== darkButton.active.backgroundColor
+          ) {
+            throw new Error(
+              'Flat CRM must keep white button captions and icons with violet Dark action fills.',
+            );
+          }
+        }
+        const softIcon = variants.get('Icon Soft');
+        const [softLight, softDark] =
+          themeId === 'vivid-crm' ? ['#e9f6de', '#263b25'] : ['#eeebff', '#28234a'];
+        if (
+          softIcon?.componentType !== 'WebIcon' ||
+          softIcon.states.base.backgroundColor !== 'var(--wr-theme-surface-muted)' ||
+          softIcon.states.base.textColor !== 'var(--wr-theme-primary)' ||
+          colors['surface-muted'].light !== softLight ||
+          colors['surface-muted'].dark !== softDark
+        ) {
+          throw new Error(`${themeId} must seed Icon Soft with its palette-linked fill and glyph.`);
+        }
+        const { borderRadius, paddingTop, paddingRight, paddingBottom, paddingLeft } =
+          softIcon.states.base;
+        for (const [length, pixels] of [
+          [borderRadius, 8],
+          [paddingTop, 6],
+          [paddingRight, 6],
+          [paddingBottom, 6],
+          [paddingLeft, 6],
+        ] as const) {
+          if (
+            typeof length !== 'object' ||
+            !('value' in length) ||
+            length.value !== pixels ||
+            length.unit !== 'px'
+          ) {
+            throw new Error(`${themeId} Icon Soft must have 8px corners and 6px inset.`);
+          }
+        }
+        if (templateId === 'aurora-workspace') {
+          const cardIcon = project.reusableElements
+            .find((definition) => definition.name === 'FeatureCard')
+            ?.components.find((node) => node.name === 'CardIcon');
+          if (cardIcon?.styleId !== softIcon.id) {
+            throw new Error(`${themeId} must demonstrate Icon Soft in the Overview feature cards.`);
+          }
+          const overview = project.pages.find((page) => page.id === project.entryPage);
+          for (const [name, style] of [
+            ['ExploreForms', button],
+            ['ExploreData', outline],
+            ['ExploreMedia', variants.get('Button Quiet')],
+            [
+              'WelcomePanel',
+              variants.get(themeId === 'vivid-crm' ? 'Panel Success' : 'Panel Accent'),
+            ],
+            ['NewLeadBadge', variants.get('Label New')],
+            ['WonDealBadge', variants.get('Label Won')],
+            ['FollowUpBadge', variants.get('Label Pending')],
+            ['LostDealBadge', variants.get('Label Lost')],
+          ] as const) {
+            if (
+              style === undefined ||
+              overview?.components.find((node) => node.name === name)?.styleId !== style.id
+            ) {
+              throw new Error(`The ${themeId} tutorial must apply its style to ${name}.`);
+            }
+          }
+        }
+      }
+      if (themeId === 'marketplace') {
+        const { colors, customColors } = project.settings.themes;
+        const actionFill = customColors.find((color) => color.id === 'market-action-fill');
+        if (
+          actionFill?.light !== '#2254d6' ||
+          actionFill.dark !== '#345cdc' ||
+          colors.primary.dark !== '#a9c2ff' ||
+          button.states.base.backgroundColor !== 'var(--wr-theme-custom-market-action-fill)' ||
+          button.states.hover.backgroundColor !== 'var(--wr-theme-custom-market-action-hover)' ||
+          button.states.active.backgroundColor !== 'var(--wr-theme-custom-market-action-pressed)' ||
+          button.states.base.textColor !== '#ffffff' ||
+          button.states.base.buttonIconColor !== undefined
+        ) {
+          throw new Error(
+            'Marketplace must keep distinct blue action states and white button content.',
+          );
+        }
+        const variants = new Map(
+          project.styles
+            .filter((style) => style.preset === undefined)
+            .map((style) => [style.name, style] as const),
+        );
+        for (const [name, componentType] of [
+          ['Button Outline', 'WebButton'],
+          ['Button Offer', 'WebButton'],
+          ['Panel Product', 'WebPanel'],
+          ['Label New', 'WebLabel'],
+          ['Label Sale', 'WebLabel'],
+          ['Label Low Stock', 'WebLabel'],
+          ['Label In Stock', 'WebLabel'],
+          ['Icon Tile', 'WebIcon'],
+        ] as const) {
+          if (variants.get(name)?.componentType !== componentType) {
+            throw new Error(
+              `Marketplace must seed an editable ${name} style for ${componentType}.`,
+            );
+          }
+        }
+        const tile = variants.get('Icon Tile');
+        if (
+          tile?.states.base.backgroundColor !== 'var(--wr-theme-surface-muted)' ||
+          tile.states.base.textColor !== 'var(--wr-theme-primary)'
+        ) {
+          throw new Error(
+            'Marketplace Icon Tile must use the theme surface and primary icon color.',
+          );
+        }
+        const { borderRadius, paddingTop, paddingRight, paddingBottom, paddingLeft } =
+          tile.states.base;
+        for (const [length, pixels] of [
+          [borderRadius, 10],
+          [paddingTop, 7],
+          [paddingRight, 7],
+          [paddingBottom, 7],
+          [paddingLeft, 7],
+        ] as const) {
+          if (
+            typeof length !== 'object' ||
+            !('value' in length) ||
+            length.value !== pixels ||
+            length.unit !== 'px'
+          ) {
+            throw new Error('Marketplace Icon Tile must have 10px corners and 7px inset.');
+          }
+        }
+        if (templateId === 'aurora-workspace') {
+          const overview = project.pages.find((page) => page.id === project.entryPage);
+          for (const [name, style, handler] of [
+            ['WelcomePanel', variants.get('Panel Product')],
+            ['ExploreForms', button, 'OpenForm'],
+            ['ExploreData', variants.get('Button Outline'), 'OpenData'],
+            ['ExploreMedia', variants.get('Button Offer'), 'OpenMedia'],
+            ['NewProductBadge', variants.get('Label New')],
+            ['SaleBadge', variants.get('Label Sale')],
+            ['LowStockBadge', variants.get('Label Low Stock')],
+            ['InStockBadge', variants.get('Label In Stock')],
+          ] as const) {
+            const component = overview?.components.find((node) => node.name === name);
+            if (
+              style === undefined ||
+              component?.styleId !== style.id ||
+              (handler !== undefined && component.events.OnClick !== handler)
+            ) {
+              throw new Error(
+                `The Marketplace tutorial must bind its style and action for ${name}.`,
+              );
+            }
+          }
+          const cardIcon = project.reusableElements
+            .find((definition) => definition.name === 'FeatureCard')
+            ?.components.find((node) => node.name === 'CardIcon');
+          if (cardIcon?.styleId !== tile.id || cardIcon.props.icon !== 'shopping-bag') {
+            throw new Error(
+              'Marketplace must show its shopping bag Icon Tile in the reusable cards.',
+            );
+          }
+        }
+      }
       const card = project.styles.find(
         (style) => style.componentType === 'WebPanel' && style.preset === 'default',
       );
       const grid = project.styles.find(
         (style) => style.componentType === 'WebDataGrid' && style.preset === 'default',
       );
-      for (const [radius, youtubeRadius] of [
-        [button.states.base.borderRadius, 24],
-        [card?.states.base.borderRadius, 12],
-        [grid?.states.base.dataGridButtonBorderRadius, 18],
+      for (const [radius, expectedRadius] of [
+        [button.states.base.borderRadius, themeId === 'youtube' ? 24 : 8],
+        [
+          card?.states.base.borderRadius,
+          themeId === 'youtube' || themeId === 'marketplace' ? 12 : crm ? 10 : 8,
+        ],
+        [
+          grid?.states.base.dataGridButtonBorderRadius,
+          themeId === 'youtube' ? 18 : crm || themeId === 'marketplace' ? 6 : 8,
+        ],
       ] as const) {
         if (
           typeof radius !== 'object' ||
           !('value' in radius) ||
-          radius.value !== (themeId === 'youtube' ? youtubeRadius : 8) ||
+          radius.value !== expectedRadius ||
           radius.unit !== 'px'
         ) {
           throw new Error(
@@ -2192,21 +2587,21 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
         if (!(options instanceof HTMLElement) || !(sample instanceof HTMLElement) || !(user instanceof HTMLElement)
           || theme?.value !== ${JSON.stringify(themeId)} || themePreview?.dataset.theme !== theme.value
           || samples.length !== 2 || surfaces.some(surface => !(surface instanceof HTMLElement))) return false;
+        const darkSample = getComputedStyle(samples[1]);
         return previews.length === 2 && previews.every(preview => preview.dataset.theme === theme.value)
           && options.scrollHeight === options.clientHeight
           && samples[0].textContent.includes('Light') && samples[1].textContent.includes('Dark')
-          && getComputedStyle(samples[0]).color !== getComputedStyle(samples[1]).color
+          && getComputedStyle(samples[0]).color !== darkSample.color
+          && darkSample.backgroundColor === 'rgb(23, 24, 27)' && darkSample.backgroundImage === 'none'
+          && getComputedStyle(surfaces[1]).backgroundColor === 'rgb(34, 35, 38)'
           && surfaces.every(surface => surface.getBoundingClientRect().width > 20 && getComputedStyle(surface).borderRadius === '8px')
-          && (!['flat', 'webrad', 'youtube'].includes(theme.value) || surfaces.every(surface => getComputedStyle(surface).boxShadow === 'none'))
-          && (theme.value !== 'webrad' || getComputedStyle(samples[1]).backgroundColor === 'rgb(30, 30, 30)')
+          && (!['flat', 'webrad', 'youtube', 'flat-crm', 'vivid-crm', 'marketplace'].includes(theme.value) || surfaces.every(surface => getComputedStyle(surface).boxShadow === 'none'))
           && (theme.value !== 'youtube' || (
             getComputedStyle(samples[0]).backgroundColor === 'rgb(255, 255, 255)'
-            && getComputedStyle(samples[1]).backgroundColor === 'rgb(15, 15, 15)'
-            && getComputedStyle(surfaces[1]).backgroundColor === 'rgb(39, 39, 39)'
             && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(62, 166, 255)'
             && getComputedStyle(dialog.querySelector('.wr-template-hero i')).backgroundColor === 'rgb(204, 0, 39)'
           ))
-          && getComputedStyle(user).backgroundColor === getComputedStyle(sample).backgroundColor
+          && (['flat-crm', 'vivid-crm', 'marketplace'].includes(theme.value) || getComputedStyle(user).backgroundColor === getComputedStyle(sample).backgroundColor)
           && (theme.value !== 'flat' || (
             previews.every(preview => getComputedStyle(preview).getPropertyValue('--wr-template-radius').trim() === '8px')
             && getComputedStyle(sample).backgroundColor === 'rgb(55, 119, 218)'
@@ -2214,8 +2609,43 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
             && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(55, 119, 218)'
             && getComputedStyle(samples[0]).backgroundColor === 'rgb(250, 251, 252)'
             && getComputedStyle(surfaces[0]).backgroundColor === 'rgb(255, 255, 255)'
-            && getComputedStyle(samples[1]).backgroundColor === 'rgb(32, 33, 36)'
-            && getComputedStyle(surfaces[1]).backgroundColor === 'rgb(41, 42, 46)'
+          ))
+          && (theme.value !== 'flat-crm' || (
+            previews.every(preview => getComputedStyle(preview).getPropertyValue('--wr-template-radius').trim() === '10px')
+            && getComputedStyle(samples[0]).backgroundColor === 'rgb(243, 245, 251)'
+            && getComputedStyle(surfaces[0]).backgroundColor === 'rgb(255, 255, 255)'
+            && getComputedStyle(sample).backgroundColor === 'rgb(86, 53, 204)'
+            && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(93, 65, 196)'
+            && getComputedStyle(surfaces[0].querySelectorAll('i')[1]).backgroundColor === 'rgb(0, 125, 120)'
+            && getComputedStyle(surfaces[1].querySelectorAll('i')[1]).backgroundColor === 'rgb(82, 226, 194)'
+            && getComputedStyle(user).backgroundColor === 'rgb(91, 59, 217)'
+            && getComputedStyle(dialog.querySelector('.wr-template-hero i')).backgroundColor === 'rgb(86, 53, 204)'
+          ))
+          && (theme.value !== 'vivid-crm' || (
+            previews.every(preview => getComputedStyle(preview).getPropertyValue('--wr-template-radius').trim() === '10px')
+            && getComputedStyle(samples[0]).backgroundColor === 'rgb(243, 248, 238)'
+            && getComputedStyle(samples[0]).color === 'rgb(50, 60, 50)'
+            && getComputedStyle(samples[1]).color === 'rgb(227, 235, 226)'
+            && getComputedStyle(surfaces[0]).backgroundColor === 'rgb(255, 255, 255)'
+            && getComputedStyle(sample).backgroundColor === 'rgb(40, 103, 16)'
+            && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(47, 109, 35)'
+            && getComputedStyle(surfaces[0].querySelectorAll('i')[1]).backgroundColor === 'rgb(77, 99, 11)'
+            && getComputedStyle(surfaces[1].querySelectorAll('i')[1]).backgroundColor === 'rgb(211, 239, 113)'
+            && getComputedStyle(user).backgroundColor === 'rgb(39, 111, 32)'
+            && getComputedStyle(dialog.querySelector('.wr-template-hero i')).backgroundColor === 'rgb(40, 103, 16)'
+          ))
+          && (theme.value !== 'marketplace' || (
+            previews.every(preview => getComputedStyle(preview).getPropertyValue('--wr-template-radius').trim() === '12px')
+            && getComputedStyle(samples[0]).backgroundColor === 'rgb(245, 247, 252)'
+            && getComputedStyle(samples[0]).color === 'rgb(39, 51, 71)'
+            && getComputedStyle(samples[1]).color === 'rgb(237, 242, 251)'
+            && getComputedStyle(surfaces[0]).backgroundColor === 'rgb(255, 255, 255)'
+            && getComputedStyle(sample).backgroundColor === 'rgb(29, 74, 206)'
+            && getComputedStyle(surfaces[1].querySelector('i')).backgroundColor === 'rgb(45, 79, 198)'
+            && getComputedStyle(surfaces[0].querySelectorAll('i')[1]).backgroundColor === 'rgb(162, 66, 14)'
+            && getComputedStyle(surfaces[1].querySelectorAll('i')[1]).backgroundColor === 'rgb(255, 193, 141)'
+            && getComputedStyle(user).backgroundColor === 'rgb(34, 84, 214)'
+            && getComputedStyle(dialog.querySelector('.wr-template-hero i')).backgroundColor === 'rgb(29, 74, 206)'
           ))
           && details !== undefined && actions !== undefined && actions.height > 0
           && details.top >= 0 && details.bottom <= innerHeight && actions.bottom <= details.bottom;
@@ -2254,7 +2684,18 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     (value) => value === true,
   );
   smokeLog(
-    'renderer New Project template chooser passed: blank and Aurora Workspace / all visual components / Default styles / vertical left sidebar / progress bars, rings and circles / visible user profile / Nonvisual and PokeAPI / RestGO account lifecycle / shared AuroraMenu / Aurora, Prism, Flat, WebRAD and YouTube Light/Dark themes / WebRAD square controls / theme-aware previews / visible creation actions / HTML example / Flat white and graphite surfaces, softer blue and 8px cards/buttons / Flat brighter blue hover / centered template buttons / all-theme Roboto 15px normal button text and 22px icons / Prism brighter hover / WebRAD pressed state / scroll-free templates, enlarged theme preview and theme combobox / YouTube rounded controls',
+    'renderer New Project template chooser passed: blank and Aurora Workspace / all visual components / Default styles / vertical left sidebar / progress bars, rings and circles / visible user profile / Nonvisual and PokeAPI / RestGO account lifecycle / shared AuroraMenu / Aurora, Prism, Flat, WebRAD and YouTube Light/Dark themes / WebRAD square controls / theme-aware previews / visible creation actions / HTML example / Flat white and graphite surfaces, softer blue and 8px cards/buttons / Flat brighter blue hover / centered template buttons / all-theme Roboto 15px normal button text and 22px icons / Prism brighter hover / WebRAD pressed state / scroll-free templates, enlarged theme preview and theme combobox / YouTube rounded controls / Flat CRM swatches, style variants and Overview bindings / Vivid CRM swatches, style variants and Overview bindings',
+  );
+  smokeLog(
+    'renderer CRM buttons and icons passed: white Default Button and Icon Soft in both presets',
+  );
+  smokeLog(
+    'renderer Default Button hover passed: at least 9 CIE L* between base and hover in Light and Dark across both templates',
+  );
+  smokeLog('renderer shared Dark graphite surfaces passed: all eight presets and both templates');
+  smokeLog('renderer Aurora style library passed: editable variants and tutorial bindings');
+  smokeLog(
+    'renderer Marketplace template chooser passed: palettes, white Default Button, product styles and tutorial bindings',
   );
 
   if (smokeProjectPath === undefined) return;

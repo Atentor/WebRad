@@ -1,5 +1,81 @@
 # WebRAD delivery plan
 
+## Windows validation for application theme changes
+
+Formatted the eleven files reported by Prettier. Project assembly preserves
+the saved styles, and eligible built-in theme updates run when the IDE opens a
+project. The compiled Popup smoke checks both graphite gradient stops and the
+restored Light fill while keeping the mounted state and saved theme assertions.
+Windows x64 validation with Chrome passed all 1,839 tests in 246 files with no
+skips, and packaging completed. All 15 Electron smoke commands passed,
+including the simulated packaged update, viewport and Report Builder. The
+production dependency audit reported zero vulnerabilities, and Gitleaks found
+no secrets in 289 commits. See `artifacts/full-windows-20261223-115649/` for the
+run logs.
+
+## Theme presets in existing projects
+
+Styles > Themes can apply any built-in preset to an open project. The user can
+apply the Light and Dark palettes alone or also replace protected Default style
+appearances and import editable variants. The project retains document and style
+IDs, authored code, custom styles and colors, and startup theme preferences.
+The existing Electron smoke covers the picker, both application options and
+the saved project.
+
+## Aurora editable style library
+
+Aurora includes twelve editable variants for buttons, panels, labels, icons and
+charts. The tutorial demonstrates the variants using existing navigation, chart
+and favorite actions. Existing Aurora projects receive the library on reopen
+while retaining saved styles and bindings. The chooser smoke covers both
+templates and the tutorial bindings.
+
+## Aurora Dark button contrast
+
+The enabled Default Button uses white captions and icons on deeper blue and
+violet gradients in Aurora Dark. Reopening earlier projects updates matching
+built-in button colors and preserves authored styles. The chooser smoke
+checks the caption, icon inheritance and gradient contrast in both templates.
+
+## Shared Dark graphite surfaces
+
+All eight application presets use graphite for Dark canvas, panels, raised
+surfaces and inputs. Theme-specific action and status colors distinguish each
+preset. CRM summary cards use the raised graphite surface in Dark. Both
+Electron runners require chooser evidence for the Dark swatches and generated
+palette in both project templates. Earlier projects adopt the shared Dark colors
+on reopen where their palette and summary card styling still match the preset.
+
+## Default Button hover across application themes
+
+All built-in presets use a lighter Default Button fill on hover in Light and
+Dark. The chooser smoke requires at least 9 CIE `L*` of separation between the
+resolved base and hover fills in both templates, including both gradient stops.
+The Designer projects the hover fill while its hit target remains available for
+editing. Both Electron runners require chooser evidence and native Designer
+pointer evidence. Reopening eligible projects updates unchanged default colors
+and removes the earlier preset outline.
+
+## Marketplace application theme
+
+New Project offers Marketplace for Blank project and Examples & Tutorial. The
+preset uses solid Light and Dark surfaces, blue primary actions with white
+captions and icons, and editable action, product card, stock label and icon
+variants. The tutorial's Overview demonstrates these styles with existing page
+navigation. The development and packaged chooser smoke definitions cover the
+palettes, style seeding for both templates and tutorial bindings.
+
+## Flat CRM and Vivid CRM application themes
+
+New Project offers Flat CRM and Vivid CRM for Blank project and Examples &
+Tutorial. Both have solid Light and Dark surfaces, white primary-button captions
+and icons, and editable button, summary-card, pipeline-status and **Icon Soft**
+variants. Flat CRM uses a deeper violet on filled Dark actions. Vivid CRM uses
+green primary buttons and neutral Light text. Reopening eligible earlier projects
+upgrades the original default paint and adds **Icon Soft** when its name is
+available. The development and packaged chooser smoke definitions cover the
+previews, style seeding for both templates and the tutorial bindings.
+
 ## Payment gateways
 
 Shared Payments behavior covers each supported RestGo gateway. The client resumes a

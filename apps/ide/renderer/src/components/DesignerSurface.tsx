@@ -16,6 +16,7 @@ import {
   normalizeBounds,
   normalizeTopLevelIds,
   resizeBounds,
+  resolveDesignerButtonHoverClassName,
   projectInsertionBounds,
   collectSubtreeIds,
   unionBounds,
@@ -40,7 +41,11 @@ import {
   type RuntimeContainerLayout,
   type RuntimeFitContentSize,
 } from '@webrad/runtime';
-import { projectComponentVisual, resolveComponentStyleClassName } from '@webrad/runtime/visual';
+import {
+  projectComponentVisual,
+  readBooleanProperty,
+  resolveComponentStyleClassName,
+} from '@webrad/runtime/visual';
 import {
   memo,
   useCallback,
@@ -978,6 +983,7 @@ interface RuntimeNodeProps {
   byId: ReadonlyMap<string, ComponentNode>;
   reusableElementsById: ReadonlyMap<string, ReusableElementModel>;
   styleClassNames: ReadonlyMap<string, string>;
+  hoveredButton?: { readonly id: string; readonly styleClassName: string };
   fitContentSizes: ReadonlyMap<string, RuntimeFitContentSize>;
   parentContainer: RuntimeContainerLayout;
   interaction: Interaction | null;
@@ -1215,6 +1221,7 @@ const RuntimeNode = memo(function RuntimeNode({
   byId,
   reusableElementsById,
   styleClassNames,
+  hoveredButton,
   fitContentSizes,
   parentContainer,
   interaction,
@@ -1258,7 +1265,11 @@ const RuntimeNode = memo(function RuntimeNode({
         templateChildrenBounds={children.map((child) => child.bounds)}
         forceVisible={isFloatingContainerEditor}
         styleClassName={
-          node.styleId === undefined ? undefined : (styleClassNames.get(node.styleId) ?? '')
+          hoveredButton?.id === node.id
+            ? hoveredButton.styleClassName
+            : node.styleId === undefined
+              ? undefined
+              : (styleClassNames.get(node.styleId) ?? '')
         }
       >
         {reusableElement !== undefined ? (
@@ -1287,6 +1298,7 @@ const RuntimeNode = memo(function RuntimeNode({
                   byId={byId}
                   reusableElementsById={reusableElementsById}
                   styleClassNames={styleClassNames}
+                  hoveredButton={hoveredButton}
                   fitContentSizes={fitContentSizes}
                   parentContainer={node.layout.container}
                   interaction={interaction}
@@ -1435,6 +1447,7 @@ export function DesignerSurface({
   const [floatingHost, setFloatingHost] = useState<HTMLElement | null>(null);
   const [popupHost, setPopupHost] = useState<HTMLElement | null>(null);
   const [localViewportName, setLocalViewportName] = useState<ViewportName>('desktop');
+  const [hoveredButtonId, setHoveredButtonId] = useState<string>();
   const viewportName = controlledViewportName ?? localViewportName;
   const byId = useMemo(() => new Map(page.components.map((node) => [node.id, node])), [page]);
   const floatingContainerEditorNodeId = useMemo(
@@ -1552,6 +1565,28 @@ export function DesignerSurface({
         : layout.filter(({ node }) => floatingEditorIds.has(node.id)),
     [floatingEditorIds, layout],
   );
+  const hoveredButton = useMemo(() => {
+    if (readOnly || selectedPaletteType !== null || interaction !== null) return undefined;
+    const node = canvasTargets.find(({ node }) => node.id === hoveredButtonId)?.node;
+    if (node?.type !== 'WebButton' || !readBooleanProperty(node, 'enabled', true)) return undefined;
+    const style = styles.find(({ id }) => id === node.styleId);
+    if (style?.componentType !== 'WebButton' || style.preset !== 'default') return undefined;
+    return {
+      id: node.id,
+      styleClassName: resolveDesignerButtonHoverClassName(
+        style,
+        styleClassNames.get(style.id) ?? '',
+      ),
+    };
+  }, [
+    canvasTargets,
+    hoveredButtonId,
+    interaction,
+    readOnly,
+    selectedPaletteType,
+    styleClassNames,
+    styles,
+  ]);
   const canvasSelectedIds = useMemo(
     () =>
       floatingEditorIds === undefined
@@ -2784,6 +2819,7 @@ export function DesignerSurface({
                           byId={byId}
                           reusableElementsById={reusableElementsById}
                           styleClassNames={styleClassNames}
+                          hoveredButton={hoveredButton}
                           fitContentSizes={fitContentSizes}
                           parentContainer={root.layout.container}
                           interaction={interaction}
@@ -2829,6 +2865,7 @@ export function DesignerSurface({
                   byId={byId}
                   reusableElementsById={reusableElementsById}
                   styleClassNames={styleClassNames}
+                  hoveredButton={hoveredButton}
                   fitContentSizes={fitContentSizes}
                   parentContainer={
                     floatingContainerEditorNode.parentId === null
@@ -2854,9 +2891,25 @@ export function DesignerSurface({
                 minWidth: workspaceBounds.x + workspaceBounds.width,
                 minHeight: workspaceBounds.y + workspaceBounds.height,
               }}
+              onPointerDownCapture={() => setHoveredButtonId(undefined)}
               onPointerDown={startMarquee}
               onPointerMove={(event) => {
                 updateInteraction(event);
+                if (
+                  event.buttons === 0 &&
+                  event.pointerType !== 'touch' &&
+                  pointerInteraction.get() === null &&
+                  selectedPaletteType === null
+                ) {
+                  const hit =
+                    event.target instanceof Element
+                      ? event.target.closest<HTMLElement>('.wr-design-hit')
+                      : null;
+                  const id = hit?.dataset.componentId;
+                  setHoveredButtonId(
+                    id !== undefined && byId.get(id)?.type === 'WebButton' ? id : undefined,
+                  );
+                }
                 if (
                   pointerInteraction.get() === null &&
                   selectedPaletteType &&
@@ -2869,7 +2922,10 @@ export function DesignerSurface({
                   if (preview) dropFeedback.show(preview);
                 }
               }}
-              onPointerLeave={() => dropFeedback.clear()}
+              onPointerLeave={() => {
+                setHoveredButtonId(undefined);
+                dropFeedback.clear();
+              }}
               onPointerUp={finishInteraction}
               onPointerCancel={(event) => pointerInteraction.cancelPointer(event.pointerId)}
               onLostPointerCapture={(event) => pointerInteraction.cancelPointer(event.pointerId)}
