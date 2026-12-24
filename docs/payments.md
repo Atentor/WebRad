@@ -85,6 +85,13 @@ redirect or a new charge. Repeated calls preserve the original attempt. Matching
 concurrent calls share the current workflow; a conflicting concurrent action
 reports `busy` rather than interleaving purchases.
 
+RestGo versions with checkout recovery let the customer use the same call from
+a different browser. RestGo matches an open checkout to the same gateway, source
+key, customer, and mode and returns the original operation ID. A price change
+uses the gateway's reissue flow after the provider confirms that the previous
+checkout closed without payment. The server requires migration
+`000135_payment_checkout_recovery_keys.sql`.
+
 Bind `OnError` in Interaction or catch a request error directly:
 
 ```typescript

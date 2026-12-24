@@ -81,6 +81,9 @@ previews, style seeding for both templates and the tutorial bindings.
 Shared Payments behavior covers each supported RestGo gateway. The client resumes a
 reissued Stripe or Asaas checkout with the original operation ID. RestGo handles
 provider confirmation and determines when the updated link is available.
+The same `Pay`, `Subscribe`, or `Checkout` call can now recover an open checkout
+across browsers through RestGo's reservation lookup. The deployment requires
+RestGo migration `000135_payment_checkout_recovery_keys.sql`.
 
 ## Direct links on static hosts
 
