@@ -789,7 +789,8 @@ Methods containing statements or comments, unbound helpers, decorated/static met
 `WebPageTabs.props` persists `tabsConfig` (`schemaVersion` 1, a `tabs` list of at
 most 50 items with `key`, stable `pageId`, `caption` and `closable`, and the
 `activeKey`, or `null` for the first tab), plus the booleans `closable`,
-`openMenuInTabs`, `navigateInTabs`, `persistTabs` and `syncUrl`. Keys are unique
+`openMenuInTabs`, `openHostMenuInTabs`, `navigateInTabs`, `persistTabs` and
+`syncUrl`. An omitted `openHostMenuInTabs` defaults to `true`. Keys are unique
 and use letters, digits, `_` and `-`. The compiler rejects a tab whose page no
 longer exists. Styles persist `tabsActiveColor`, `tabsInactiveColor`,
 `tabsLineColor` and `tabsIndicatorThickness`; opening an older project adds the

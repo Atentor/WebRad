@@ -107,7 +107,11 @@ export class WebPageRouter {
     event.preventDefault();
     if (Reflect.get(detail as object, 'page') === true && !this.findRoute(destination))
       throw new Error(`Menu references unknown page "${destination}".`);
-    this.navigateBrowser(destination, target === '_blank' ? { newWindow: true } : {});
+    this.#navigateBrowser(
+      destination,
+      target === '_blank' ? { newWindow: true } : {},
+      event.target instanceof Node ? event.target : undefined,
+    );
   };
   #active: ActiveRuntimePage | null = null;
   #entryRoute: RuntimePageRoute | null = null;
@@ -236,11 +240,15 @@ export class WebPageRouter {
    * matches, while preserving normal URL and new-window navigation otherwise.
    */
   public navigateBrowser(destination: string | URL, options: NavigateOptions = {}): void {
+    this.#navigateBrowser(destination, options);
+  }
+
+  #navigateBrowser(destination: string | URL, options: NavigateOptions, source?: Node): void {
     if (
       typeof destination === 'string' &&
       options.newWindow !== true &&
       options.target === undefined &&
-      navigateInEmbeddingPage(this.#host.ownerDocument, destination, options)
+      navigateInEmbeddingPage(this.#host.ownerDocument, destination, options, source)
     )
       return;
     const currentUrl = new URL(this.#window.location.href);

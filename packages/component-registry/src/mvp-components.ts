@@ -2087,6 +2087,7 @@ const webPageTabs: ComponentDefinition = {
     tabsConfig: createDefaultPageTabsConfiguration(),
     closable: true,
     openMenuInTabs: true,
+    openHostMenuInTabs: true,
     navigateInTabs: true,
     persistTabs: true,
     syncUrl: true,
@@ -2147,6 +2148,16 @@ const webPageTabs: ComponentDefinition = {
       category: 'Tabs',
       source: 'props',
       defaultValue: true,
+    },
+    {
+      name: 'openHostMenuInTabs',
+      label: 'Open host menu pages in tabs',
+      type: 'boolean',
+      category: 'Tabs',
+      source: 'props',
+      defaultValue: true,
+      description:
+        'When Open menu pages in tabs is enabled, include menus on the page that contains this control.',
     },
     {
       name: 'navigateInTabs',

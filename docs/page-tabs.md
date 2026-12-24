@@ -42,13 +42,21 @@ height within its configured limits, and the active page and tabs follow it.
 
 ## Properties
 
-| Property         | Default | Meaning                                                             |
-| ---------------- | ------- | ------------------------------------------------------------------- |
-| `closable`       | `true`  | Close button for tabs opened by code, the menu or `Navigate()`      |
-| `openMenuInTabs` | `true`  | Menu items that point to a page open as tabs                        |
-| `navigateInTabs` | `true`  | `Navigate()` from a page shown in these tabs opens a tab            |
-| `persistTabs`    | `true`  | Restore open tabs after a reload (session storage, per browser tab) |
-| `syncUrl`        | `true`  | Mirror the active tab in the `tab_<ControlName>` query parameter    |
+| Property             | Default | Meaning                                                             |
+| -------------------- | ------- | ------------------------------------------------------------------- |
+| `closable`           | `true`  | Close button for tabs opened by code, the menu or `Navigate()`      |
+| `openMenuInTabs`     | `true`  | Menu items that point to a page open as tabs                        |
+| `openHostMenuInTabs` | `true`  | Includes menus on the page that contains the control                |
+| `navigateInTabs`     | `true`  | `Navigate()` from a page shown in these tabs opens a tab            |
+| `persistTabs`        | `true`  | Restore open tabs after a reload (session storage, per browser tab) |
+| `syncUrl`            | `true`  | Mirror the active tab in the `tab_<ControlName>` query parameter    |
+
+In **Inspector → Tabs**, clear **Open host menu pages in tabs** to let menus
+on the host page navigate to project pages normally. Leave **Open menu pages in
+tabs** and **Navigate() inside tabs** enabled so menus and actions on pages
+shown inside the control can continue to open tabs. Call
+`this.PageTabs1.open('Customers')` when host page code should open a tab.
+Projects without the host menu setting use the enabled default.
 
 ## API
 

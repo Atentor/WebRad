@@ -33,6 +33,8 @@ export async function runPageTabsConfigurationSmoke(
 
   const dialog = '.wr-page-tabs-configuration-dialog';
   const configure = 'button[aria-label="Configure Tabs"]';
+  const hostMenu = `[...document.querySelectorAll('.wr-object-inspector label')]
+    .find(label => label.textContent.trim() === 'Open host menu pages in tabs')?.control`;
   const root = `[role="treeitem"][data-component-id=${JSON.stringify(page.rootComponentId)}]`;
   const option = `${dialog} [role="option"]`;
   const selected = query(`${option}[aria-selected="true"]`);
@@ -80,6 +82,9 @@ export async function runPageTabsConfigurationSmoke(
     const id = await evaluate(`${query('.wr-inspector-selection')}?.getAttribute('title')`);
     if (typeof id !== 'string') throw new Error('Page Tabs has no selected component ID.');
     componentId = id;
+    await ready(`(${hostMenu})?.checked === true`);
+    await evaluate(`(${hostMenu}).click()`);
+    await ready(`(${hostMenu})?.checked === false`);
     await click(configure);
     await ready(`
       ${query('.wr-ide-modal-host')}?.inert === true &&
@@ -174,6 +179,8 @@ export async function runPageTabsConfigurationSmoke(
       .find(({ id }) => id === page.id)
       ?.components.find(({ id }) => id === componentId);
     const configuration = PageTabsConfigurationSchema.parse(component?.props.tabsConfig);
+    if (component?.props.openHostMenuInTabs !== false)
+      throw new Error('Page Tabs did not save the host menu navigation setting.');
     const [first, second] = configuration.tabs;
     if (
       configuration.tabs.length !== 2 ||
@@ -227,6 +234,6 @@ export async function runPageTabsConfigurationSmoke(
   )
     throw new Error('The temporary Page Tabs component remained in the saved project.');
   log(
-    'renderer Page Tabs configuration passed: tabbed-window palette icon, responsive editor, keyboard selection, saved tab options and layout, compact right rail with end alignment, reopen and cancel',
+    'renderer Page Tabs configuration passed: tabbed-window palette icon, saved host menu setting, responsive editor, keyboard selection, saved tab options and layout, compact right rail with end alignment, reopen and cancel',
   );
 }

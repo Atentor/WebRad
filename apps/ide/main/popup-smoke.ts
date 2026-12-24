@@ -4,7 +4,11 @@ import { BrowserWindow } from 'electron';
 import { compileProjectToMemory } from './compiler-service';
 import { popupLayoutEvidence, popupSmokeProject, popupSmokeSources } from './popup-smoke-fixture';
 import { runMessageDialogRuntimeSmoke } from './message-dialog-runtime-smoke';
-import { addPageTabsSmokePages, runPageTabsRuntimeSmoke } from './page-tabs-runtime-smoke';
+import {
+  addPageTabsSmokePages,
+  pageTabsSmokeSources,
+  runPageTabsRuntimeSmoke,
+} from './page-tabs-runtime-smoke';
 import { publishPreviewHtml, revokePreview } from './preview-server';
 import { trackSmokeRendererHealth } from './smoke-renderer-health';
 
@@ -19,7 +23,7 @@ export async function runPopupLayoutSmoke(
   logPhase('compile started');
   const project = addPageTabsSmokePages(popupSmokeProject());
   const result = await compileProjectToMemory(project, {
-    userSources: popupSmokeSources,
+    userSources: { ...popupSmokeSources, ...pageTabsSmokeSources },
   });
   logPhase('compile finished');
   if (!result.success || result.previewHtml === undefined)

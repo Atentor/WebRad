@@ -678,6 +678,7 @@ ${WEB_BUTTON_ICON_TYPINGS};
     readonly activePage: WebPage | null;
     closable: boolean;
     openMenuInTabs: boolean;
+    openHostMenuInTabs: boolean;
     navigateInTabs: boolean;
     persistTabs: boolean;
     syncUrl: boolean;

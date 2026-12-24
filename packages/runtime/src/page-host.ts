@@ -61,17 +61,22 @@ export function trackPageInteractions(document: Document): void {
     document.addEventListener(type, remember, true);
 }
 
-/** Opens the destination in the control that shows the page that last had input. */
+/** Finds the nearest Page Tabs control that embeds the source page. */
+export function getEmbeddingPageHost(target: Node): Element | null {
+  const element = target instanceof Element ? target : target.parentElement;
+  return element?.closest('[data-webrad-page-scope]')?.closest('[data-webrad-page-tabs]') ?? null;
+}
+
+/** Opens the destination in the source page's embedding control. */
 export function navigateInEmbeddingPage(
   document: Document,
   destination: string,
   options: NavigateOptions,
+  source?: Node,
 ): boolean {
-  const target = lastInteraction.get(document)?.deref();
+  const target = source ?? lastInteraction.get(document)?.deref();
   if (target === undefined || !target.isConnected) return false;
-  const element = target instanceof Element ? target : target.parentElement;
-  const panel = element?.closest('[data-webrad-page-scope]');
-  const host = panel?.closest('[data-webrad-page-tabs]');
-  const handler = host === null || host === undefined ? undefined : embeddedNavigation.get(host);
+  const host = getEmbeddingPageHost(target);
+  const handler = host === null ? undefined : embeddedNavigation.get(host);
   return handler?.(destination, options) ?? false;
 }

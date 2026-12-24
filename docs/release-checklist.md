@@ -164,6 +164,8 @@ Button. Undo restores its visibility, hit target and original parent.
 
 Both Electron runners require `renderer Page Tabs configuration passed:`.
 Check the tabbed-window icon in the component palette before inserting Page Tabs.
+Clear **Open host menu pages in tabs** in the Inspector and verify the saved
+property.
 Open Configure Tabs from the Inspector and add two tabs. Check the list and
 selected tab editor side by side at desktop width and stacked at 390 px, with
 visible Save and Cancel actions and no horizontal overflow. Select tabs with
@@ -180,6 +182,9 @@ Use the compiled Preview at desktop and mobile widths. Check intrinsic page
 and control bounds, panel scrolling, fill sizing, and the original mounted
 page after switching tabs. Check that a nested strip keeps its own density
 and that closing the last visible tab collapses the strip.
+With host menu capture disabled, the compiled fixture checks normal navigation
+from the host menu, tab opening from an embedded menu and `Navigate()` action,
+and explicit tab opening through `open()`.
 
 The Text Area scenario opens an initially inactive tab whose control, page and
 multiline field all have fit-content height. Typing more lines and resizing

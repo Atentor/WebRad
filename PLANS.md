@@ -412,6 +412,12 @@ preview selector checks each variant against the selected project theme.
 
 ## Page Tabs component (2026-12-04)
 
+Added **Open host menu pages in tabs** to the Inspector. Clearing it leaves
+host menus on normal project navigation while embedded menus, embedded
+`Navigate()` and explicit `open()` keep their tab behavior. Existing projects
+use the enabled default. Updated the existing Electron scenarios for the saved
+setting and browser navigation paths. Validation was not requested.
+
 Implemented `WebPageTabs`: router-backed independent page instances, tab API and
 events, menu capture, Designer representation and typings. Follow-up (2026-12-07):
 static tab configuration dialog (`tabsConfig`), Project Styles (`Default PageTabs`

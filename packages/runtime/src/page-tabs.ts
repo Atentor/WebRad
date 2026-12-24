@@ -2,6 +2,7 @@ import { WebComponent, type WebComponentEventHandler } from './component.js';
 import type { NavigateOptions } from './globals.js';
 import {
   EMBEDDED_PARAMETER_PREFIX,
+  getEmbeddingPageHost,
   getPageProvider,
   setEmbeddedNavigation,
   type RuntimePageInstance,
@@ -63,6 +64,7 @@ interface TabsState {
   activeKey: string;
   closable: boolean;
   openMenuInTabs: boolean;
+  openHostMenuInTabs: boolean;
   navigateInTabs: boolean;
   persistTabs: boolean;
   syncUrl: boolean;
@@ -106,6 +108,7 @@ function createState(element: HTMLElement): TabsState {
     activeKey: '',
     closable: true,
     openMenuInTabs: false,
+    openHostMenuInTabs: true,
     navigateInTabs: false,
     persistTabs: false,
     syncUrl: false,
@@ -205,6 +208,15 @@ export class WebPageTabs extends WebComponent<HTMLElement> {
     this.#state.openMenuInTabs = value;
     this.#state.stopMenu?.();
     this.#state.stopMenu = value ? this.#listenToMenu() : undefined;
+  }
+
+  /** Includes menus on the page containing this control when openMenuInTabs is enabled. */
+  public get openHostMenuInTabs(): boolean {
+    return this.#state.openHostMenuInTabs;
+  }
+
+  public set openHostMenuInTabs(value: boolean) {
+    this.#state.openHostMenuInTabs = value;
   }
 
   /** Navigate() from a page shown in these tabs opens a tab instead of replacing the page. */
@@ -596,17 +608,21 @@ export class WebPageTabs extends WebComponent<HTMLElement> {
       const detail = event.detail as { destination?: unknown; target?: unknown; page?: unknown };
       if (detail?.page !== true || detail.target === '_blank') return;
       if (typeof detail.destination !== 'string') return;
-      const owner = this.element.closest<HTMLElement>('[data-webrad-page-id]');
       const source = event.target;
-      if (owner === null || !(source instanceof document.defaultView!.Node)) return;
-      const floating = (source as Node).parentElement?.closest<HTMLElement>(
-        '[data-webrad-floating-owner]',
-      );
-      if (
-        !owner.contains(source as Node) &&
-        floating?.dataset.webradFloatingOwner !== owner.dataset.webradPageId
-      )
-        return;
+      if (!(source instanceof document.defaultView!.Element)) return;
+      if (getEmbeddingPageHost(source) !== this.element) {
+        if (!this.openHostMenuInTabs) return;
+        const owner = this.element.closest<HTMLElement>('[data-webrad-page-id]');
+        const sourcePage = source.closest('[data-webrad-page-id]');
+        const floating = source.closest<HTMLElement>('[data-webrad-floating-owner]');
+        if (
+          owner === null ||
+          (sourcePage !== owner &&
+            (floating?.dataset.webradFloatingOwner !== owner.dataset.webradPageId ||
+              floating?.parentElement !== owner.parentElement))
+        )
+          return;
+      }
       const [name = '', query = ''] = detail.destination.split('?');
       const route = getPageProvider(document)?.describe(name);
       if (route === undefined || this.#isAncestorPage(route.id)) return;

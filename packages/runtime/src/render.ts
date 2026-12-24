@@ -741,6 +741,7 @@ runtimeComponentRegistry
       applyCommon(component, node);
       component.closable = readBooleanProperty(node, 'closable', true);
       component.openMenuInTabs = readBooleanProperty(node, 'openMenuInTabs', true);
+      component.openHostMenuInTabs = readBooleanProperty(node, 'openHostMenuInTabs', true);
       component.navigateInTabs = readBooleanProperty(node, 'navigateInTabs', true);
       component.persistTabs = readBooleanProperty(node, 'persistTabs', true);
       component.syncUrl = readBooleanProperty(node, 'syncUrl', true);

@@ -2,6 +2,7 @@ import { defaultComponentRegistry } from '@webrad/component-registry';
 import {
   addComponent,
   addPage,
+  bindComponentEvent,
   createPage,
   updateComponent,
   type LayoutItem,
@@ -9,10 +10,13 @@ import {
   type PageTabsConfiguration,
   type WebRadProject,
 } from '@webrad/project-model';
+import { createDefaultWebMenuConfiguration } from '@webrad/runtime/menu-model';
 import type { BrowserWindow } from 'electron';
 
 const pageName = 'TabsLayout';
 const editorHostName = 'TextAreaTabsLayout';
+const navigationHostName = 'TabNavigation';
+const navigationSourceName = 'TabNavigationSource';
 const initialNotes = [
   'Inspection notes',
   'First observation',
@@ -52,6 +56,7 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
     height: number,
     sizing: Pick<LayoutItem, 'width' | 'height'>,
     configuration: Omit<PageTabsConfiguration, 'schemaVersion' | 'activeKey'>,
+    openHostMenuInTabs = true,
   ): PageModel => {
     const node = defaultComponentRegistry.createComponent('WebPageTabs', {
       id,
@@ -62,6 +67,7 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
       width: 140,
       height,
       props: {
+        openHostMenuInTabs,
         persistTabs: false,
         syncUrl: false,
         tabsConfig: { schemaVersion: 1, activeKey: null, ...configuration },
@@ -159,11 +165,89 @@ export function addPageTabsSmokePages(project: WebRadProject): WebRadProject {
     { width: 'stretch', height: 'fit-content' },
     { tabs: [fillTab, { key: 'notes', pageId: notes.id, caption: 'Notes', closable: false }] },
   );
-  return [fill, fitted, host, notes, editorHost].reduce(
+  const addNavigationMenu = (page: PageModel, id: string): PageModel =>
+    addComponent(
+      page,
+      defaultComponentRegistry.createComponent('WebMenu', {
+        id,
+        name: id,
+        parentId: page.rootComponentId,
+        x: 12,
+        y: 12,
+        width: 180,
+        height: 44,
+        props: {
+          configuration: {
+            ...createDefaultWebMenuConfiguration(),
+            items: [{ id: 'go-to-fill', label: 'Open Fill', page: fill.id }],
+          },
+        },
+      }),
+      page.rootComponentId,
+    );
+  let navigationSource = addNavigationMenu(createPage(navigationSourceName), 'EmbeddedMenu');
+  navigationSource = addComponent(
+    navigationSource,
+    defaultComponentRegistry.createComponent('WebButton', {
+      id: 'NavigateToFill',
+      name: 'NavigateToFill',
+      parentId: navigationSource.rootComponentId,
+      x: 210,
+      y: 12,
+      props: { caption: 'Navigate to Fill' },
+    }),
+    navigationSource.rootComponentId,
+  );
+  navigationSource = bindComponentEvent(
+    navigationSource,
+    'NavigateToFill',
+    'OnClick',
+    'NavigateToFillPage',
+  );
+  let navigationHost = addTabs(
+    addNavigationMenu(createPage(navigationHostName), 'HostMenu'),
+    'NavigationTabs',
+    72,
+    220,
+    { width: 'stretch', height: 'fixed' },
+    { tabs: [{ key: 'source', pageId: navigationSource.id, caption: 'Source', closable: false }] },
+    false,
+  );
+  navigationHost = addComponent(
+    navigationHost,
+    defaultComponentRegistry.createComponent('WebButton', {
+      id: 'OpenFillTab',
+      name: 'OpenFillTab',
+      parentId: navigationHost.rootComponentId,
+      x: 210,
+      y: 12,
+      props: { caption: 'Open by code' },
+    }),
+    navigationHost.rootComponentId,
+  );
+  navigationHost = bindComponentEvent(navigationHost, 'OpenFillTab', 'OnClick', 'OpenFill');
+  return [fill, fitted, host, notes, editorHost, navigationSource, navigationHost].reduce(
     (next, page) => addPage(next, page),
     project,
   );
 }
+
+export const pageTabsSmokeSources = {
+  [`pages/${navigationHostName}.ts`]: `import { TabNavigationGenerated } from './TabNavigation.generated';
+export class TabNavigation extends TabNavigationGenerated {
+  private OpenFill(): void {
+    this.NavigationTabs.open('TabFill');
+  }
+}
+`,
+  [`pages/${navigationSourceName}.ts`]: `import { TabNavigationSourceGenerated } from './TabNavigationSource.generated';
+export class TabNavigationSource extends TabNavigationSourceGenerated {
+  private NavigateToFillPage(): void {
+    Navigate('TabFill');
+  }
+}
+`,
+};
 
 /** Checks the compiled browser page in the integration smoke's existing Electron window. */
 export async function runPageTabsRuntimeSmoke(
@@ -247,6 +331,42 @@ export async function runPageTabsRuntimeSmoke(
   );
   await browser.loadURL(new URL(editorHostName.toLowerCase(), previewUrl).href);
   evidence.push(await checkTextAreaTab(browser));
+  await browser.loadURL(new URL(navigationHostName.toLowerCase(), previewUrl).href);
+  evidence.push(
+    await browser.webContents.executeJavaScript(
+      `(async () => {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const tabs = document.querySelector('[data-webrad-id="NavigationTabs"]');
+        const embeddedLink = document.querySelector('[data-webrad-id="EmbeddedMenu"] [data-menu-item="go-to-fill"]');
+        const hostLink = document.querySelector('[data-webrad-id="HostMenu"] [data-menu-item="go-to-fill"]');
+        const openByCode = document.querySelector('[data-webrad-id="OpenFillTab"]');
+        const navigateButton = document.querySelector('[data-webrad-id="NavigateToFill"]');
+        if (!tabs || !embeddedLink || !hostLink || !openByCode || !navigateButton)
+          throw new Error('Page Tabs navigation fixture did not mount.');
+        const isFillActive = () => tabs.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'TabFill';
+        const closeFill = () => tabs.querySelector('.wr-page-tabs-close:not([hidden])').click();
+        embeddedLink.click();
+        if (!isFillActive()) throw new Error('Embedded menu did not open Fill in a tab.');
+        closeFill();
+        openByCode.click();
+        await Promise.resolve();
+        if (!isFillActive()) throw new Error('Explicit open() did not open Fill in a tab.');
+        closeFill();
+        navigateButton.focus();
+        navigateButton.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        navigateButton.click();
+        await Promise.resolve();
+        if (!isFillActive()) throw new Error('Embedded Navigate() did not open Fill in a tab.');
+        closeFill();
+        hostLink.click();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (tabs.isConnected || !location.pathname.endsWith('/tabfill'))
+          throw new Error('Host menu did not navigate to Fill as a project page.');
+        return { embeddedMenuTab: true, explicitTab: true, embeddedNavigateTab: true, hostMenuPage: true };
+      })()`,
+      true,
+    ),
+  );
   log(`renderer Page Tabs responsive runtime passed: ${JSON.stringify(evidence)}`);
 }
 
