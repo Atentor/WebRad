@@ -210,6 +210,10 @@ English default. Use `{page}` for the current page, `{size}` for the page size,
 `{total}` for the record count, and `{field}` in editor validation messages.
 Set mutation field names separately in **Mutation fields**.
 
+A `BigFloat` field accepts a decimal comma or point in the Add and Edit dialogs.
+Enter the value without grouping separators. The editor sends `29,90` as the
+decimal string `29.90` and preserves its precision.
+
 The grid stores this selection in the optional `labelLanguage` field of its
 version 2 configuration (`pt`, `en`, `es`, or `custom`). Earlier configurations
 use Custom when they contain caption overrides and English otherwise.

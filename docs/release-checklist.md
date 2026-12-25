@@ -259,7 +259,9 @@ The same compiled fixture enables Auto save, stages an edit, verifies that the
 manual Save, Discard, and row Undo actions stay hidden, and confirms the
 mutation is committed without a manual button click. This edit stays on the
 second page after saving. Then select both ComboBox values in the Insert editor
-and verify the inserted record's name and typed keys. Check exactly three
+and verify the inserted record's name and typed keys. Enter `29,9.0` into the
+`BigFloat` field, verify that validation keeps focus on the field, then enter
+`29,90` and verify the request sends the string `29.90`. Check exactly three
 updates in order and one insert, including each target and sent variable.
 Before starting the Auto save edit, wait for the previous dialog to be removed
 after its native close event and for the saved row's Edit action to be enabled.

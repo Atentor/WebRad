@@ -140,6 +140,14 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
     enumValues: [],
     source: { role: 'input', fieldPath: '/name' },
   } as const;
+  const balanceParameter = {
+    name: 'balance',
+    type: 'BigFloat!',
+    kind: 'string',
+    required: true,
+    enumValues: [],
+    source: { role: 'input', fieldPath: '/balance' },
+  } as const;
   const choiceInputs = [
     { field: 'status', parameter: 'status', required: false },
     { field: 'tierId', parameter: 'tierId', required: false },
@@ -289,11 +297,15 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
       spec: {
         kind: 'insert',
         rootField: insertRoot,
-        selectionPaths,
+        selectionPaths: [...selectionPaths, 'balance'],
         orderBy: [],
         pageSize: 1,
         conditions: { logic: 'and', items: [] },
-        inputs: [{ field: 'name', parameter: 'customerName', required: true }, ...choiceInputs],
+        inputs: [
+          { field: 'name', parameter: 'customerName', required: true },
+          ...choiceInputs,
+          { field: 'balance', parameter: 'balance', required: true },
+        ],
       },
       runtime: {
         ...insert,
@@ -303,9 +315,9 @@ function smokeGraphQLOperations(): readonly ProjectGraphQLOperation[] {
         table,
         rootField: insertRoot,
         selections: [],
-        parameters: [nameParameter, ...choiceParameters],
+        parameters: [nameParameter, ...choiceParameters, balanceParameter],
         document:
-          'mutation InsertGridCustomer($customerName: String!, $status: String, $tierId: Int) { insertIntocustomersCollection(objects: [{name: $customerName, status: $status, tierId: $tierId}]) { affectedCount records { id name active featured followUp status tierId } } }',
+          'mutation InsertGridCustomer($customerName: String!, $status: String, $tierId: Int, $balance: BigFloat!) { insertIntocustomersCollection(objects: [{name: $customerName, status: $status, tierId: $tierId, balance: $balance}]) { affectedCount records { id name active featured followUp status tierId balance } } }',
       },
       responseSchema,
     },
@@ -1343,8 +1355,13 @@ export async function runRestGoBrowserSmoke(
       }
       if (body.operationName === 'InsertGridCustomer') {
         graphQLInsertions.push(variables);
-        const { customerName: name, status, tierId } = variables;
-        if (typeof name === 'string' && typeof status === 'string' && typeof tierId === 'number') {
+        const { customerName: name, status, tierId, balance } = variables;
+        if (
+          typeof name === 'string' &&
+          typeof status === 'string' &&
+          typeof tierId === 'number' &&
+          typeof balance === 'string'
+        ) {
           const row = {
             id: 3,
             name,
@@ -1353,7 +1370,7 @@ export async function runRestGoBrowserSmoke(
             active: true,
             featured: false,
             followUp: '2026-12-03',
-            balance: '',
+            balance,
           };
           graphQLRows.push(row);
           response.end(
@@ -2722,11 +2739,20 @@ export class index extends indexGenerated {
         insertName.dispatchEvent(new Event('input', { bubbles: true }));
         chooseEditorValue(insertChoices.status, 'trial');
         chooseEditorValue(insertChoices.tier, '1001');
-        insertEditor.querySelector('button[type="submit"]').click();
+        const insertBalance = insertEditor.querySelector('[data-webrad-grid-input="balance"]');
+        const insertApply = insertEditor.querySelector('button[type="submit"]');
+        insertBalance.value = '29,9.0';
+        insertBalance.dispatchEvent(new Event('input', { bubbles: true }));
+        insertApply.click();
+        if (insertBalance.getAttribute('aria-invalid') !== 'true' || document.activeElement !== insertBalance)
+          throw new Error('The Insert editor accepted a balance with mixed decimal separators');
+        insertBalance.value = '29,90';
+        insertBalance.dispatchEvent(new Event('input', { bubbles: true }));
+        insertApply.click();
         await waitForGrid(() => !!page.dataset.graphQlSaveError ||
           (Number(page.dataset.graphQlSaveCount) === saveCountBeforeInsert + 1 &&
             !document.querySelector('.wr-data-grid-graphql-editor') && !grid.querySelector('[data-webrad-grid-draft]')),
-          'Auto save did not insert the record with both ComboBox values');
+          'Auto save did not insert the record with both ComboBox values and the decimal balance');
         if (page.dataset.graphQlSaveError) throw new Error(page.dataset.graphQlSaveError);
         document.querySelector('[data-payments-exercise="true"]').click();
         const paymentsDeadline = Date.now() + 5000;
@@ -2820,6 +2846,7 @@ export class index extends indexGenerated {
       graphQLInsertions[0]?.customerName !== 'Grid Gamma' ||
       graphQLInsertions[0]?.status !== 'trial' ||
       graphQLInsertions[0]?.tierId !== 1001 ||
+      graphQLInsertions[0]?.balance !== '29.90' ||
       !requests.some(
         (request) =>
           request.route === '/gql/demo' &&

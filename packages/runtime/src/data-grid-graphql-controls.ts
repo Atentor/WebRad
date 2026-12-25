@@ -6,6 +6,7 @@ import type {
   WebDataGridPendingChange,
 } from './data-grid-graphql.js';
 import { formatDataGridLabel, type ResolvedDataGridLabels } from './data-grid-labels.js';
+import { coerceGraphQLEditorChoiceValue } from './graphql-editor-choice.js';
 import { createLucideIconElement, type LucideIconName } from './icon.js';
 import type { WebGraphQLParameter, WebGraphQLRow, WebGraphQLValue } from './graphql.js';
 
@@ -205,6 +206,10 @@ function usesJsonEditor(parameter: WebGraphQLParameter): boolean {
   return parameter.type.startsWith('[') || parameter.kind === 'json';
 }
 
+function isBigFloat(parameter: WebGraphQLParameter): boolean {
+  return parameter.type === 'BigFloat' || parameter.type === 'BigFloat!';
+}
+
 function readInput(
   parameter: WebGraphQLParameter,
   value: string,
@@ -225,6 +230,15 @@ function readInput(
     }
   }
   if (parameter.enumValues.length > 0) return value === '' ? null : value;
+  if (isBigFloat(parameter)) {
+    const text = value.trim();
+    if (text === '') return null;
+    if (/^(?:NaN|[+-]?Infinity)$/iu.test(text)) return text;
+    const decimal = coerceGraphQLEditorChoiceValue(parameter, text.replace(',', '.'));
+    if (decimal === undefined)
+      throw new Error(formatDataGridLabel(labels.invalidNumber, 'field', label));
+    return decimal;
+  }
   if (value.length === 0 && parameter.kind !== 'string') return null;
   if (parameter.kind === 'string') return value;
   switch (parameter.kind) {
@@ -421,6 +435,10 @@ function editorField(
   input.step = parameter.kind === 'integer' ? '1' : 'any';
   input.value = current === null || current === undefined ? '' : String(current);
   input.required = parameter.required && parameter.kind !== 'string';
+  if (isBigFloat(parameter)) {
+    input.inputMode = 'decimal';
+    input.required = parameter.required || parameter.type.endsWith('!');
+  }
   return bind(input);
 }
 

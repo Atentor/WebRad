@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Decimal input in GraphQL Data Grid mutations
+
+The Add and Edit dialogs normalize a decimal comma in a `BigFloat` field before
+staging the mutation. The request retains an exact decimal string. The compiled
+Electron fixture checks local rejection of mixed separators and verifies a saved
+decimal together with both existing ComboBox keys. Validation is pending.
+
 ## Codex canvas smoke on macOS Intel
 
 Release run `51796452272` failed in the packaged Codex smoke when it requested
