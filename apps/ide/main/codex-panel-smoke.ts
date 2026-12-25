@@ -87,6 +87,20 @@ function checkLargeDocumentContext(snapshot: CodexProjectMcpSnapshot): void {
     throw new Error('Changing one width must send only its component field in the context update.');
 }
 
+function countSwatchPixels(pixels: Buffer, outerChannel: number, greenChannel: number): number {
+  // Both swatches use equal red and blue channels in RGBA and BGRA bitmaps.
+  let count = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (
+      Math.abs(pixels.readUInt8(i) - outerChannel) < 6 &&
+      Math.abs(pixels.readUInt8(i + 1) - greenChannel) < 6 &&
+      Math.abs(pixels.readUInt8(i + 2) - outerChannel) < 6
+    )
+      count++;
+  }
+  return count;
+}
+
 async function reviewWithProjectTools(
   snapshot: CodexProjectMcpSnapshot,
   signal: AbortSignal,
@@ -167,19 +181,9 @@ async function reviewWithProjectTools(
     if (frame.isEmpty() || size.width !== info.width || size.height !== info.height) {
       throw new Error('Codex canvas metadata does not match the decoded image.');
     }
-    // Both swatches use equal red and blue channels in RGBA and BGRA bitmaps.
     const pixels = frame.toBitmap();
-    let pagePixels = 0;
-    let chatPixels = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      const red = pixels.readUInt8(i);
-      const green = pixels.readUInt8(i + 1);
-      const blue = pixels.readUInt8(i + 2);
-      if (Math.abs(red - 83) < 6 && Math.abs(green - 197) < 6 && Math.abs(blue - 83) < 6)
-        pagePixels++;
-      if (Math.abs(red - 184) < 6 && Math.abs(green - 51) < 6 && Math.abs(blue - 184) < 6)
-        chatPixels++;
-    }
+    const pagePixels = countSwatchPixels(pixels, 83, 197);
+    const chatPixels = countSwatchPixels(pixels, 184, 51);
     if (pagePixels < 100 || chatPixels >= 100)
       throw new Error(`Unexpected canvas crop (${pagePixels} page / ${chatPixels} chat pixels).`);
     const reused = await call('webrad_capture_canvas', {
@@ -199,11 +203,19 @@ async function reviewWithProjectTools(
       overview: true,
       previousImageId: info.imageId,
     });
-    if (
-      geometry.parse(changed.metadata).imageId === info.imageId ||
-      !changed.content.some((block) => block.type === 'image' && block.data !== image.data)
-    )
-      throw new Error('Removing the canvas swatch must deliver a new image and ID.');
+    const changedImage = changed.content.find((block) => block.type === 'image');
+    const changedInfo = geometry.parse(changed.metadata);
+    if (!changedImage || changedInfo.imageId === info.imageId || changedImage.data === image.data) {
+      throw new Error(
+        `Removing the canvas swatch must deliver a new image and ID. Previous ID: ${info.imageId}. ` +
+          `Image received: ${Boolean(changedImage)}. Response: ${JSON.stringify(changed.metadata)}`,
+      );
+    }
+    const changedFrame = nativeImage.createFromBuffer(Buffer.from(changedImage.data, 'base64'));
+    if (changedFrame.isEmpty()) throw new Error('Updated Codex canvas image is empty.');
+    const remainingPixels = countSwatchPixels(changedFrame.toBitmap(), 83, 197);
+    if (remainingPixels >= 100)
+      throw new Error(`Updated Codex canvas image still has ${remainingPixels} swatch pixels.`);
 
     const checked = await call('webrad_check_proposal', { proposalJson: JSON.stringify(plan) });
     const receipt = z
@@ -401,6 +413,7 @@ export async function runCodexPanelSmoke(
           onCanvasResult,
           async () => {
             await window.webContents.executeJavaScript(removeSwatches);
+            await capturePresentedSmokePage(window, deadline, 'Codex canvas after swatch removal');
           },
           screenshotPath,
         );
@@ -425,17 +438,19 @@ export async function runCodexPanelSmoke(
       );
       await window.webContents.executeJavaScript(
         `(() => {
+          const transitions = document.createElement('style');
+          transitions.id = 'webrad-codex-smoke-transitions';
+          transitions.textContent = '.wr-page-surface, .wr-page-surface * { transition: none !important }';
           const style = document.createElement('style');
           style.id = 'webrad-codex-smoke-swatches';
           style.textContent = [
-            '.wr-page-surface, .wr-page-surface * { transition: none !important }',
             '.wr-page-surface::after, .wr-codex-panel::after { content:""; position:absolute;',
             'width:42px; height:42px; top:24px; left:24px; pointer-events:none; z-index:99999 }',
             '.wr-page-surface::after { background:rgb(83,197,83) }',
             '.wr-codex-panel { position:relative }',
             '.wr-codex-panel::after { background:rgb(184,51,184) }',
           ].join(' ');
-          document.head.append(style);
+          document.head.append(transitions, style);
           document.querySelector('button[aria-label="Send to Codex"]').click();
         })()`,
         true,
@@ -550,6 +565,9 @@ export async function runCodexPanelSmoke(
         document.querySelector('.wr-ide-modal-host .wr-designer-page-content')?.textContent.includes('Codex preview smoke label') === false`);
     } finally {
       await window.webContents.executeJavaScript(removeSwatches);
+      await window.webContents.executeJavaScript(
+        "document.getElementById('webrad-codex-smoke-transitions')?.remove()",
+      );
       await window.webContents.executeJavaScript(
         `document.querySelector('button[aria-label="Close Codex preview"]')?.click()`,
         true,

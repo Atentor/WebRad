@@ -1,5 +1,15 @@
 # WebRAD delivery plan
 
+## Codex canvas smoke on macOS Intel
+
+Release run `51796452272` failed in the packaged Codex smoke when it requested
+an updated canvas image immediately after removing the fixture's visual swatches.
+The smoke now waits for the compositor to present the change before asking MCP
+for a new image. It keeps transitions disabled and checks that the returned JPEG
+has a new ID, different bytes and no Designer swatch. The same run's macOS ARM64
+portable tests were cancelled while waiting for a hosted runner. Hosted
+verification of the correction is pending.
+
 ## Windows validation for application theme changes
 
 Formatted the eleven files reported by Prettier. Project assembly preserves

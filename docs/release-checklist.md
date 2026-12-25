@@ -799,8 +799,11 @@ Designer page. A second swatch in the chat panel must stay outside the image.
 The fixture waits for the project stylesheet and disables canvas transitions
 while comparing the two static frames. It requests the same overview again
 with the acknowledged image ID and requires a text-only confirmation with that
-ID. Removing the swatch must deliver different image data with a new ID. With screenshots
-enabled, `webrad-codex-canvas.jpg` contains the tool's image.
+ID. After removing the swatches, the fixture waits for compositor presentation
+through the shared paint fence before requesting the updated MCP image. Keep
+canvas transitions disabled through that comparison. The updated image must
+have different bytes, a new ID and no Designer swatch. With screenshots enabled,
+`webrad-codex-canvas.jpg` contains the tool's first image.
 
 The simulated provider submits its edits to the project MCP for local review.
 It returns the accepted proposal reference with empty edit arrays. The panel
