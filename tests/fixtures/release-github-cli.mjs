@@ -43,9 +43,15 @@ childProcess.execFileSync = (command, arguments_) => {
         ])
       );
     }
-    return arguments_[1].endsWith('/releases?per_page=100')
-      ? process.env.WEBRAD_RELEASE_TEST_RELEASES || '[[]]'
-      : JSON.stringify({ private: process.env.WEBRAD_RELEASE_TEST_PRIVATE === 'true' });
+    if (arguments_[1].endsWith('/releases?per_page=100')) {
+      const pages = JSON.parse(process.env.WEBRAD_RELEASE_TEST_RELEASES || '[[]]');
+      return pages
+        .flat()
+        .filter((release) => release.draft === false && release.prerelease === false)
+        .map((release) => release.tag_name)
+        .join('\n');
+    }
+    return JSON.stringify({ private: process.env.WEBRAD_RELEASE_TEST_PRIVATE === 'true' });
   }
   if (arguments_[0] === 'release' && arguments_[1] === 'view') {
     if (process.env.WEBRAD_RELEASE_TEST_EXISTING)

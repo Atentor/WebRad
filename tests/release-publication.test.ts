@@ -253,7 +253,8 @@ describe('release publication boundaries', () => {
       'api',
       'repos/Atentor/WebRad/releases?per_page=100',
       '--paginate',
-      '--slurp',
+      '--jq',
+      '.[] | select(.draft == false and .prerelease == false) | .tag_name',
     ]);
     expect(commands.find((call) => call[1] === 'edit')).toContain('--latest=false');
   });

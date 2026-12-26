@@ -416,9 +416,13 @@ async function publish() {
   const files = [...assets, 'SHA256SUMS'].sort().map((file) => path.join(directory, file));
   gh(['release', 'upload', tag, '--repo', repository, '--clobber', ...files]);
   // Advance latest only after the complete artifact set has been uploaded.
-  const latest = JSON.parse(
-    gh(['api', `repos/${repository}/releases?per_page=100`, '--paginate', '--slurp']),
-  ).flat();
+  const publishedTags = gh([
+    'api',
+    `repos/${repository}/releases?per_page=100`,
+    '--paginate',
+    '--jq',
+    '.[] | select(.draft == false and .prerelease == false) | .tag_name',
+  ]).split(/\r?\n/);
   const numeric = (value) => value.split('.').map(BigInt);
   const newer = (candidate, installed) => {
     const a = numeric(candidate);
@@ -426,12 +430,9 @@ async function publish() {
     for (let index = 0; index < 3; index++) if (a[index] !== b[index]) return a[index] > b[index];
     return false;
   };
-  const newerPublished = latest.some(
-    (release) =>
-      !release.draft &&
-      !release.prerelease &&
-      /^v\d+\.\d+\.\d+$/.test(release.tag_name) &&
-      newer(release.tag_name.slice(1), manifest.version),
+  const newerPublished = publishedTags.some(
+    (publishedTag) =>
+      /^v\d+\.\d+\.\d+$/.test(publishedTag) && newer(publishedTag.slice(1), manifest.version),
   );
   gh([
     'release',

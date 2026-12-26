@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+## Release publication after the GitHub response exceeded the buffer
+
+The `v0.0.65` publication job uploaded all assets and then failed when GitHub
+CLI release metadata exceeded the Node subprocess buffer. Publication now
+reads only the stable published tag names across all pages before deciding
+whether to mark the release as latest. Validation of the change is pending.
+
 ## Decimal input in GraphQL Data Grid mutations
 
 The Add and Edit dialogs normalize a decimal comma in a `BigFloat` field before

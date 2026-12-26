@@ -130,7 +130,9 @@ Assembly checks all six builds, exact file inventories, sizes, SHA-256, and
 `SHA256SUMS`, repeating integrity checks after transfer to publication. It verifies
 the tag exists, creates a draft Release, uploads every asset, then publishes.
 Upload failure retains a recoverable draft; public releases are not overwritten.
-Latest-version comparison paginates all Releases so old tags cannot become latest.
+Latest-version comparison checks stable published tags across all Releases pages.
+The GitHub CLI emits only tag names, keeping installer metadata out of the
+publication script's subprocess output.
 
 ## Installed application behavior
 
