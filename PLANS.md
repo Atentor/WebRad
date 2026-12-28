@@ -4,11 +4,9 @@
 
 A shared Menu option `reserveSpace` offsets and shrinks the page root by the
 docked Menu's effective size, in the browser runtime and the Designer. It is off
-by default. Portable tests, typecheck, lint, formatting, generated-source checks
-and Linux packaging passed, and runtime placement was measured in Electron. The
-development smoke does not complete locally: it stops at the Data Grid Apply
-hover check, as it also does without this feature. Native Windows and macOS
-verification is pending.
+by default. With Node 26.12.1 and npm 12.2.1, `validate` and the development and
+packaged Electron smokes passed on Linux x64, the smokes under a virtual X
+server as in CI. Native Windows and macOS verification is pending.
 
 ## Release publication after the GitHub response exceeded the buffer
 

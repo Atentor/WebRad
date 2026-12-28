@@ -118,6 +118,7 @@ const requiredEvidence = {
     'renderer native shared Menu Interaction passed:',
     'renderer Designer insertion feedback passed:',
     'renderer Menu icon geometry passed:',
+    'renderer Menu reserved page space passed:',
     'renderer Menu search Enter passed:',
     'renderer Menu search focus passed: focused Preview iframe,',
     'renderer Menu configurator layout passed:',
