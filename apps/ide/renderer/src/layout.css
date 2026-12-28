@@ -2427,6 +2427,13 @@ kbd {
   overflow: visible;
 }
 
+.wr-designer-page-content[data-menu-reserved] > .wr-webpage {
+  left: var(--wr-reserved-left);
+  top: var(--wr-reserved-top);
+  width: calc(100% - var(--wr-reserved-left) - var(--wr-reserved-right));
+  height: calc(100% - var(--wr-reserved-top) - var(--wr-reserved-bottom));
+}
+
 .wr-design-overlay {
   position: absolute;
   inset: 0;

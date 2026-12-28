@@ -1198,13 +1198,18 @@ export function MenuConfigurationDialog({
                       [
                         'collapsible',
                         'collapsed',
+                        'reserveSpace',
                         'accordion',
                         'searchable',
                         'themeToggle',
                         'closeOnSelect',
                       ] as const
                     )
-                      .filter((key) => !floating || (key !== 'collapsible' && key !== 'collapsed'))
+                      .filter(
+                        (key) =>
+                          !floating ||
+                          (key !== 'collapsible' && key !== 'collapsed' && key !== 'reserveSpace'),
+                      )
                       .map((key) => (
                         <label key={key}>
                           <input
@@ -1216,6 +1221,7 @@ export function MenuConfigurationDialog({
                             {
                               collapsible: 'Show collapse control',
                               collapsed: 'Initially collapsed',
+                              reserveSpace: 'Reserve page space (content follows the menu)',
                               accordion: 'One expanded submenu per level',
                               searchable: 'Show menu search',
                               themeToggle: 'Show theme switch',

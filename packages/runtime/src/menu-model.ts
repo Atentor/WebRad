@@ -92,6 +92,8 @@ export interface WebMenuConfiguration {
   readonly accessibleLabel: string;
   readonly collapsible: boolean;
   readonly collapsed: boolean;
+  /** Offset the page by the docked menu's size instead of overlaying it. */
+  readonly reserveSpace: boolean;
   readonly accordion: boolean;
   readonly searchable: boolean;
   readonly themeToggle: boolean;
@@ -183,6 +185,7 @@ export function createDefaultWebMenuConfiguration(): WebMenuConfiguration {
     accessibleLabel: 'Main navigation',
     collapsible: true,
     collapsed: false,
+    reserveSpace: false,
     accordion: false,
     searchable: false,
     themeToggle: true,
@@ -330,6 +333,8 @@ export function parseWebMenuConfiguration(value: unknown): WebMenuConfiguration 
       ? 'left'
       : choice(value, 'mobileIconPosition', ['left', 'right']);
   if (typeof themeToggle !== 'boolean') fail('themeToggle');
+  const reserveSpace = value.reserveSpace === undefined ? false : value.reserveSpace;
+  if (typeof reserveSpace !== 'boolean') fail('reserveSpace');
   choice(value, 'drawerSide', ['left', 'right']);
   number(value, 'mobileBreakpoint', 0, 4096);
   number(value, 'drawerWidth', 180, 640);
@@ -452,6 +457,7 @@ export function parseWebMenuConfiguration(value: unknown): WebMenuConfiguration 
     ...value,
     searchMode,
     themeToggle,
+    reserveSpace,
     mobileIconPosition,
     user: {
       ...user,

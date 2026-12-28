@@ -6,6 +6,7 @@
  */
 
 import { registerFitContentRefresh } from './fit-content-refresh.js';
+import { reservedSpaces, type RuntimeReservedSpace } from './reserved-space.js';
 
 export type RuntimeContainerLayoutMode = 'fixed' | 'align-to-parent' | 'row' | 'column';
 export type RuntimeLayoutItemSizingMode = 'fixed' | 'stretch' | 'fit-content';
@@ -1287,6 +1288,30 @@ export function applyRuntimeContainerLayout(
   return projection;
 }
 
+/** Offset and shrink a page root; its flow, anchored and fixed children follow it. */
+function reservedRootStyles(
+  styles: Readonly<Record<string, string>>,
+  space: RuntimeReservedSpace,
+): Readonly<Record<string, string>> {
+  const shrink = (size: string | undefined, amount: number): string | undefined =>
+    size === undefined || amount === 0 || size === INTRINSIC_CONTENT_SIZE
+      ? size
+      : `calc(${size} - ${pixels(amount)})`;
+  const result: Record<string, string> = {
+    ...styles,
+    left: pixels(space.left),
+    top: pixels(space.top),
+  };
+  const width = shrink(styles.width, space.left + space.right);
+  if (width !== undefined) result.width = width;
+  for (const property of ['height', 'min-height']) {
+    const value = styles[property];
+    const next = value === '0px' ? value : shrink(value, space.top + space.bottom);
+    if (next !== undefined) result[property] = next;
+  }
+  return result;
+}
+
 /**
  * Applies structural layout declarations with inline `!important` precedence.
  * Reusable visual styles are intentionally unable to move or resize an
@@ -1351,6 +1376,11 @@ export function applyRuntimeLayout(
           ...(options.reusableRootFitContent?.hasMaxHeight ? { 'max-height': '100%' } : {}),
         }
       : projection.item;
-  setImportantStyles(element, { ...projection.container, ...rootStyles });
+  const styles = { ...projection.container, ...rootStyles };
+  const reserved = options.isPageRoot ? reservedSpaces.get(element) : undefined;
+  setImportantStyles(
+    element,
+    reserved === undefined ? styles : reservedRootStyles(styles, reserved),
+  );
   return projection;
 }

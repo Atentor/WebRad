@@ -9,6 +9,7 @@ export interface WebFloatingMenuConfiguration extends Omit<
   | 'user'
   | 'collapsible'
   | 'collapsed'
+  | 'reserveSpace'
   | 'mobileBreakpoint'
   | 'mobileIconPosition'
   | 'drawerWidth'
@@ -68,6 +69,7 @@ export function floatingMenuContentConfiguration(
     ...menu,
     collapsible: false,
     collapsed: false,
+    reserveSpace: false,
     mobileBreakpoint: 0,
   };
 }
