@@ -1045,6 +1045,8 @@ describe('browser runtime', () => {
     const target = document.createElement('div');
     const child = document.createElement('div');
     target.append(child);
+    // Computed margins are only resolved for elements connected to a document.
+    document.body.append(target);
     child.style.margin = '12px';
     const layout = responsiveLayout({}, { width: 'fit-content', height: 'fit-content' });
     for (const scale of [1, 0.75]) {
@@ -1061,6 +1063,7 @@ describe('browser runtime', () => {
         height: 64,
       });
     }
+    target.remove();
   });
 
   it('measures fit-content containers around rendered children without mutating the model', async () => {
