@@ -825,6 +825,12 @@ export class WebMenu extends WebComponent<HTMLElement> {
   public get searchMode(): WebMenuConfiguration['searchMode'] {
     return this.#configuration.searchMode;
   }
+  public get reserveSpace(): boolean {
+    return this.#configuration.reserveSpace;
+  }
+  public set reserveSpace(value: boolean) {
+    this.#patchConfiguration({ reserveSpace: value });
+  }
   public get themeToggle(): boolean {
     return this.#configuration.themeToggle;
   }
@@ -1201,6 +1207,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     this.element.dataset.menuOrientation = this.orientation;
     this.element.dataset.menuMobile = String(mobile);
     this.element.dataset.menuCollapsed = String(collapsed);
+    this.element.dataset.menuReserveSpace = String(this.#configuration.reserveSpace);
     this.element.dataset.menuStatic = String(this.#options.interactive === false);
     const focus = document.activeElement;
     const focused = focus instanceof HTMLElement && this.element.contains(focus) ? focus : null;

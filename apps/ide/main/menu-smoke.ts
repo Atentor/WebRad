@@ -429,6 +429,9 @@ async function runMenuSmokeWorkflow(
     `(() => {const label=[...document.querySelectorAll('.wr-menu-editor-fields label')].find(e=>e.textContent.trim()==='Show menu search');label.querySelector('input').click();})()`,
   );
   await evaluate(
+    `(() => {const label=[...document.querySelectorAll('.wr-menu-editor-fields label')].find(e=>e.textContent.trim()==='Reserve page space (content follows the menu)');if(!label)throw new Error('Missing Menu reserve space option');const input=label.querySelector('input');if(input.checked)throw new Error('Menu reserve space must be disabled by default');input.click();})()`,
+  );
+  await evaluate(
     `(() => {const label=[...document.querySelectorAll('.wr-menu-editor-fields label')].find(e=>e.textContent.trim()==='Show theme switch');if(!label)throw new Error('Missing Menu theme switch option');const input=label.querySelector('input');if(!input.checked)throw new Error('New Menu theme switch must be enabled by default');input.click();if(input.checked)throw new Error('Menu theme switch must allow disabling');input.click();})()`,
   );
   await ready(
@@ -618,6 +621,7 @@ async function runMenuSmokeWorkflow(
     config.mobileIconPosition !== 'right' ||
     !config.searchable ||
     !config.themeToggle ||
+    !config.reserveSpace ||
     config.searchMode !== 'event' ||
     node.props.marginTop !== 12 ||
     node.props.marginRight !== 16 ||
@@ -643,6 +647,15 @@ async function runMenuSmokeWorkflow(
  })()`;
   // Default follows available canvas width and can legitimately be mobile.
   await ready(menuCanvasGeometry());
+  await ready(`(() => {
+ const wrapper=document.querySelector('[data-designer-node-id="${id}"]');
+ const surface=wrapper?.closest('[data-viewport]');
+ const page=surface?.querySelector('.wr-designer-page-content > .wr-webpage');
+ if (!page || Number(surface.dataset.viewportWidth) < 768) return !!page;
+ const scale=surface.getBoundingClientRect().width / surface.clientWidth;
+ const offset=(page.getBoundingClientRect().left - surface.getBoundingClientRect().left) / scale - surface.clientLeft;
+ return Math.abs(offset - (wrapper.getBoundingClientRect().width / scale + 24 + 16)) <= 1;
+ })()`);
   await click('button[role="tab"][aria-label="Responsive"]');
   await click('.wr-viewport-presets button[aria-label="Tablet"]');
   await ready(menuCanvasGeometry(false));
@@ -896,6 +909,43 @@ async function runMenuSmokeWorkflow(
       'Menu desktop project scrollbar, collapse, selection or submenu projection failed: ' +
         JSON.stringify(desktop),
     );
+  const reservation: unknown = await compiledFrame.executeJavaScript(
+    `(async () => {
+    const menu = document.querySelector('[data-webrad-id="${id}"]');
+    const page = document.querySelector('[data-webrad-page-id]');
+    const toggle = () => menu.querySelector('[data-menu-action="collapse"]').click();
+    const width = menu.getBoundingClientRect().width;
+    const settle = async (expected) => {
+      const deadline = Date.now() + 5000;
+      const offset = () => page.getBoundingClientRect().left + scrollX;
+      while (Math.abs(offset() - expected) > 1 && Date.now() < deadline)
+        await new Promise(resolve => setTimeout(resolve, 20));
+      return offset();
+    };
+    // The Menu footprint is its width plus the 24px left and 16px right margins.
+    const evidence = {width, expanded: await settle(width + 40)};
+    toggle();
+    evidence.collapsed = await settle(112);
+    toggle();
+    evidence.restored = await settle(width + 40);
+    evidence.passed = Math.abs(evidence.expanded - width - 40) <= 1
+      && Math.abs(evidence.collapsed - 112) <= 1
+      && Math.abs(evidence.restored - width - 40) <= 1;
+    return evidence;
+  })()`,
+    true,
+  );
+  if (
+    typeof reservation !== 'object' ||
+    reservation === null ||
+    !('passed' in reservation) ||
+    reservation.passed !== true
+  )
+    throw new Error('Menu reserved page space failed: ' + JSON.stringify(reservation));
+  options.log(
+    'renderer Menu reserved page space passed: configurator option, Designer page offset, compiled F9 offsets ' +
+      JSON.stringify(reservation),
+  );
   options.log(
     'renderer Menu search Enter passed: typing/clearing remain silent, Enter submits current or empty text, explicit resubmission, composition/repeat suppression and unchanged items',
   );

@@ -33,6 +33,12 @@ Aurora Data page to move through records inside a group and return to the first.
 The IDE icon audit also checks the custom record navigator SVG's metadata,
 shape, and stroke. Other component glyphs use the existing Lucide checks.
 
+## Menu reserved page space
+
+Both standard Electron runners require `renderer Menu reserved page space passed:`.
+The Menu smoke enables the option in the configurator and checks the Designer
+page offset and the compiled F9 offset while expanded, collapsed and restored.
+
 ## Floating Menu
 
 Both standard Electron runners require `renderer Floating Menu configurator passed:`

@@ -5,6 +5,7 @@ import { WebCrudToolbar } from './crud-toolbar.js';
 import { normalizeLabelTextWrap } from './visual.js';
 import { projectWebMenuLayout, reusableMenuNode } from './menu-layout.js';
 import { bindReusableMenuLayout } from './reusable-menu-layout.js';
+import { bindMenuSpaceReservation, type MenuReservationEntry } from './menu-reservation.js';
 import { WebProgressBar, projectProgressBar } from './progress-bar.js';
 import { WebPageTabs, type WebPageTabsConfiguration } from './page-tabs.js';
 import { WebIcon, projectIcon } from './icon.js';
@@ -1643,6 +1644,19 @@ export function mountPage(
     for (const childId of node.children) bindBranchFitContent(childId);
   };
   bindBranchFitContent(expandedModel.rootComponentId);
+  const menuEntries: MenuReservationEntry[] = [];
+  for (const [id, menu] of components) {
+    const node = nodes.get(id);
+    if (!(menu instanceof WebMenu) || node === undefined) continue;
+    // An embedded Menu's box is the reusable placement that contains its root Panel.
+    const root = node.parentId === null ? undefined : nodes.get(node.parentId);
+    const owner =
+      node.menuEmbedded === true && root?.parentId
+        ? components.get(root.parentId)?.element
+        : menu.element;
+    if (owner) menuEntries.push({ owner, menu });
+  }
+  const disposeMenuReservation = bindMenuSpaceReservation(rootElement, menuEntries);
   const reusableInstances = collectMountedReusableInstances(expandedModel.components, components);
   return {
     element: rootElement,
@@ -1650,6 +1664,7 @@ export function mountPage(
     components,
     reusableInstances,
     dispose: () => {
+      disposeMenuReservation();
       for (const dispose of reusableLayoutDisposers) dispose();
       for (const dispose of placementDisposers) dispose();
       for (const binding of fitContentBindings.values()) binding.dispose();

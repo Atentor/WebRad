@@ -46,6 +46,8 @@ import {
   readBooleanProperty,
   resolveComponentStyleClassName,
 } from '@webrad/runtime/visual';
+import { reusableMenuNode } from '@webrad/runtime/menu-layout';
+import { combineReservedSpace, menuReservedSpace } from '@webrad/runtime/menu-reservation';
 import {
   memo,
   useCallback,
@@ -959,6 +961,54 @@ function useReusableDefinitionFitContentSizes(
   return fitContentSizes;
 }
 
+/** Design-time counterpart of the runtime's measured menu reservation. */
+function designerMenuSpace(
+  page: PageModel,
+  reusableElementsById: ReadonlyMap<string, ReusableElementModel>,
+  designViewport: DesignViewport,
+): ReturnType<typeof combineReservedSpace> {
+  const reusableElements = [...reusableElementsById.values()];
+  return combineReservedSpace(
+    page.components.flatMap((saved) => {
+      const referencedId = reusableElementId(saved);
+      const menu =
+        saved.type === 'WebMenu'
+          ? saved
+          : saved.type === 'WebReusableElement' && referencedId !== undefined
+            ? reusableMenuNode(reusableElementsById.get(referencedId))
+            : undefined;
+      const configuration = menu?.props?.configuration as
+        { orientation?: unknown; reserveSpace?: unknown } | undefined;
+      if (configuration?.reserveSpace !== true || saved.props.visible === false) return [];
+      const node =
+        componentRegistry.require(saved.type).projectLayout?.(saved, designViewport, {
+          reusableElements,
+        }) ?? saved;
+      const margin = (name: string): number => {
+        const value = node.props[name];
+        return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+      };
+      const item = node.layout.item;
+      const clamp = (value: number, minimum: number, maximum: number | null): number =>
+        Math.max(minimum, Math.min(value, maximum ?? value));
+      return [
+        menuReservedSpace({
+          orientation: configuration.orientation === 'horizontal' ? 'horizontal' : 'vertical',
+          mobile: (designViewport.responsiveWidth ?? designViewport.width) < 768,
+          horizontalAnchor: String(node.props.floatingHorizontalAnchor ?? 'left'),
+          verticalAnchor: String(node.props.floatingVerticalAnchor ?? 'top'),
+          width: clamp(node.bounds.width, item.minWidth, item.maxWidth),
+          height: clamp(node.bounds.height, item.minHeight, item.maxHeight),
+          marginTop: margin('marginTop'),
+          marginRight: margin('marginRight'),
+          marginBottom: margin('marginBottom'),
+          marginLeft: margin('marginLeft'),
+        }),
+      ];
+    }),
+  );
+}
+
 function isFlowMode(mode: ContainerLayoutMode): boolean {
   return mode === 'row' || mode === 'column';
 }
@@ -1526,6 +1576,11 @@ export function DesignerSurface({
     () => new Map(reusableElements.map((reusableElement) => [reusableElement.id, reusableElement])),
     [reusableElements],
   );
+  const menuSpace = designerMenuSpace(page, reusableElementsById, {
+    width: viewportWidth,
+    height: viewportHeight,
+    responsiveWidth,
+  });
   const styleClassNames = useMemo(
     () => new Map(styles.map((style) => [style.id, resolveComponentStyleClassName(style)])),
     [styles],
@@ -2795,6 +2850,19 @@ export function DesignerSurface({
             <SharedComponentStyles />
             <div
               className="wr-designer-page-content"
+              data-menu-reserved={
+                menuSpace.top + menuSpace.right + menuSpace.bottom + menuSpace.left > 0
+                  ? ''
+                  : undefined
+              }
+              style={
+                {
+                  '--wr-reserved-top': `${menuSpace.top}px`,
+                  '--wr-reserved-right': `${menuSpace.right}px`,
+                  '--wr-reserved-bottom': `${menuSpace.bottom}px`,
+                  '--wr-reserved-left': `${menuSpace.left}px`,
+                } as CSSProperties
+              }
               inert={readOnly || floatingEditorIds !== undefined}
             >
               {root !== undefined && (

@@ -232,6 +232,8 @@ const sourceFiles = [
   'menu-layout.ts',
   'menu-popovers.ts',
   'reusable-menu-layout.ts',
+  'menu-reservation.ts',
+  'reserved-space.ts',
   'menu-model.ts',
   'menu-restgo.ts',
   'menu-user-settings.ts',

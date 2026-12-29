@@ -1,5 +1,13 @@
 # WebRAD delivery plan
 
+## Menu reserved page space
+
+A shared Menu option `reserveSpace` offsets and shrinks the page root by the
+docked Menu's effective size, in the browser runtime and the Designer. It is off
+by default. With Node 26.12.1 and npm 12.2.1, `validate` and the development and
+packaged Electron smokes passed on Linux x64, the smokes under a virtual X
+server as in CI. Native Windows and macOS verification is pending.
+
 ## Release publication after the GitHub response exceeded the buffer
 
 The `v0.0.65` publication job uploaded all assets and then failed when GitHub

@@ -60,6 +60,22 @@ insets, coordinates, placement and breakpoint controls for these components.
 Canvas selection and configuration remain available; position/resize gestures
 are disabled because the component owns its layout.
 
+### Reserving page space
+
+By default a Menu overlays the page. Enable **Configure Menu > Reserve page space
+(content follows the menu)**, or assign `reserveSpace = true` in TypeScript, to
+keep the page clear of it. The page root is offset and shrunk by the Menu's
+effective size plus its margins, so stretched and anchored content grows when the
+Menu collapses and shrinks when it expands. Content with fixed widths moves but
+keeps its size.
+
+A vertical sidebar reserves the left or right edge. A horizontal bar, including
+the mobile navigation bar, reserves the top or bottom edge. Centered Menus
+reserve nothing. Menus docked to the same edge share the largest reservation.
+The option is stored as `configuration.reserveSpace`, defaults to `false` and is
+not available on Floating Menu. Remove any manual margin that was making room
+for the Menu when enabling it, otherwise both offsets apply.
+
 Below 768 CSS pixels, navigation becomes a 48 px trigger with the brand caption.
 The modal drawer follows the selected horizontal side, uses the instance's
 preferred width and size constraints, and occupies at most 92% of the viewport.
