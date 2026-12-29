@@ -1,5 +1,10 @@
 # WebRAD delivery plan
 
+## Release runner concurrency
+
+The release workflow runs up to four portable test jobs and four build jobs
+concurrently. Both matrices cover all six platform and architecture combinations.
+
 ## Menu reserved page space
 
 A shared Menu option `reserveSpace` offsets and shrinks the page root by the
