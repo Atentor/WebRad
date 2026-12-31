@@ -306,7 +306,9 @@ export async function runLoginSmoke(
   await click('button[aria-label="Build and run (F9)"]');
   const previewSelector = '.wr-preview-viewport[data-preview-url]';
   await ready(`!!document.querySelector('${previewSelector}')?.getAttribute('data-preview-url')`);
-  const url = await evaluate(`document.querySelector('${previewSelector}').getAttribute('data-preview-url')`);
+  const url = await evaluate(
+    `document.querySelector('${previewSelector}').getAttribute('data-preview-url')`,
+  );
   const deadline = Date.now() + 20_000;
   let frame: WebFrameMain | undefined;
   const findFrame = (parent: WebFrameMain): WebFrameMain | undefined =>

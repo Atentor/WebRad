@@ -214,7 +214,7 @@ async function runFocusedProjectResourcesSmoke(
     "document.querySelector('[role=tree]')?.textContent?.includes('ResourceModel') === true && document.querySelector('[role=tree]')?.textContent?.includes('ResourceHelpers') === true && document.querySelector('[role=tree]')?.textContent?.includes('resource-image.png') === true",
   );
   window.webContents.send('webrad:menu-command', 'run.run');
-  await waitFor('document.querySelector(\'.wr-preview-viewport[data-preview-url]\') !== null');
+  await waitFor("document.querySelector('.wr-preview-viewport[data-preview-url]') !== null");
   const previewUrl: unknown = await window.webContents.executeJavaScript(
     "document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url')",
   );
@@ -233,7 +233,8 @@ async function runFocusedProjectResourcesSmoke(
     'Search project items|Add page|Duplicate selected project item|Delete selected project item'`);
   await window.webContents.executeJavaScript(
     `document.querySelectorAll('.wr-project-tree [data-explorer-key^="folder:"][aria-expanded="true"] [data-explorer-toggle]')
-      .forEach(toggle => toggle.click())`, true,
+      .forEach(toggle => toggle.click())`,
+    true,
   );
   await waitFor(
     "document.querySelectorAll('[role=tree] [aria-expanded=true]').length === 0 && document.querySelectorAll('[role=tree] .wr-page-row').length === 0",
@@ -336,7 +337,8 @@ async function runFocusedProjectResourcesSmoke(
   );
   if (typeof renameId !== 'string') throw new Error('Duplicated page identity is missing.');
   await window.webContents.executeJavaScript(
-    `document.querySelector('.wr-project-tree .wr-page-row.active').focus()`, true,
+    `document.querySelector('.wr-project-tree .wr-page-row.active').focus()`,
+    true,
   );
   window.webContents.focus();
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F2' });

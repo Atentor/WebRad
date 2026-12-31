@@ -84,7 +84,7 @@ export function ToolPalette({
   compact = false,
 }: ToolPaletteProps): ReactElement {
   const [search, setSearch] = useState('');
-  const { ref: list, onScroll } = useSidebarListScroll(search);
+  const { ref: list, onScroll, resetScroll } = useSidebarListScroll(search);
   const [collapsed, setCollapsed] = useState(() => new Set<string>());
   const [searchCollapsed, setSearchCollapsed] = useState(() => new Set<string>());
   const collapsedCategories = search.trim() ? searchCollapsed : collapsed;
@@ -144,7 +144,7 @@ export function ToolPalette({
             target="component categories"
             onClick={() => {
               setCollapsedCategories(new Set(expandAll ? [] : categories.map(({ name }) => name)));
-              if (list.current) list.current.scrollTop = 0;
+              resetScroll();
             }}
           />
         )}

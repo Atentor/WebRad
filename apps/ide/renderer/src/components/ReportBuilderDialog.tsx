@@ -396,7 +396,10 @@ export function ReportBuilderDialog({
             <button
               type="button"
               aria-label="Redo report edit"
-              title={shortcuts.title('Redo', shortcuts.map['edit.redoAlternate'] ? 'edit.redoAlternate' : 'edit.redo')}
+              title={shortcuts.title(
+                'Redo',
+                shortcuts.map['edit.redoAlternate'] ? 'edit.redoAlternate' : 'edit.redo',
+              )}
               disabled={history.future.length === 0}
               onClick={redo}
             >
@@ -410,7 +413,12 @@ export function ReportBuilderDialog({
             >
               Duplicate
             </button>
-            <button type="button" disabled={element === undefined} title={shortcuts.title('Delete', 'edit.delete')} onClick={remove}>
+            <button
+              type="button"
+              disabled={element === undefined}
+              title={shortcuts.title('Delete', 'edit.delete')}
+              onClick={remove}
+            >
               Delete
             </button>
             <span className="wr-report-toolbar-spacer" />

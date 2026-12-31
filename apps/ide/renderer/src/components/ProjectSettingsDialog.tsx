@@ -1139,9 +1139,9 @@ export function ProjectSettingsDialog({
                           onFile={(file) => void selectApplicationIcon(file)}
                           fileLabel="Application icon file"
                         >
-                        <button type="button">
-                          {draft.applicationIcon === null ? 'Choose SVG or PNG' : 'Replace icon'}
-                        </button>
+                          <button type="button">
+                            {draft.applicationIcon === null ? 'Choose SVG or PNG' : 'Replace icon'}
+                          </button>
                         </AssetPicker>
                         <span>SVG or PNG · 1 MB max</span>
                       </div>
@@ -1302,11 +1302,11 @@ export function ProjectSettingsDialog({
                             onFile={(file) => void selectSocialImage(file)}
                             fileLabel="Social image file"
                           >
-                          <button type="button">
-                            {draft.seo.socialImage === null
-                              ? 'Choose PNG or JPEG'
-                              : 'Replace image'}
-                          </button>
+                            <button type="button">
+                              {draft.seo.socialImage === null
+                                ? 'Choose PNG or JPEG'
+                                : 'Replace image'}
+                            </button>
                           </AssetPicker>
                           <span>Recommended: 1200 × 630 px · PNG or JPEG · 5 MB max</span>
                         </div>

@@ -1,15 +1,7 @@
-import { DESIGNER_VIEWPORTS, type DesignerViewportName } from '@webrad/designer';
+import { previewDimensions, type PreviewViewport } from './preview-viewport';
 import { useEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 
 type Axis = 'width' | 'height';
-type Dimensions = Record<Axis, number | null>;
-export type PreviewViewport = DesignerViewportName | Dimensions;
-
-export function previewDimensions(viewport: PreviewViewport): Dimensions {
-  return typeof viewport === 'string'
-    ? { width: DESIGNER_VIEWPORTS[viewport].width, height: null }
-    : viewport;
-}
 
 const MAX_SIZE = 9999;
 
@@ -135,9 +127,8 @@ export function PreviewResizeHandles({
     // The two sides move symmetrically around the center. The top stays anchored.
     const dx = (event.clientX - start.x) * (start.edge.endsWith('left') ? -1 : 1);
     const dy = event.clientY - start.y;
-    const width = start.edge === 'bottom'
-      ? start.width
-      : dragSize(start.width, dx * 2, 160, start.maxWidth);
+    const width =
+      start.edge === 'bottom' ? start.width : dragSize(start.width, dx * 2, 160, start.maxWidth);
     const height = start.edge.startsWith('bottom')
       ? dragSize(start.height, dy, 100, start.maxHeight)
       : start.height;

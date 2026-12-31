@@ -1050,10 +1050,26 @@ export function CodeEditor({
           Highlight block
         </label>
         <span className="wr-code-shortcuts" aria-label="Editor shortcuts">
-          {shortcuts.map['code.suggest'] && <><kbd>{shortcuts.key('code.suggest')}</kbd> IntelliSense</>}
-          {shortcuts.map['code.nextProblem'] && <><kbd>{shortcuts.key('code.nextProblem')}</kbd> Next problem</>}
-          {breakpointKey && <><kbd>{breakpointKey}</kbd> Breakpoint</>}
-          {shortcuts.map['code.format'] && <><kbd>{shortcuts.key('code.format')}</kbd> Format</>}
+          {shortcuts.map['code.suggest'] && (
+            <>
+              <kbd>{shortcuts.key('code.suggest')}</kbd> IntelliSense
+            </>
+          )}
+          {shortcuts.map['code.nextProblem'] && (
+            <>
+              <kbd>{shortcuts.key('code.nextProblem')}</kbd> Next problem
+            </>
+          )}
+          {breakpointKey && (
+            <>
+              <kbd>{breakpointKey}</kbd> Breakpoint
+            </>
+          )}
+          {shortcuts.map['code.format'] && (
+            <>
+              <kbd>{shortcuts.key('code.format')}</kbd> Format
+            </>
+          )}
         </span>
       </div>
       <div className="wr-monaco-host">

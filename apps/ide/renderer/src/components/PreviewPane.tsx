@@ -8,11 +8,7 @@ interface PreviewPaneProps {
   onReview: (diagnostic: BuildDiagnostic) => void;
 }
 
-export function PreviewPane({
-  running,
-  diagnostics,
-  onReview,
-}: PreviewPaneProps): ReactElement {
+export function PreviewPane({ running, diagnostics, onReview }: PreviewPaneProps): ReactElement {
   if (running) {
     return (
       <div className="wr-preview-state" role="status">
@@ -31,12 +27,17 @@ export function PreviewPane({
       {errors.length ? (
         <>
           <span>
-            {errors.length} {errors.length === 1 ? 'error' : 'errors'} · Select one to return to the IDE.
+            {errors.length} {errors.length === 1 ? 'error' : 'errors'} · Select one to return to the
+            IDE.
           </span>
           <ul className="wr-preview-diagnostics">
             {errors.map((item, index) => (
               <li key={index}>
-                <button type="button" onClick={() => onReview(item)} title="Stop preview and review this error">
+                <button
+                  type="button"
+                  onClick={() => onReview(item)}
+                  title="Stop preview and review this error"
+                >
                   <code>
                     {item.file ?? item.source ?? 'Build'}
                     {item.line !== undefined && `:${item.line}`}

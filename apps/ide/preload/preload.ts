@@ -168,14 +168,18 @@ const bridge: WebRadBridge = {
   },
   debugger: {
     subscribePreview: (listener) => {
-      const handler = (_event: Electron.IpcRendererEvent, event: Parameters<typeof listener>[0]): void =>
-        listener(event);
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        event: Parameters<typeof listener>[0],
+      ): void => listener(event);
       ipcRenderer.on('webrad:preview:event', handler);
       return () => ipcRenderer.removeListener('webrad:preview:event', handler);
     },
     setPreviewBounds: (sessionId, bounds, release) =>
       ipcRenderer.invoke('webrad:debug:viewport', {
-        sessionId, bounds, ...(release ? { release: true } : {}),
+        sessionId,
+        bounds,
+        ...(release ? { release: true } : {}),
       }) as Promise<void>,
     start: (request) =>
       ipcRenderer.invoke('webrad:debug:start', request) as Promise<DebugStartResponse>,

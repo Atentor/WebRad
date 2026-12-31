@@ -561,18 +561,27 @@ export async function runMonacoWorkspaceSmoke(
     return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
   })()`);
   window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y });
-  await waitFor(window, `(() => {
+  await waitFor(
+    window,
+    `(() => {
     const tip = document.querySelector('.wr-monaco-host .context-view .monaco-hover');
     if (!tip) return false;
     const rect = tip.getBoundingClientRect();
     return rect.height > 0 && [rect.top + 2, rect.bottom - 2].every(y =>
       document.elementsFromPoint(rect.left + rect.width / 2, y).some(node => tip.contains(node)));
-  })()`, 'fully visible Monaco replace tooltip');
-  await window.webContents.executeJavaScript(`(() => {
+  })()`,
+    'fully visible Monaco replace tooltip',
+  );
+  await window.webContents.executeJavaScript(
+    `(() => {
     const button = ${toggle};
     if (!button.closest('.replaceToggled')) button.click();
-  })()`, true);
-  await waitFor(window, `(() => {
+  })()`,
+    true,
+  );
+  await waitFor(
+    window,
+    `(() => {
     const widget = document.querySelector('.wr-monaco-host .find-widget.visible.replaceToggled');
     if (!widget) return false;
     const [find, replace] = [...widget.querySelectorAll('.monaco-findInput')]
@@ -586,12 +595,16 @@ export async function runMonacoWorkspaceSmoke(
         const above = navigation[index]?.getBoundingClientRect();
         return above && rect.width >= 22 && Math.abs(rect.left - above.left) <= 1;
       });
-  })()`, 'aligned Find and Replace fields and actions');
+  })()`,
+    'aligned Find and Replace fields and actions',
+  );
   await window.webContents.executeJavaScript(`${toggle}.click()`, true);
   window.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
   sendKey('Escape');
   await waitFor(window, `!${toggle}`, 'closed Monaco Find widget');
-  log('renderer Monaco Find tooltip passed: visible above the editor, aligned replacement controls');
+  log(
+    'renderer Monaco Find tooltip passed: visible above the editor, aligned replacement controls',
+  );
   const checkbox = `document.querySelector('.wr-code-block-highlight input[type="checkbox"]')`;
   await waitFor(window, `${checkbox}?.checked === true`, 'the enabled block highlight checkbox');
   await window.webContents.executeJavaScript(`${checkbox}.focus()`, true);

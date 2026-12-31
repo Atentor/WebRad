@@ -803,17 +803,21 @@ export function MenuConfigurationDialog({
                           </select>
                         </Field>
                         <Field label="Link">
-                          <AssetPicker allFiles assets={assets} value={item.href ?? ''}
-                            disabled={item.kind !== undefined && item.kind !== 'item'}
-                            onChange={(href) => changeItem({ href, page: '' })}>
-                          <input
+                          <AssetPicker
+                            allFiles
+                            assets={assets}
                             value={item.href ?? ''}
                             disabled={item.kind !== undefined && item.kind !== 'item'}
-                            placeholder="https://… or relative path"
-                            onChange={(event) =>
-                              changeItem({ href: event.currentTarget.value, page: '' })
-                            }
-                          />
+                            onChange={(href) => changeItem({ href, page: '' })}
+                          >
+                            <input
+                              value={item.href ?? ''}
+                              disabled={item.kind !== undefined && item.kind !== 'item'}
+                              placeholder="https://… or relative path"
+                              onChange={(event) =>
+                                changeItem({ href: event.currentTarget.value, page: '' })
+                              }
+                            />
                           </AssetPicker>
                         </Field>
                         <Field label="Link target">
@@ -918,22 +922,24 @@ export function MenuConfigurationDialog({
                           disabled={key !== 'logo' && key !== 'href'}
                           allFiles={key === 'href'}
                           value={draft.brand[key]}
-                          onChange={(source) => set('brand', {
-                            ...draft.brand,
-                            [key]: source,
-                            ...(key === 'href' ? { page: '' } : {}),
-                          })}
-                        >
-                        <input
-                          value={draft.brand[key]}
-                          onChange={(event) =>
+                          onChange={(source) =>
                             set('brand', {
                               ...draft.brand,
-                              [key]: event.currentTarget.value,
+                              [key]: source,
                               ...(key === 'href' ? { page: '' } : {}),
                             })
                           }
-                        />
+                        >
+                          <input
+                            value={draft.brand[key]}
+                            onChange={(event) =>
+                              set('brand', {
+                                ...draft.brand,
+                                [key]: event.currentTarget.value,
+                                ...(key === 'href' ? { page: '' } : {}),
+                              })
+                            }
+                          />
                         </AssetPicker>
                       </Field>
                     ))}
@@ -1337,8 +1343,12 @@ export function MenuConfigurationDialog({
                   ? ' and its child items.'
                   : '.'}
               </span>
-              <button type="button" onClick={undoRemoval} aria-label="Undo menu item removal"
-                title={shortcuts.title('Undo removal', 'edit.undo')}>
+              <button
+                type="button"
+                onClick={undoRemoval}
+                aria-label="Undo menu item removal"
+                title={shortcuts.title('Undo removal', 'edit.undo')}
+              >
                 <Icon name="undo" /> Undo removal
               </button>
             </div>

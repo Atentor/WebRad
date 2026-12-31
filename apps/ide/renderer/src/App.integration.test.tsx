@@ -1783,7 +1783,9 @@ describe('App MVP integration', () => {
     expect(harness.open).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'Build and run (F9)' }));
     const preview = await screen.findByTitle('WebRAD application preview');
-    expect((screen.getByRole('textbox', { name: 'Preview URL' }) as HTMLInputElement).value).toBe('/index');
+    expect((screen.getByRole('textbox', { name: 'Preview URL' }) as HTMLInputElement).value).toBe(
+      '/index',
+    );
     expect(preview.closest('dialog')?.open).toBe(true);
     expect(preview.querySelector('iframe')).toBeNull();
     expect(harness.build).toHaveBeenCalledOnce();

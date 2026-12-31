@@ -1,7 +1,6 @@
-import type { BrowserWindow, WebFrameMain } from 'electron';
+import type { WebContents } from 'electron';
 interface FrameTarget {
   readonly targetId: string;
-  readonly url: string;
 }
 interface ProtocolNode {
   readonly nodeId: number;
@@ -22,11 +21,10 @@ export interface HtmlSmokeDocument {
 }
 /** Read the owned opaque document through DOM/CSS, without executing sandboxed scripts. */
 export async function inspectHtmlSmokeDocument(
-  window: BrowserWindow,
-  parent: WebFrameMain,
+  contents: WebContents,
   onPending: (detail: unknown) => void,
 ): Promise<HtmlSmokeDocument | undefined> {
-  const debuggerClient = window.webContents.debugger;
+  const debuggerClient = contents.debugger;
   const ownedDebugger = !debuggerClient.isAttached();
   const sessions: string[] = [];
   if (ownedDebugger) debuggerClient.attach('1.3');
@@ -50,11 +48,6 @@ export async function inspectHtmlSmokeDocument(
       return result.sessionId;
     };
     let session: string | undefined;
-    if (parent.processId !== window.webContents.mainFrame.processId) {
-      const target = (await targets()).find((item) => item.url === parent.url);
-      if (!target) throw new Error('HTML smoke has no owned Preview debugger target.');
-      session = await attach(target.targetId);
-    }
     const query = async (nodeId: number, selector: string): Promise<number> => {
       const result = (await debuggerClient.sendCommand(
         'DOM.querySelector',
@@ -70,7 +63,7 @@ export async function inspectHtmlSmokeDocument(
     };
     const ownerId = await query(root.root.nodeId, 'iframe[srcdoc*="html-smoke"]');
     if (ownerId === 0) {
-      onPending({ reason: 'missing-owner', parentUrl: parent.url });
+      onPending({ reason: 'missing-owner', parentUrl: contents.getURL() });
       return undefined;
     }
     const described = (await debuggerClient.sendCommand(

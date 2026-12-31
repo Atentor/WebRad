@@ -84,17 +84,17 @@
   cursor: pointer;
 }
 
-.wr-find-query [data-option="wholeWord"] {
+.wr-find-query [data-option='wholeWord'] {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .wr-find-query button:hover,
-.wr-find-results [role="option"]:hover {
+.wr-find-results [role='option']:hover {
   background: var(--wr-surface-hover);
 }
 
-.wr-find-query button[aria-pressed="true"] {
+.wr-find-query button[aria-pressed='true'] {
   background: var(--wr-accent-soft);
   border-color: var(--wr-accent);
 }
@@ -124,7 +124,7 @@
   cursor: pointer;
 }
 
-.wr-find-fields button[aria-pressed="true"] {
+.wr-find-fields button[aria-pressed='true'] {
   color: var(--wr-text);
   background: color-mix(in srgb, var(--wr-accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--wr-accent) 48%, transparent);
@@ -201,7 +201,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.wr-find-results [role="option"] {
+.wr-find-results [role='option'] {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) minmax(90px, 27%);
   align-items: start;
@@ -211,14 +211,14 @@
   border-left: 3px solid transparent;
 }
 
-.wr-find-results [role="option"] .wr-icon {
+.wr-find-results [role='option'] .wr-icon {
   width: 14px;
   height: 14px;
   margin-top: 2px;
   color: var(--wr-muted-text);
 }
 
-.wr-find-results [role="option"][aria-selected="true"] {
+.wr-find-results [role='option'][aria-selected='true'] {
   background: color-mix(in srgb, var(--wr-accent) 17%, var(--wr-bg));
   border-left-color: var(--wr-accent);
 }
@@ -240,7 +240,7 @@
   tab-size: 2;
 }
 
-.wr-find-results [data-field="Code"] code {
+.wr-find-results [data-field='Code'] code {
   font-family: var(--wr-font-mono);
 }
 

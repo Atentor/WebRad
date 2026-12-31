@@ -656,7 +656,10 @@ export async function runPackagesSmoke(
     try {
       const preview = getDebugPreviewView(window.webContents.id);
       if (!preview) throw new Error('Package Debug Preview view missing.');
-      if (preview.webContents.session !== projectSession || projectSession === window.webContents.session)
+      if (
+        preview.webContents.session !== projectSession ||
+        projectSession === window.webContents.session
+      )
         throw new Error('F9 and F5 must share the isolated project partition.');
       const button = saved.project.pages
         .flatMap((page) => page.components)

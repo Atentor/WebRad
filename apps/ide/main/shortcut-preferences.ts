@@ -11,10 +11,12 @@ import {
 
 const binding = z.string().max(32);
 const command = z.enum(shortcutIds);
-const preferences = z.object({
-  version: z.literal(1),
-  overrides: z.partialRecord(command, binding),
-}).strict();
+const preferences = z
+  .object({
+    version: z.literal(1),
+    overrides: z.partialRecord(command, binding),
+  })
+  .strict();
 
 function parseShortcuts(input: unknown): ShortcutMap {
   const map = z.record(command, binding).parse(input);

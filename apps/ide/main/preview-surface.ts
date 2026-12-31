@@ -29,14 +29,21 @@ const boundsSchema = z
   .refine((rect) => rect.width + rect.scrollLeft <= rect.viewportWidth)
   .refine((rect) => rect.height + rect.scrollTop <= rect.viewportHeight);
 export const debugViewportSchema = z
-  .object({ sessionId: z.uuid(), bounds: boundsSchema.nullable(), release: z.literal(true).optional() })
+  .object({
+    sessionId: z.uuid(),
+    bounds: boundsSchema.nullable(),
+    release: z.literal(true).optional(),
+  })
   .strict()
   .refine((value) => !value.release || value.bounds === null);
 
 /** Share browser storage for the lifetime of the IDE, never with its own session. */
 export function previewPartition(rootPath: string, projectId: string): string {
   const root = realpathSync(rootPath);
-  const scope = JSON.stringify([process.platform === 'win32' ? root.toLowerCase() : root, projectId]);
+  const scope = JSON.stringify([
+    process.platform === 'win32' ? root.toLowerCase() : root,
+    projectId,
+  ]);
   return 'webrad-preview-' + createHash('sha256').update(scope).digest('hex');
 }
 
@@ -55,6 +62,7 @@ export class PreviewSurface {
         contextIsolation: true,
         sandbox: true,
         webSecurity: true,
+        backgroundThrottling: window.webContents.backgroundThrottling,
         partition,
       },
     });
@@ -73,8 +81,10 @@ export class PreviewSurface {
         ctrlKey: input.control,
         metaKey: input.meta,
       });
-      const allowed = command === 'run.stop' || (debugging &&
-        (command === 'debug.stop' || command === 'debug.restart' || command === 'debug.pause'));
+      const allowed =
+        command === 'run.stop' ||
+        (debugging &&
+          (command === 'debug.stop' || command === 'debug.restart' || command === 'debug.pause'));
       if (!allowed && input.key !== 'F5') return;
       event.preventDefault();
       if (allowed && !input.isAutoRepeat && !window.isDestroyed())
@@ -102,16 +112,17 @@ export class PreviewSurface {
           URL.parse(details.requestingUrl)?.origin === origin,
       );
     });
-    contents.session.setPermissionCheckHandler((_source, permission, requestingOrigin) =>
-      permission === 'clipboard-sanitized-write' && URL.parse(requestingOrigin)?.origin === origin,
+    contents.session.setPermissionCheckHandler(
+      (_source, permission, requestingOrigin) =>
+        permission === 'clipboard-sanitized-write' &&
+        URL.parse(requestingOrigin)?.origin === origin,
     );
     contents.session.setDevicePermissionHandler(() => false);
     contents.on('will-navigate', (event, address) => {
       if (address !== url) event.preventDefault();
     });
     contents.on('will-frame-navigate', (event) => {
-      if (!event.isMainFrame && URL.parse(event.url)?.origin === ideOrigin)
-        event.preventDefault();
+      if (!event.isMainFrame && URL.parse(event.url)?.origin === ideOrigin) event.preventDefault();
     });
     contents.on('will-redirect', (event) => {
       if (event.isMainFrame || URL.parse(event.url)?.origin === ideOrigin) event.preventDefault();

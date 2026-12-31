@@ -19,11 +19,12 @@ export function generalFontFamily(family: string): string {
 
 export function editorFontOptions(font: FontPreferences['editor'], defaultSize = 13) {
   return {
-    fontFamily: !font.family || font.family === 'Monospace' ? 'monospace' : `'${font.family}', monospace`,
+    fontFamily:
+      !font.family || font.family === 'Monospace' ? 'monospace' : `'${font.family}', monospace`,
     fontWeight: String(font.weight),
     fontSize: font.size ?? defaultSize,
     fontLigatures: font.ligatures,
-    lineHeight: font.size === null ? 20 : Math.round(font.size * 20 / 13),
+    lineHeight: font.size === null ? 20 : Math.round((font.size * 20) / 13),
   };
 }
 
@@ -44,16 +45,18 @@ export async function loadStartupFonts(): Promise<FontPreferences> {
   // show a fallback even when the profile is available before the first render.
   const { general } = fonts;
   const editor = editorFontOptions(fonts.editor);
-  await Promise.all([
-    `${general.weight} ${general.size ?? 13}px ${generalFontFamily(general.family)}`,
-    `${editor.fontWeight} ${editor.fontSize}px ${editor.fontFamily}`,
-  ].map(async face => {
-    try {
-      await document.fonts.load(face, 'WebRAD ação 0123');
-    } catch (error) {
-      console.warn('[IDE] Could not preload font.', face, error);
-    }
-  }));
+  await Promise.all(
+    [
+      `${general.weight} ${general.size ?? 13}px ${generalFontFamily(general.family)}`,
+      `${editor.fontWeight} ${editor.fontSize}px ${editor.fontFamily}`,
+    ].map(async (face) => {
+      try {
+        await document.fonts.load(face, 'WebRAD ação 0123');
+      } catch (error) {
+        console.warn('[IDE] Could not preload font.', face, error);
+      }
+    }),
+  );
   return fonts;
 }
 

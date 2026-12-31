@@ -68,22 +68,22 @@ of Ctrl. Preferences are available even before opening a project.
 4. Choose **Save** to apply the changes across projects on this device.
    **Cancel** discards the draft, including resets.
 
-| Command | Default |
-| --- | --- |
-| Save / Save All | Ctrl+S / Ctrl+Shift+S |
-| Find / Find in Project | Ctrl+F / Ctrl+Shift+F |
-| Switch Designer / Code | F12 |
-| Show Designer / Code directly | Alt+1 / Alt+2 |
-| Project Explorer / Rename Item | Ctrl+Shift+E / F2 |
-| Object Inspector / Tool Palette | Alt+3 / Alt+4 |
-| Debugger / Styles | Alt+5 / Alt+6 |
-| RestGo Integration / Codex Assistant | Alt+7 / Alt+8 |
-| Output / Toggle Theme | Ctrl+J / Ctrl+Alt+T |
-| Add Page / Project Settings | Ctrl+Shift+N / Ctrl+Alt+P |
-| Build Application | Ctrl+Shift+B |
-| Build and Run Preview / Stop Preview | F9 / Shift+F9 |
-| Start or Continue / Pause / Stop Debugging | F5 / F6 / Shift+F5 |
-| Toggle Breakpoint | Ctrl+F9 |
+| Command                                    | Default                   |
+| ------------------------------------------ | ------------------------- |
+| Save / Save All                            | Ctrl+S / Ctrl+Shift+S     |
+| Find / Find in Project                     | Ctrl+F / Ctrl+Shift+F     |
+| Switch Designer / Code                     | F12                       |
+| Show Designer / Code directly              | Alt+1 / Alt+2             |
+| Project Explorer / Rename Item             | Ctrl+Shift+E / F2         |
+| Object Inspector / Tool Palette            | Alt+3 / Alt+4             |
+| Debugger / Styles                          | Alt+5 / Alt+6             |
+| RestGo Integration / Codex Assistant       | Alt+7 / Alt+8             |
+| Output / Toggle Theme                      | Ctrl+J / Ctrl+Alt+T       |
+| Add Page / Project Settings                | Ctrl+Shift+N / Ctrl+Alt+P |
+| Build Application                          | Ctrl+Shift+B              |
+| Build and Run Preview / Stop Preview       | F9 / Shift+F9             |
+| Start or Continue / Pause / Stop Debugging | F5 / F6 / Shift+F5        |
+| Toggle Breakpoint                          | Ctrl+F9                   |
 
 Designer edit commands act on components. Text inputs and Monaco keep their
 own clipboard and undo behavior. Code actions require an active editor.

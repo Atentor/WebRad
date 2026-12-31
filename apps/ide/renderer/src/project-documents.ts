@@ -30,8 +30,22 @@ interface SearchComponent {
 
 // Only index visible copy. Configuration keys, types, IDs and enum values are metadata.
 const copyFields = new Set([
-  'caption', 'title', 'subtitle', 'label', 'text', 'html', 'placeholder', 'description',
-  'alt', 'hint', 'tooltip', 'message', 'header', 'footer', 'emptyText', 'buttonText',
+  'caption',
+  'title',
+  'subtitle',
+  'label',
+  'text',
+  'html',
+  'placeholder',
+  'description',
+  'alt',
+  'hint',
+  'tooltip',
+  'message',
+  'header',
+  'footer',
+  'emptyText',
+  'buttonText',
 ]);
 
 function searchableComponents(design: PageModel): SearchComponent[] {
@@ -45,25 +59,45 @@ function searchableComponents(design: PageModel): SearchComponent[] {
           texts.push({ member, value });
       } else if (Array.isArray(value)) {
         value.forEach((item, index) =>
-          collect(member, key, item, Array.isArray(fallback) ? fallback[index] : undefined));
+          collect(member, key, item, Array.isArray(fallback) ? fallback[index] : undefined),
+        );
       } else if (typeof value === 'object') {
         for (const [child, item] of Object.entries(value)) {
           if (child === 'value') continue;
-          collect(member, child, item, fallback && typeof fallback === 'object'
-            ? Reflect.get(fallback, child) : undefined);
+          collect(
+            member,
+            child,
+            item,
+            fallback && typeof fallback === 'object' ? Reflect.get(fallback, child) : undefined,
+          );
         }
       }
     }
     for (const property of definition?.properties ?? []) {
       if (property.source && property.source !== 'props') continue;
       const key = property.name;
-      if (!['string', 'string-list', 'menu-config', 'page-tabs-config', 'data-grid-config',
-        'charts-config', 'login-config', 'report-template', 'combo-box-config'].includes(property.type))
+      if (
+        ![
+          'string',
+          'string-list',
+          'menu-config',
+          'page-tabs-config',
+          'data-grid-config',
+          'charts-config',
+          'login-config',
+          'report-template',
+          'combo-box-config',
+        ].includes(property.type)
+      )
         continue;
       collect(key, key, props[key], definition?.defaults[key] ?? property.defaultValue);
     }
-    if (id === design.rootComponentId && design.caption && design.caption !== design.name &&
-        !texts.some(text => text.value === design.caption)) {
+    if (
+      id === design.rootComponentId &&
+      design.caption &&
+      design.caption !== design.name &&
+      !texts.some((text) => text.value === design.caption)
+    ) {
       texts.push({ member: 'caption', value: design.caption });
     }
     return { id, name, events, texts };
@@ -83,8 +117,11 @@ export function searchDocuments(
     for (const design of designs) {
       const path = sourceKey(design, kind);
       documents.push({
-        id: design.id, path, components: searchableComponents(design),
-        source: sources[path], template: documentTemplateLines(design),
+        id: design.id,
+        path,
+        components: searchableComponents(design),
+        source: sources[path],
+        template: documentTemplateLines(design),
       });
     }
   }

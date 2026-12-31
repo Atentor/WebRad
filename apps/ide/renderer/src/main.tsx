@@ -38,7 +38,7 @@ if (!container) {
 }
 
 const root = createRoot(container);
-void loadStartupFonts().then(initialFonts => {
+void loadStartupFonts().then((initialFonts) => {
   root.render(
     <StrictMode>
       <App initialFonts={initialFonts} />

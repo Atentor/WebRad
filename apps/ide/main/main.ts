@@ -54,11 +54,7 @@ import { applicationWindowIconPath } from './application-icon';
 import { presentMainWindow } from './main-window-presentation';
 import { installApplicationMenu, setPreviewMenuMode } from './menu';
 import { loadShortcutPreferences } from './shortcut-preferences';
-import {
-  closePreviewServer,
-  publishPreviewHtml,
-  revokePreview,
-} from './preview-server';
+import { closePreviewServer, publishPreviewHtml, revokePreview } from './preview-server';
 import { closeRunPreview, previewContents } from './preview-run';
 import { closeRendererServer, publishRenderer } from './renderer-server';
 import { installReportPreviewWindows } from './report-preview-windows';
@@ -83,7 +79,7 @@ import { runEditMaskSmoke } from './edit-mask-smoke';
 import { runLoginSmoke } from './login-smoke';
 import { runMenuSmoke } from './menu-smoke';
 import { profileMenuSmoke } from './smoke-cpu-profile';
-import { runIdeIconsSmoke } from './ide-icons-smoke';
+import { checkExplorerIconSize, runIdeIconsSmoke } from './ide-icons-smoke';
 import { runWorkbenchResizeSmoke } from './workbench-resize-smoke';
 import { confirmInspectorDrafts, setInspectorLayoutOption } from './smoke-inspector-drafts';
 import { applyFlatCrmInStylesSmoke, runStylesWorkspaceSmoke } from './styles-smoke';
@@ -125,7 +121,10 @@ if (process.platform === 'win32') {
     [disabledFeatures, 'TcpPortRandomizationWin'].filter(Boolean).join(','),
   );
 }
-if (smokeMode) app.disableHardwareAcceleration();
+if (smokeMode) {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+}
 const smokeAutoExit = process.argv.includes('--webrad-smoke-auto-exit');
 let smokeActivity: number | undefined;
 const smokeProjectArgument = process.argv.find((value) =>
@@ -176,7 +175,9 @@ function stopSmokeActivity(): void {
 
 function installPermissionPolicy(): void {
   session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.setPermissionRequestHandler((_source, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler((_source, _permission, callback) =>
+    callback(false),
+  );
   session.defaultSession.setDevicePermissionHandler(() => false);
 }
 
@@ -300,7 +301,8 @@ function sendRendererKey(
 }
 
 async function exerciseFontPreferences(window: BrowserWindow): Promise<void> {
-  const item = Menu.getApplicationMenu()?.items.find((entry) => entry.label === 'Preferences')
+  const item = Menu.getApplicationMenu()
+    ?.items.find((entry) => entry.label === 'Preferences')
     ?.submenu?.items.find((entry) => entry.label === 'Fonts');
   if (!item?.enabled || !item.visible) throw new Error('Missing Preferences > Fonts.');
   const ready = (expression: string, description: string) =>
@@ -332,11 +334,15 @@ async function exerciseFontPreferences(window: BrowserWindow): Promise<void> {
     );
   };
   await applied(12, 13);
-  await ready(`[...document.fonts].some(face =>
+  await ready(
+    `[...document.fonts].some(face =>
     face.family.includes('Roboto Variable') && face.style === 'normal' && face.status === 'loaded'
-  )`, 'bundled default UI face loaded independently of project Roboto');
+  )`,
+    'bundled default UI face loaded independently of project Roboto',
+  );
   await open();
-  await window.webContents.executeJavaScript(`(() => {
+  await window.webContents.executeJavaScript(
+    `(() => {
     const change = (label, value) => {
       const field = document.querySelector('.wr-fonts-dialog select[aria-label="' + label + '"]');
       field.value = value;
@@ -345,7 +351,9 @@ async function exerciseFontPreferences(window: BrowserWindow): Promise<void> {
     change('General font family', 'Inter');
     change('General font size', '14');
     change('Script Editor font size', '16');
-  })()`, true);
+  })()`,
+    true,
+  );
   await ready(
     `getComputedStyle(document.querySelector('.wr-fonts-dialog pre')).fontSize === '16px' &&
       getComputedStyle(document.querySelector('.wr-code-breadcrumb')).fontSize === '12px'`,
@@ -355,15 +363,19 @@ async function exerciseFontPreferences(window: BrowserWindow): Promise<void> {
   await applied(14, 16);
   if (process.platform !== 'darwin') {
     await window.webContents.executeJavaScript(
-      `[...document.querySelectorAll('.wr-window-menu button')].find(button => button.textContent === 'View').click()`, true,
+      `[...document.querySelectorAll('.wr-window-menu button')].find(button => button.textContent === 'View').click()`,
+      true,
     );
-    await ready(`(() => {
+    await ready(
+      `(() => {
       const shortcut = document.querySelector('.wr-window-dropdown:popover-open button span');
       return !!shortcut && [shortcut, shortcut.parentElement].every(node => {
         const style = getComputedStyle(node);
         return style.fontFamily.includes('Inter Variable') && style.fontSize === '14px';
       });
-    })()`, 'general font on View commands and shortcuts');
+    })()`,
+      'general font on View commands and shortcuts',
+    );
     sendRendererKey(window, 'Escape');
     await ready("!document.querySelector('.wr-window-dropdown')", 'closed View menu');
   }
@@ -380,17 +392,20 @@ async function exerciseFontPreferences(window: BrowserWindow): Promise<void> {
   );
   await click('.primary');
   await applied(12, 13);
-  smokeLog('renderer font preferences passed: bundled Roboto Variable, preview, separate IDE and Monaco sizes, title bar menu fonts where supported, profile and reset');
+  smokeLog(
+    'renderer font preferences passed: bundled Roboto Variable, preview, separate IDE and Monaco sizes, title bar menu fonts where supported, profile and reset',
+  );
 }
 
 async function exerciseProjectSearch(window: BrowserWindow): Promise<void> {
-  const items = Menu.getApplicationMenu()?.items.find(entry => entry.label === 'Search')
-    ?.submenu?.items.filter(entry => entry.visible);
+  const items = Menu.getApplicationMenu()
+    ?.items.find((entry) => entry.label === 'Search')
+    ?.submenu?.items.filter((entry) => entry.visible);
   const item = items?.[0];
   if (items?.length !== 1 || !item?.enabled || item.label !== 'Find in Project…')
     throw new Error('Expected a single Search > Find in Project command.');
   const ready = (expression: string, description: string) =>
-    waitForRendererResult(window, expression, description, value => value === true);
+    waitForRendererResult(window, expression, description, (value) => value === true);
   const focused = `document.activeElement?.matches('.wr-project-search-dialog[open] input[aria-label="Search project"]')`;
   item.click(item, window, {});
   await ready(focused, 'focused project search');
@@ -400,7 +415,11 @@ async function exerciseProjectSearch(window: BrowserWindow): Promise<void> {
       Math.abs(rect.top + rect.bottom - innerHeight) <= 2;
   })()`;
   await ready(centered, 'centered project search');
-  await clickRendererControl(window, '.wr-project-search-dialog [data-option="regex"]', 'regex mode');
+  await clickRendererControl(
+    window,
+    '.wr-project-search-dialog [data-option="regex"]',
+    'regex mode',
+  );
   await window.webContents.insertText('^(BTNMost.ar|WebButton|OnClick|visible)$');
   await ready(
     `document.querySelector('.wr-find-results [aria-selected="true"][data-field="Components"] mark')?.textContent === 'BTNMostrar' &&
@@ -416,7 +435,10 @@ async function exerciseProjectSearch(window: BrowserWindow): Promise<void> {
     'project search navigation to the component in Builder and Inspector',
   );
   sendRendererKey(window, 'F', [process.platform === 'darwin' ? 'meta' : 'control', 'shift']);
-  await ready(`${focused} && document.activeElement.value === '^(BTNMost.ar|WebButton|OnClick|visible)$'`, 'reopened project search');
+  await ready(
+    `${focused} && document.activeElement.value === '^(BTNMost.ar|WebButton|OnClick|visible)$'`,
+    'reopened project search',
+  );
   await window.webContents.insertText('BTNMostrarClick');
   await ready(
     `document.querySelector('.wr-find-results [data-field="Code"] mark')?.textContent === 'BTNMostrarClick' &&
@@ -428,7 +450,9 @@ async function exerciseProjectSearch(window: BrowserWindow): Promise<void> {
     `document.querySelector('.wr-code-workspace .monaco-editor.focused')?.dataset.selectionLength === '15'`,
     'selected TypeScript match in Monaco',
   );
-  smokeLog('renderer project search passed: regex, Designer selection, event and Monaco range, single menu and user content, centered dialog');
+  smokeLog(
+    'renderer project search passed: regex, Designer selection, event and Monaco range, single menu and user content, centered dialog',
+  );
 }
 
 async function runMonacoLanguageSmoke(window: BrowserWindow): Promise<void> {
@@ -1446,7 +1470,11 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   );
   smokeLog('renderer Builder sidebar passed: split, filtered tree and palette, locate selection');
   await runElementTreeReorderSmoke(window);
-  await clickRendererControl(window, 'button[aria-label="Project Explorer"]', 'the Project Explorer');
+  await clickRendererControl(
+    window,
+    'button[aria-label="Project Explorer"]',
+    'the Project Explorer',
+  );
   const point = (await waitForRendererResult(
     window,
     `(() => {
@@ -1538,7 +1566,10 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   await window.webContents.executeJavaScript(
     `document.querySelector('.wr-builder-tabs [aria-label="Responsive"]').focus()`,
   );
-  for (const [key, label] of [['Left', 'Builder'], ['Right', 'Responsive']] as const) {
+  for (const [key, label] of [
+    ['Left', 'Builder'],
+    ['Right', 'Responsive'],
+  ] as const) {
     sendRendererKey(window, key);
     await waitForRendererResult(
       window,
@@ -1931,6 +1962,13 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     if (!nativeBuildOnly) await runApiClientAndPopupSmoke(window, smokeProjectPath);
     return;
   }
+  // Startup fonts load asynchronously before React mounts the workbench.
+  await waitForRendererResult(
+    window,
+    "document.querySelector('.wr-ide-shell') !== null",
+    'the initial React workbench',
+    (value) => value === true,
+  );
   const shellResult = (await window.webContents.executeJavaScript(
     `(() => ({
       shell: Boolean(document.querySelector('.wr-ide-shell')) && Boolean(document.querySelector('.wr-activity-bar')),
@@ -2100,14 +2138,14 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
       window,
       `document.querySelector('.wr-window-dropdown:popover-open')?.textContent.includes('Documentation')`,
       'visible Help menu',
-      value => value === true,
+      (value) => value === true,
     );
     sendRendererKey(window, 'Escape');
     await waitForRendererResult(
       window,
       `document.querySelector('.wr-window-dropdown') === null`,
       'title bar menu dismissal',
-      value => value === true,
+      (value) => value === true,
     );
     sendRendererKey(window, 'Escape');
   }
@@ -2115,9 +2153,11 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     'renderer compact title bar passed: 32px, native controls clearance, menu and keyboard access',
   );
 
-  const shortcutItem = applicationMenu.items.find((item) => item.label === 'Preferences')
+  const shortcutItem = applicationMenu.items
+    .find((item) => item.label === 'Preferences')
     ?.submenu?.items.find((item) => item.label === 'Keyboard Shortcuts');
-  if (!shortcutItem?.enabled || !shortcutItem.visible) throw new Error('Missing Keyboard Shortcuts menu.');
+  if (!shortcutItem?.enabled || !shortcutItem.visible)
+    throw new Error('Missing Keyboard Shortcuts menu.');
   if (process.platform === 'darwin') {
     shortcutItem.click(shortcutItem, window, {});
   } else {
@@ -2126,15 +2166,22 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
       window,
       `document.querySelector('.wr-window-dropdown:popover-open button')?.textContent.startsWith('Keyboard Shortcuts')`,
       'Keyboard Shortcuts menu item',
-      value => value === true,
+      (value) => value === true,
     );
-    await clickRendererControl(window, '.wr-window-dropdown button:first-child', 'Keyboard Shortcuts');
+    await clickRendererControl(
+      window,
+      '.wr-window-dropdown button:first-child',
+      'Keyboard Shortcuts',
+    );
   }
   const shortcutButton = `document.querySelector('.wr-shortcuts [data-shortcut="preferences.shortcuts"] .wr-shortcut-key')`;
   const shortcutReady = (expression: string, description: string) =>
     waitForRendererResult(window, expression, description, (value) => value === true);
   await shortcutReady(`${shortcutButton} != null`, 'shortcut preferences');
-  await window.webContents.executeJavaScript(`${shortcutButton}.focus(); ${shortcutButton}.click()`, true);
+  await window.webContents.executeJavaScript(
+    `${shortcutButton}.focus(); ${shortcutButton}.click()`,
+    true,
+  );
   await shortcutReady(`${shortcutButton}.getAttribute('aria-pressed') === 'true'`, 'key recording');
   window.webContents.focus();
   sendRendererKey(window, 'F9');
@@ -2145,12 +2192,18 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
   sendRendererKey(window, 'F7');
   await shortcutReady(`${shortcutButton}.textContent === 'F7'`, 'shortcut reassignment');
   const saveShortcuts = async (): Promise<void> => {
-    await window.webContents.executeJavaScript(`document.querySelector('.wr-shortcuts .primary').click()`, true);
+    await window.webContents.executeJavaScript(
+      `document.querySelector('.wr-shortcuts .primary').click()`,
+      true,
+    );
     await shortcutReady(`!document.querySelector('.wr-shortcuts')`, 'shortcut preferences save');
   };
   await saveShortcuts();
   sendRendererKey(window, 'F7');
-  await shortcutReady(`${shortcutButton}?.textContent === 'F7'`, 'reopening preferences with the saved shortcut');
+  await shortcutReady(
+    `${shortcutButton}?.textContent === 'F7'`,
+    'reopening preferences with the saved shortcut',
+  );
   await window.webContents.executeJavaScript(
     `document.querySelector('.wr-shortcuts [aria-label="Reset Keyboard Shortcuts shortcut"]').click()`,
     true,
@@ -3169,6 +3222,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     'the entry page in Project Explorer after Styles',
     (value) => value === true,
   );
+  await checkExplorerIconSize(window);
   const pageReopened = (await window.webContents.executeJavaScript(
     `(() => {
       const page = ${entryPageRow};
@@ -3367,7 +3421,9 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   ) {
     throw new Error(`Renderer Preview isolation failed: ${JSON.stringify(isolation)}`);
   }
-  smokeLog(`renderer Preview isolation passed: native project partition, ${JSON.stringify(isolation)}`);
+  smokeLog(
+    `renderer Preview isolation passed: native project partition, ${JSON.stringify(isolation)}`,
+  );
   await assertPreviewViewportsSmoke(window, previewFrame);
   smokeLog(
     'renderer Preview viewports passed: live dimensions, corner drag and rotation, native Desktop/Tablet/Mobile controls, 520x420 to 620x380 to 380x620, native media queries and application state preserved',
@@ -3507,14 +3563,15 @@ async function createWindow(): Promise<BrowserWindow> {
       : { titleBarOverlay: { color: '#1e1e1e', symbolColor: '#cccccc', height: 32 } }),
     icon: applicationWindowIconPath(),
     show: false,
+    ...(smokeMode ? { opacity: 0, skipTaskbar: true } : {}),
     webPreferences: {
       // Chromium 156 keeps the native alpha color picker behind this specific feature.
       enableBlinkFeatures: 'InputTypeColorEnhancements',
       preload: path.join(__dirname, 'preload.cjs'),
-      // Smoke windows stay hidden, so keep renderer timers alive for debounced
+      // Keep renderer timers alive during smoke tests for debounced
       // live style compilation while preserving normal Electron throttling.
       backgroundThrottling: !smokeMode,
-      // Hidden smoke windows still need a compositor surface. Without offscreen
+      // The smoke workbench needs a compositor surface. Without offscreen
       // rendering Chromium can reduce Monaco's animation frames to 1 Hz even
       // with backgroundThrottling disabled, exhausting the functional deadline.
       offscreen: smokeMode,
@@ -3528,6 +3585,10 @@ async function createWindow(): Promise<BrowserWindow> {
     // subscriber. Keep real animation frames and presented-frame screenshots,
     // but avoid producing 60 full-window bitmaps per second on software CI GPUs.
     window.webContents.setFrameRate(30);
+    // The native Preview view needs a mapped parent for requestAnimationFrame.
+    // Offscreen rendering on the child itself would ignore its viewport bounds.
+    window.setIgnoreMouseEvents(true);
+    window.showInactive();
     smokeLog('[IDE] Smoke compositor frame rate: ' + window.webContents.getFrameRate() + 'fps');
   }
 
@@ -3562,7 +3623,8 @@ async function createWindow(): Promise<BrowserWindow> {
   };
   window.webContents.on('render-process-gone', releasePreviews);
   window.webContents.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument && window.webContents.getURL()) releasePreviews();
+    if (event.isMainFrame && !event.isSameDocument && window.webContents.getURL())
+      releasePreviews();
   });
   installDirtyGuard(window, rendererUrl);
   installReportPreviewWindows(window.webContents);
@@ -3683,9 +3745,10 @@ app
       const previewHtml = await runCompilerSmoke();
       await runPreviewServerSmoke(previewHtml);
     }
-    const smokePreferences = smokeMode && smokeProjectPath !== undefined
-      ? path.join(path.dirname(smokeProjectPath), '.webrad-smoke-preferences')
-      : undefined;
+    const smokePreferences =
+      smokeMode && smokeProjectPath !== undefined
+        ? path.join(path.dirname(smokeProjectPath), '.webrad-smoke-preferences')
+        : undefined;
     if (smokePreferences || !smokeMode || isolatedSmokeProfile)
       await loadShortcutPreferences(smokePreferences ?? app.getPath('userData'));
     registerIpcHandlers(

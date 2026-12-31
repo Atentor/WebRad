@@ -5,12 +5,8 @@ import type { BuildDiagnostic } from '../../../shared/contracts';
 import { Icon, type IconName } from './Icon';
 import { useShortcuts } from '../shortcuts';
 import { PreviewPane } from './PreviewPane';
-import {
-  PreviewDimension,
-  PreviewResizeHandles,
-  previewDimensions,
-  type PreviewViewport,
-} from './PreviewSizing';
+import { PreviewDimension, PreviewResizeHandles } from './PreviewSizing';
+import { previewDimensions, type PreviewViewport } from './preview-viewport';
 import { ErrorBoundary } from './ErrorBoundary';
 import { previewPageAddress } from '../../../shared/preview-route';
 
@@ -105,7 +101,7 @@ export function PreviewWorkspace({
   }, [publicationId, url, onError]);
   usePreviewBounds(
     viewportRef,
-    visible ? debug?.sessionId ?? publicationId ?? null : null,
+    visible ? (debug?.sessionId ?? publicationId ?? null) : null,
     debug ? debug.boundsVersion : 2,
     onError,
   );
@@ -123,10 +119,15 @@ export function PreviewWorkspace({
       }}
     >
       <header className="wr-preview-toolbar" aria-label="Preview controls">
-        <div className="wr-preview-brand" data-state={building ? 'building' : active ? 'ready' : 'failed'}>
+        <div
+          className="wr-preview-brand"
+          data-state={building ? 'building' : active ? 'ready' : 'failed'}
+        >
           <Icon name={building ? 'clock' : !active ? 'alert-circle' : debug ? 'bug' : 'play'} />
           <strong className="wr-preview-title">{debug ? 'Debug' : 'Preview'}</strong>
-          <span className="wr-preview-project" title={projectName}>{projectName}</span>
+          <span className="wr-preview-project" title={projectName}>
+            {projectName}
+          </span>
         </div>
         <div className="wr-preview-address">
           <Icon name="globe" />
@@ -182,7 +183,8 @@ export function PreviewWorkspace({
                   const next = positions[event.key];
                   if (typeof next !== 'number') return;
                   event.preventDefault();
-                  const button = event.currentTarget.parentElement?.querySelectorAll('button')[next];
+                  const button =
+                    event.currentTarget.parentElement?.querySelectorAll('button')[next];
                   button?.focus();
                   button?.click();
                 }}
@@ -214,7 +216,9 @@ export function PreviewWorkspace({
             aria-label="Swap preview width and height"
             title="Swap width and height"
             disabled={!active || !size.width || !size.height}
-            onClick={() => setViewport({ width: height ?? size.height, height: width ?? size.width })}
+            onClick={() =>
+              setViewport({ width: height ?? size.height, height: width ?? size.width })
+            }
           >
             <Icon name="rotate-cw" />
           </button>
@@ -246,9 +250,11 @@ export function PreviewWorkspace({
           type="button"
           aria-label={debug ? 'Stop debugging' : 'Stop preview'}
           title={
-            buildFailed ? 'Stop and review Problems' : debug
-              ? shortcuts.title('Stop debugging', 'debug.stop')
-              : shortcuts.title('Stop preview and return to the IDE', 'run.stop')
+            buildFailed
+              ? 'Stop and review Problems'
+              : debug
+                ? shortcuts.title('Stop debugging', 'debug.stop')
+                : shortcuts.title('Stop preview and return to the IDE', 'run.stop')
           }
           onClick={() => onStop()}
         >
@@ -271,17 +277,11 @@ export function PreviewWorkspace({
           >
             <ErrorBoundary area="Preview">
               {!active && (
-                <PreviewPane
-                  running={building}
-                  diagnostics={diagnostics}
-                  onReview={onStop}
-                />
+                <PreviewPane running={building} diagnostics={diagnostics} onReview={onStop} />
               )}
             </ErrorBoundary>
           </div>
-          {active && visible && (
-            <PreviewResizeHandles viewport={viewport} onChange={setViewport} />
-          )}
+          {active && visible && <PreviewResizeHandles viewport={viewport} onChange={setViewport} />}
         </div>
       </main>
     </dialog>

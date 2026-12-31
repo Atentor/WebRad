@@ -436,7 +436,11 @@ export function DebuggerPanel({
             type="button"
             disabled={busy || state.status === 'starting'}
             onClick={() => onAction(paused ? 'resume' : 'pause')}
-            title={paused ? shortcuts.title('Continue', 'debug.start') : shortcuts.title('Pause', 'debug.pause')}
+            title={
+              paused
+                ? shortcuts.title('Continue', 'debug.start')
+                : shortcuts.title('Pause', 'debug.pause')
+            }
           >
             <Icon name={paused ? 'play' : 'pause'} />
             {paused ? 'Continue' : 'Pause'}
@@ -622,7 +626,8 @@ export function DebuggerPanel({
           </div>
           {breakpoints.length === 0 ? (
             <p className="wr-debug-empty">
-              Click the editor gutter{shortcuts.map['code.breakpoint'] && ` or press ${shortcuts.key('code.breakpoint')}`}.
+              Click the editor gutter
+              {shortcuts.map['code.breakpoint'] && ` or press ${shortcuts.key('code.breakpoint')}`}.
             </p>
           ) : (
             <ul className="wr-debug-breakpoints">

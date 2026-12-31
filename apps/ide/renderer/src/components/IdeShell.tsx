@@ -96,9 +96,17 @@ export function IdeShell({
   const railSpace = Math.max(1, Math.round(workbenchHeight) - RAIL_DIVIDER_HEIGHT);
   const railMinimum = Math.min(150, Math.floor(railSpace / 2));
   const railMaximum = railSpace - railMinimum;
-  const treeHeight = Math.max(railMinimum, Math.min(railMaximum, Math.round(railSpace * treeRatio)));
+  const treeHeight = Math.max(
+    railMinimum,
+    Math.min(railMaximum, Math.round(railSpace * treeRatio)),
+  );
   const ranges: Record<ResizeTarget, ResizeRange> = {
-    left: { value: visibleLeftWidth, minimum: 180, maximum: leftResizeMaximum, apply: setLeftWidth },
+    left: {
+      value: visibleLeftWidth,
+      minimum: 180,
+      maximum: leftResizeMaximum,
+      apply: setLeftWidth,
+    },
     right: {
       value: visibleRightWidth,
       minimum: 220,
@@ -235,6 +243,13 @@ export function IdeShell({
     [endResize],
   );
 
+  const resizeHandlers = {
+    onPointerMove: continueResize,
+    onPointerUp: finishResize,
+    onPointerCancel: finishResize,
+    onLostPointerCapture: finishResize,
+  };
+
   const resizeWithKeyboard = (target: ResizeTarget, event: KeyboardEvent<HTMLDivElement>): void => {
     if (target === 'rail' && event.key === 'Enter') {
       event.preventDefault();
@@ -266,11 +281,6 @@ export function IdeShell({
     'aria-valuenow': Math.round(ranges[target].value),
     'aria-valuetext': `${Math.round(ranges[target].value)} pixels`,
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => resizeWithKeyboard(target, event),
-    onPointerDown: (event: PointerEvent<HTMLDivElement>) => beginResize(target, event),
-    onPointerMove: continueResize,
-    onPointerUp: finishResize,
-    onPointerCancel: finishResize,
-    onLostPointerCapture: finishResize,
   });
 
   return (
@@ -315,6 +325,8 @@ export function IdeShell({
                 title="Drag to resize. Double-click or press Enter to split evenly."
                 onDoubleClick={() => setTreeRatio(0.5)}
                 {...splitterProps('rail')}
+                onPointerDown={(event) => beginResize('rail', event)}
+                {...resizeHandlers}
               />
               <div className="wr-left-section wr-palette-slot">{palette}</div>
             </>
@@ -326,6 +338,8 @@ export function IdeShell({
           aria-label="Resize elements sidebar"
           aria-orientation="vertical"
           {...splitterProps('left')}
+          onPointerDown={(event) => beginResize('left', event)}
+          {...resizeHandlers}
         />
         <main className="wr-editor-slot">{editor}</main>
         {inspector && (
@@ -336,6 +350,8 @@ export function IdeShell({
               aria-label="Resize inspector"
               aria-orientation="vertical"
               {...splitterProps('right')}
+              onPointerDown={(event) => beginResize('right', event)}
+              {...resizeHandlers}
             />
             <aside className="wr-inspector-slot">
               <div className="wr-right-section wr-object-inspector-slot">{inspector}</div>
@@ -350,6 +366,8 @@ export function IdeShell({
               aria-label="Resize output"
               aria-orientation="horizontal"
               {...splitterProps('bottom')}
+              onPointerDown={(event) => beginResize('bottom', event)}
+              {...resizeHandlers}
             />
             <section className="wr-bottom-slot">{bottom}</section>
           </>

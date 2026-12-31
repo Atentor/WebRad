@@ -225,7 +225,8 @@
   background-color: var(--wr-panel-alt);
   color: var(--wr-muted-text);
 }
-:is(.wr-menu-editor-field, .wr-menu-editor-field > .wr-asset-trigger) > :is(input, select, button):hover:not(:disabled) {
+:is(.wr-menu-editor-field, .wr-menu-editor-field > .wr-asset-trigger)
+  > :is(input, select, button):hover:not(:disabled) {
   border-color: var(--wr-accent);
 }
 .wr-menu-editor-fields > h3,

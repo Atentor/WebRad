@@ -13,5 +13,18 @@ export function useSidebarListScroll(query: string, documentId?: string) {
   const onScroll = (event: UIEvent<HTMLDivElement>): void => {
     if (!query.trim()) position.current = event.currentTarget.scrollTop;
   };
-  return { ref, onScroll };
+  const resetScroll = (): void => {
+    if (ref.current) ref.current.scrollTop = 0;
+    if (!query.trim()) position.current = 0;
+  };
+  const revealRow = (row: HTMLElement): void => {
+    const list = ref.current;
+    if (!list) return;
+    const rowBounds = row.getBoundingClientRect();
+    const listBounds = list.getBoundingClientRect();
+    if (rowBounds.top < listBounds.top) list.scrollTop += rowBounds.top - listBounds.top;
+    else if (rowBounds.bottom > listBounds.bottom)
+      list.scrollTop += rowBounds.bottom - listBounds.bottom;
+  };
+  return { ref, onScroll, resetScroll, revealRow };
 }

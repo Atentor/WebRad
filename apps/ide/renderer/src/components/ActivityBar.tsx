@@ -70,7 +70,9 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
       <button
         type="button"
         aria-label="Codex assistant"
-        title={props.codexBusy ? 'Codex is preparing a proposal' : title('Codex assistant', 'view.codex')}
+        title={
+          props.codexBusy ? 'Codex is preparing a proposal' : title('Codex assistant', 'view.codex')
+        }
         aria-pressed={props.codexActive === true}
         aria-busy={props.codexBusy === true}
         onClick={props.onToggleCodex}

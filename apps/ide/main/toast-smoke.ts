@@ -80,6 +80,7 @@ export async function runToastSmoke(
   )
     throw new Error('Toast Inspector values or style were not saved.');
   const tree = `[role="treeitem"][data-component-id=${JSON.stringify(id)}]`;
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(tree);
   for (let index = 0; index < 4; index++) {
     await evaluate(

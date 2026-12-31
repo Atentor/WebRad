@@ -474,6 +474,10 @@ ${chartsTypings.source}
     layout: RuntimeComponentLayout | undefined,
     options?: RuntimeFitContentMeasurementOptions,
   ): RuntimeFitContentBinding;
+  export function applyMenuSpace(
+    root: HTMLElement,
+    space: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number },
+  ): void;
   export function applyRuntimeContainerLayout(
     element: HTMLElement,
     node: RuntimeLayoutNode,

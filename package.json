@@ -85,7 +85,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "electron": "45.5.0",
-    "eslint": "10.13.0",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
     "globals": "17.15.1",
@@ -97,6 +97,12 @@
     "vitest": "5.1.2"
   },
   "overrides": {
+    "@electron/asar@4.3.4": {
+      "glob": "15.0.20"
+    },
+    "@electron/rebuild@4.2.1": {
+      "node-gyp": "13.2.0"
+    },
     "dompurify": "3.5.1",
     "yauzl": "3.4.0"
   },

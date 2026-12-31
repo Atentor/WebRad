@@ -36,11 +36,14 @@ export async function runMenuSmoke(
     if (target.mainFrame !== frame) throw new Error('Menu Preview target changed.');
     if (!target.debugger.isAttached()) target.debugger.attach('1.3');
     await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-    options.log('renderer Menu Preview focus target: ' + JSON.stringify({
-      processId: frame.processId,
-      mainFrameProcessId: window.webContents.mainFrame.processId,
-      separateRenderer: target !== window.webContents,
-    }));
+    options.log(
+      'renderer Menu Preview focus target: ' +
+        JSON.stringify({
+          processId: frame.processId,
+          mainFrameProcessId: window.webContents.mainFrame.processId,
+          separateRenderer: target !== window.webContents,
+        }),
+    );
   };
   try {
     // Hidden offscreen windows cannot acquire native activation reliably on CI.
@@ -249,13 +252,17 @@ async function runMenuSmokeWorkflow(
   await ready(`${userBinding} instanceof HTMLInputElement && !${userBinding}.checked`);
   await evaluate(`${field('Logo image')}.click()`);
   const assetSearch = `document.querySelector('.wr-asset-picker[open] input[type="search"]')`;
-  await ready(`${assetSearch} instanceof HTMLInputElement && document.activeElement === ${assetSearch}`);
+  await ready(
+    `${assetSearch} instanceof HTMLInputElement && document.activeElement === ${assetSearch}`,
+  );
   await evaluate(`(() => {
     const search = ${assetSearch};
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'missing-menu-image.png');
     search.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await ready(`document.querySelector('.wr-asset-results')?.textContent.includes('No matching images')`);
+  await ready(
+    `document.querySelector('.wr-asset-results')?.textContent.includes('No matching images')`,
+  );
   await click('.wr-asset-picker [aria-label="Close asset picker"]');
   await ready(`${assetSearch} === null && ${field('Logo image')} instanceof HTMLInputElement`);
   await evaluate(`${field('Logo image')}.click()`);
@@ -267,9 +274,13 @@ async function runMenuSmokeWorkflow(
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'assets/imported/pending.png');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await ready(`${source}.value === 'assets/imported/pending.png' && ${field('Logo image')}.value === ${JSON.stringify(originalLogo)}`);
+  await ready(
+    `${source}.value === 'assets/imported/pending.png' && ${field('Logo image')}.value === ${JSON.stringify(originalLogo)}`,
+  );
   await click('.wr-asset-picker .wr-modal-actions .primary');
-  await ready(`${source} === null && ${field('Logo image')}.value === 'assets/imported/pending.png'`);
+  await ready(
+    `${source} === null && ${field('Logo image')}.value === 'assets/imported/pending.png'`,
+  );
   await input('Logo image', String(originalLogo));
   options.log('renderer project asset picker passed: Menu logo search, cancel and explicit Apply');
   await input('User name', 'Menu smoke user');

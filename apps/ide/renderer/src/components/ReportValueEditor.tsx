@@ -69,15 +69,19 @@ export function ReportValueEditor({
       {value.kind === 'static' && (
         <label>
           <span>{image ? 'Image URL' : 'Text'}</span>
-          <AssetPicker formats={['image/png', 'image/jpeg']} disabled={!image} value={value.value}
-            onChange={(source) => onChange({ kind: 'static', value: source })}>
-          <textarea
-            aria-label={image ? 'Report image URL' : 'Report text'}
-            rows={image ? 3 : 4}
+          <AssetPicker
+            formats={['image/png', 'image/jpeg']}
+            disabled={!image}
             value={value.value}
-            onChange={(event) => onChange({ kind: 'static', value: event.currentTarget.value })}
-            placeholder={image ? 'https://… or data:image/png;base64,…' : 'Enter text'}
-          />
+            onChange={(source) => onChange({ kind: 'static', value: source })}
+          >
+            <textarea
+              aria-label={image ? 'Report image URL' : 'Report text'}
+              rows={image ? 3 : 4}
+              value={value.value}
+              onChange={(event) => onChange({ kind: 'static', value: event.currentTarget.value })}
+              placeholder={image ? 'https://… or data:image/png;base64,…' : 'Enter text'}
+            />
           </AssetPicker>
         </label>
       )}

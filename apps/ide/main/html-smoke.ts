@@ -2,7 +2,7 @@ import { previewContents } from './preview-run';
 import { projectExplorerRowExpression } from './project-explorer-smoke';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { BrowserWindow, WebFrameMain } from 'electron';
+import type { BrowserWindow, WebContents } from 'electron';
 import { loadProjectFiles } from './project-files';
 import { inspectHtmlSmokeDocument, type HtmlSmokeDocument } from './html-smoke-document';
 import { stopPreviewSmoke } from './preview-workspace-smoke';
@@ -102,23 +102,11 @@ async function configureAspectRatio(
   }
 }
 
-function findFrame(frame: WebFrameMain, url: string): WebFrameMain | undefined {
-  if (frame.url === url) return frame;
-  for (const child of frame.frames) {
-    const result = findFrame(child, url);
-    if (result !== undefined) return result;
-  }
-  return undefined;
-}
-
-async function htmlDocument(
-  window: BrowserWindow,
-  parent: WebFrameMain,
-): Promise<HtmlSmokeDocument> {
+async function htmlDocument(contents: WebContents): Promise<HtmlSmokeDocument> {
   let lastInspection: unknown;
   const deadline = Date.now() + 10_000;
   for (;;) {
-    const document = await inspectHtmlSmokeDocument(window, parent, (detail) => {
+    const document = await inspectHtmlSmokeDocument(contents, (detail) => {
       lastInspection = detail;
     });
     if (document?.heading === 'HTML & CSS') return document;
@@ -1046,7 +1034,7 @@ export async function runHtmlSmoke(
         && document.querySelector('.wr-workbench')?.getBoundingClientRect().height > 0;
     })()`,
   );
-  const designerFrame = await htmlDocument(window, window.webContents.mainFrame);
+  const designerFrame = await htmlDocument(window.webContents);
   const paint = (document: HtmlSmokeDocument): boolean =>
     document.width > 0 &&
     document.height > 0 &&
@@ -1168,15 +1156,17 @@ export async function runHtmlSmoke(
   if (contents.session === window.webContents.session)
     throw new Error('HTML F9 did not use the isolated project session.');
   const deadline = Date.now() + 10_000;
-  let preview: WebFrameMain | undefined;
   for (;;) {
-    preview = findFrame(previewContents(window).mainFrame, url);
-    if (preview !== undefined && preview.frames.some((frame) => frame.url === 'about:srcdoc'))
+    if (
+      contents.getURL() === url &&
+      contents.mainFrame.frames.some((frame) => frame.url === 'about:srcdoc')
+    )
       break;
     if (Date.now() >= deadline) throw new Error('HTML compiled Preview did not mount.');
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  const frame = await htmlDocument(window, preview);
+  const preview = contents.mainFrame;
+  const frame = await htmlDocument(contents);
   if (paint(frame) !== true)
     throw new Error('HTML compiled content or CSS differs from the Designer.');
   const isolated: unknown = await preview.executeJavaScript(

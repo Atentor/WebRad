@@ -26,22 +26,41 @@ export function isPreviewMenuMode(window: BrowserWindow, preview: boolean): bool
 
 function submenuItems(window: BrowserWindow, label: ApplicationMenuLabel) {
   if (window.isDestroyed() || previewMenuModes.get(window)) return [];
-  return applicationMenus.get(window)?.items.find(item => item.label === label)?.submenu?.items ?? [];
+  return (
+    applicationMenus.get(window)?.items.find((item) => item.label === label)?.submenu?.items ?? []
+  );
 }
 
-export function applicationMenuEntries(window: BrowserWindow, label: ApplicationMenuLabel): ApplicationMenuEntry[] {
-  return submenuItems(window, label).flatMap((item, index) => item.visible ? [{
-    index,
-    label: item.label,
-    shortcut: item.role?.toLowerCase() === 'toggledevtools' ? 'Ctrl+Shift+I' : item.accelerator ?? '',
-    separator: item.type === 'separator',
-    enabled: item.enabled,
-  }] : []);
+export function applicationMenuEntries(
+  window: BrowserWindow,
+  label: ApplicationMenuLabel,
+): ApplicationMenuEntry[] {
+  return submenuItems(window, label).flatMap((item, index) =>
+    item.visible
+      ? [
+          {
+            index,
+            label: item.label,
+            shortcut:
+              item.role?.toLowerCase() === 'toggledevtools'
+                ? 'Ctrl+Shift+I'
+                : (item.accelerator ?? ''),
+            separator: item.type === 'separator',
+            enabled: item.enabled,
+          },
+        ]
+      : [],
+  );
 }
 
-export function activateMenuItem(window: BrowserWindow, label: ApplicationMenuLabel, index: number): void {
+export function activateMenuItem(
+  window: BrowserWindow,
+  label: ApplicationMenuLabel,
+  index: number,
+): void {
   const item = submenuItems(window, label)[index];
-  if (!item?.visible || !item.enabled || item.type === 'separator') throw new Error('Unavailable menu item.');
+  if (!item?.visible || !item.enabled || item.type === 'separator')
+    throw new Error('Unavailable menu item.');
   item.click(item, window, {});
 }
 

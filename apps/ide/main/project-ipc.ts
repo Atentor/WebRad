@@ -1,6 +1,11 @@
 import { PROJECT_TEMPLATE_IDS } from '@webrad/component-registry';
 import { cancelCodexForOwner, registerCodexIpc } from './codex-ipc';
-import { installApplicationMenu, activateMenuItem, applicationMenuEntries, setPreviewMenuMode } from './menu';
+import {
+  installApplicationMenu,
+  activateMenuItem,
+  applicationMenuEntries,
+  setPreviewMenuMode,
+} from './menu';
 import { currentShortcuts, saveShortcutPreferences } from './shortcut-preferences';
 import { loadFontPreferences, saveFontPreferences } from './font-preferences';
 import { APPLICATION_MENU_LABELS } from '../shared/window-chrome';
@@ -890,7 +895,9 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
   });
   ipcMain.handle('webrad:chrome:activate-menu-item', (event, ...input: unknown[]) => {
     const window = requireTrustedSender(event);
-    const [label, index] = z.tuple([z.enum(APPLICATION_MENU_LABELS), z.number().int().nonnegative()]).parse(input);
+    const [label, index] = z
+      .tuple([z.enum(APPLICATION_MENU_LABELS), z.number().int().nonnegative()])
+      .parse(input);
     activateMenuItem(window, label, index);
   });
   ipcMain.handle('webrad:chrome:set-theme', (event, ...input: unknown[]) => {

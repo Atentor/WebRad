@@ -115,7 +115,8 @@ export function ProjectPackagesFolder({
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') onManage?.(entry.name);
-              if (shortcuts.match(event.nativeEvent) === 'edit.delete' && !disabled) onRun?.('remove', entry.name);
+              if (shortcuts.match(event.nativeEvent) === 'edit.delete' && !disabled)
+                onRun?.('remove', entry.name);
             }}
           >
             <Icon name="download-cloud" className="wr-page-icon" />

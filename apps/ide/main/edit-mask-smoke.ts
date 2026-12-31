@@ -193,10 +193,10 @@ export async function runEditMaskSmoke(
       x: Number(Reflect.get(iconGeometry, 'x')),
       y: Number(Reflect.get(iconGeometry, 'y')),
     };
-    await target.debugger.sendCommand(
-      'Input.dispatchMouseEvent',
-      { type: 'mouseMoved', ...mousePosition },
-    );
+    await target.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      ...mousePosition,
+    });
     await frame.executeJavaScript(
       `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
       true,
@@ -214,14 +214,18 @@ export async function runEditMaskSmoke(
       throw new Error(
         `Edit icon hover must change only the icon color: ${JSON.stringify({ mousePosition, iconGeometry, hovered })}`,
       );
-    await target.debugger.sendCommand(
-      'Input.dispatchMouseEvent',
-      { type: 'mousePressed', ...mousePosition, button: 'left', clickCount: 1 },
-    );
-    await target.debugger.sendCommand(
-      'Input.dispatchMouseEvent',
-      { type: 'mouseReleased', ...mousePosition, button: 'left', clickCount: 1 },
-    );
+    await target.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      ...mousePosition,
+      button: 'left',
+      clickCount: 1,
+    });
+    await target.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      ...mousePosition,
+      button: 'left',
+      clickCount: 1,
+    });
     if (
       (await frame.executeJavaScript(
         `document.querySelector(${JSON.stringify(inputSelector)}).value`,
@@ -233,21 +237,20 @@ export async function runEditMaskSmoke(
       `(() => { document.querySelector(${JSON.stringify(inputSelector)}).value = ''; document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-edit-icon-action').focus(); })()`,
       true,
     );
-    await target.debugger.sendCommand(
-      'Input.dispatchKeyEvent',
-      {
-        type: 'keyDown',
-        key: 'Enter',
-        code: 'Enter',
-        windowsVirtualKeyCode: 13,
-        text: '\r',
-        unmodifiedText: '\r',
-      },
-    );
-    await target.debugger.sendCommand(
-      'Input.dispatchKeyEvent',
-      { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
-    );
+    await target.debugger.sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+      text: '\r',
+      unmodifiedText: '\r',
+    });
+    await target.debugger.sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+    });
     if (
       (await frame.executeJavaScript(
         `document.querySelector(${JSON.stringify(inputSelector)}).value`,
@@ -259,10 +262,7 @@ export async function runEditMaskSmoke(
       `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); e.focus(); e.select(); })()`,
       true,
     );
-    await target.debugger.sendCommand(
-      'Input.insertText',
-      { text: 'cdef' },
-    );
+    await target.debugger.sendCommand('Input.insertText', { text: 'cdef' });
     if (
       (await frame.executeJavaScript(
         `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); return e.value === 'CD:EF' && e.dataset.maskObserved === 'CD:EF' && Number(e.dataset.maskInputs) > 0; })()`,
@@ -274,24 +274,18 @@ export async function runEditMaskSmoke(
       `document.querySelector(${JSON.stringify(inputSelector)}).setSelectionRange(3, 3)`,
       true,
     );
-    await target.debugger.sendCommand(
-      'Input.dispatchKeyEvent',
-      {
-        type: 'keyDown',
-        key: 'Backspace',
-        code: 'Backspace',
-        windowsVirtualKeyCode: 8,
-      },
-    );
-    await target.debugger.sendCommand(
-      'Input.dispatchKeyEvent',
-      {
-        type: 'keyUp',
-        key: 'Backspace',
-        code: 'Backspace',
-        windowsVirtualKeyCode: 8,
-      },
-    );
+    await target.debugger.sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Backspace',
+      code: 'Backspace',
+      windowsVirtualKeyCode: 8,
+    });
+    await target.debugger.sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Backspace',
+      code: 'Backspace',
+      windowsVirtualKeyCode: 8,
+    });
     if (
       (await frame.executeJavaScript(
         `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); e.blur(); return e.value === 'CE:F' && e.selectionStart === 1 && Number(e.dataset.maskChanges) > 0; })()`,

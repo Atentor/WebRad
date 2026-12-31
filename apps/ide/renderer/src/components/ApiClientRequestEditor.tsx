@@ -537,9 +537,14 @@ export function ApiClientRequestEditor({
                   {uploads.length > 0 && (
                     <span className="wr-api-upload-count">
                       {uploads.map((file) => file.name).join(', ')}
-                      <button type="button" onClick={() => {
-                        onUploadsChange([]);
-                      }}>Clear files</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUploadsChange([]);
+                        }}
+                      >
+                        Clear files
+                      </button>
                     </span>
                   )}
                 </>

@@ -108,7 +108,12 @@ export function ElementTree({
   const dragSource = useRef<{ pageId: string; id: string; parentId: string } | null>(null);
   const anchorId = useRef<string | null>(null);
   const rowElements = useRef(new Map<string, HTMLDivElement>());
-  const { ref: listElement, onScroll } = useSidebarListScroll(searchState.value, page?.id);
+  const {
+    ref: listElement,
+    onScroll,
+    resetScroll,
+    revealRow,
+  } = useSidebarListScroll(searchState.value, page?.id);
   const pendingReveal = useRef(false);
   const locateTarget = useRef<string | null>(null);
   const selectionKey = JSON.stringify(selectedIds);
@@ -191,11 +196,7 @@ export function ElementTree({
     const row = rowElements.current.get(primaryId);
     const list = listElement.current;
     if (row === undefined || list === null) return;
-    const rowBounds = row.getBoundingClientRect();
-    const listBounds = list.getBoundingClientRect();
-    if (rowBounds.top < listBounds.top) list.scrollTop += rowBounds.top - listBounds.top;
-    else if (rowBounds.bottom > listBounds.bottom)
-      list.scrollTop += rowBounds.bottom - listBounds.bottom;
+    revealRow(row);
     pendingReveal.current = false;
   });
 
@@ -395,7 +396,7 @@ export function ElementTree({
                 for (const { node } of branches) next.set(node.id, collapseKey);
               }
               setFolds(next);
-              if (listElement.current) listElement.current.scrollTop = 0;
+              resetScroll();
             }}
           />
         )}
@@ -534,9 +535,7 @@ export function ElementTree({
               </span>
               <span className="wr-element-label">
                 <span className="wr-element-name">{row.node.name}</span>
-                {hits.has(row.node.id) && (
-                  <small>{definition?.displayName ?? row.node.type}</small>
-                )}
+                {hits.has(row.node.id) && <small>{definition?.displayName ?? row.node.type}</small>}
               </span>
               {!filtering && row.hasChildren && !expanded && (
                 <span className="wr-element-count" aria-hidden="true">

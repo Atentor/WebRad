@@ -694,7 +694,9 @@ function PropertyEditor({
         <AssetPicker key={scopeId ?? id} disabled={disabled} value={text} onChange={onChange}>
           {editor}
         </AssetPicker>
-      ) : editor;
+      ) : (
+        editor
+      );
     }
     case 'string-list':
       if (property.designerAction !== undefined) {
@@ -1599,20 +1601,31 @@ export function ObjectInspector({
     }
     const panel = document.getElementById(event ? eventsPanelId : propertiesPanelId);
     const member = inspectTarget.member;
-    const row = member && panel
-      ? Array.from(panel.querySelectorAll<HTMLElement>(event ? '[data-event]' : '[data-property]'))
-        .find(item => (event ? item.dataset.event : item.dataset.property) === member)
-      : undefined;
+    const row =
+      member && panel
+        ? Array.from(
+            panel.querySelectorAll<HTMLElement>(event ? '[data-event]' : '[data-property]'),
+          ).find((item) => (event ? item.dataset.event : item.dataset.property) === member)
+        : undefined;
     const control = row?.querySelector<HTMLElement>(
       '.wr-inspector-value :is(input, select, textarea, button):enabled',
     );
-    (control ?? document.getElementById(event ? eventsTabId : propertiesTabId))
-      ?.focus({ preventScroll: true });
+    (control ?? document.getElementById(event ? eventsTabId : propertiesTabId))?.focus({
+      preventScroll: true,
+    });
     row?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
     onTargetInspected?.();
   }, [
-    inspecting, inspectTarget, targetTab, propertiesPanelId, eventsPanelId, propertiesTabId,
-    eventsTabId, propertiesView, eventsView, onTargetInspected,
+    inspecting,
+    inspectTarget,
+    targetTab,
+    propertiesPanelId,
+    eventsPanelId,
+    propertiesTabId,
+    eventsTabId,
+    propertiesView,
+    eventsView,
+    onTargetInspected,
   ]);
   const showStyle =
     primaryDefinition?.supportsStyles !== false &&
@@ -1649,8 +1662,7 @@ export function ObjectInspector({
     const target =
       panel?.querySelector<HTMLElement>(
         `[data-property="${layoutField}"] .wr-inspector-value :is(select, button, input):enabled`,
-      ) ??
-      document.getElementById(propertiesTabId);
+      ) ?? document.getElementById(propertiesTabId);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
     onPageLayoutOpened?.();
@@ -1746,7 +1758,9 @@ export function ObjectInspector({
                             key="style"
                             componentName={primaryDefinition?.displayName ?? primaryComponent.type}
                             styles={compatibleStyles}
-                            value={selectedStyleIsMultiple ? MULTIPLE_OPTION_VALUE : selectedStyleId}
+                            value={
+                              selectedStyleIsMultiple ? MULTIPLE_OPTION_VALUE : selectedStyleId
+                            }
                             onChange={onStyleChange}
                           />
                         ) : (

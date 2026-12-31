@@ -1,5 +1,34 @@
 # WebRAD delivery plan
 
+The development dependency refresh pins ESLint 10.17.0 and scopes two
+overrides to the current Electron tooling. ASAR 4.3.4 uses glob 15.0.20.
+Electron Rebuild 4.2.1 uses node-gyp 13.2.0 because node-gyp 12 expects
+the old streaming tar extraction API. Revisit both overrides when the
+upstream ranges accept the patched versions. npm reported zero vulnerabilities
+after installation.
+
+The title bar targets enabled HTML buttons and resets the active menu when
+unavailable. Sidebar scrolling stays inside the scroll hook, and splitter
+handlers access refs only during events. Preview sizing helpers live outside
+the React module. The Preview smoke helper name distinguishes it from hooks.
+Windows validation passed typecheck, lint, formatting and 1,801 portable
+tests with 43 skips. Monaco now declares applyMenuSpace, and Asset Picker
+supports dialog environments without showModal. The Electron smoke waits
+for React startup, measures Explorer icons while the tree is open, and
+keeps the native Preview responsive to animation frames and viewport changes.
+The Toast workflow returns to Builder before selecting the saved component.
+The HTML smoke inspects the isolated Preview through its own WebContents.
+Development and packaged IDE and integration workflows passed on Windows x64,
+along with the packaged updater, debugger, viewport, Report Builder, resources,
+deploy, packages and Native Build checks. The example built as EXE, NSIS and
+MSI. Android tooling was unavailable and other desktop and iOS targets require
+their native hosts.
+
+The compiler embeds Shaka Player 5.4.0 to match the runtime dependency from
+PR #65. Generated source checks and 14 focused tests passed on Windows.
+The same TypeScript and ESLint findings were reproduced before PRs #61,
+#63, #64 and #65 at commit 81967bc7.
+
 The Designer canvas and its page root use square corners. Child components,
 Preview and exported pages retain their own styles. Validation was not requested.
 

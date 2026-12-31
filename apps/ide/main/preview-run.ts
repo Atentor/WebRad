@@ -47,7 +47,10 @@ export function positionRunPreview(
   };
   const fail = (): void => {
     if (runs.get(id) !== run) return;
-    send({ sessionId, error: 'The application preview closed unexpectedly. Select Run to restart.' });
+    send({
+      sessionId,
+      error: 'The application preview closed unexpectedly. Select Run to restart.',
+    });
     closeRunPreview(id);
   };
   const surface = new PreviewSurface(window, run.partition);

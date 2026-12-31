@@ -54,13 +54,13 @@ export async function assertPreviewBuildErrorSmoke(
     })()`,
     );
   };
-  await usePreviewControlSmoke(window, 'button[aria-label="Project Explorer"]');
+  await interactWithPreviewControl(window, 'button[aria-label="Project Explorer"]');
   const pagesCollapsed = (await window.webContents.executeJavaScript(
     `document.querySelector('.wr-project-tree button[aria-label="Expand Pages"]') !== null`,
     true,
   )) as boolean;
   if (pagesCollapsed)
-    await usePreviewControlSmoke(window, '.wr-project-tree button[aria-label="Expand Pages"]');
+    await interactWithPreviewControl(window, '.wr-project-tree button[aria-label="Expand Pages"]');
   await assertDocumentIndicators(null);
   const focusEditor = async (): Promise<void> => {
     await window.webContents.executeJavaScript(
@@ -82,7 +82,7 @@ export async function assertPreviewBuildErrorSmoke(
     "[...document.querySelectorAll('.monaco-editor .view-line')].some(line => line.textContent?.includes('uxPreviewFailure'))",
   );
   await assertDocumentIndicators(entry.id);
-  await usePreviewControlSmoke(window, 'button[aria-label="Build and run (F9)"]');
+  await interactWithPreviewControl(window, 'button[aria-label="Build and run (F9)"]');
   await waitForPreviewState(
     window,
     "document.querySelector('.wr-preview-state')?.textContent?.includes('Preview build failed') === true && document.querySelector('.wr-preview-diagnostics button code')?.textContent?.includes('index.ts') === true",
@@ -123,7 +123,7 @@ function nativeMenuMatchesPreviewMode(window: BrowserWindow, preview: boolean): 
   return !window.isMenuBarVisible();
 }
 
-async function usePreviewControlSmoke(
+async function interactWithPreviewControl(
   window: BrowserWindow,
   selector: string,
   drag?: { dx: number; dy: number },
@@ -202,24 +202,37 @@ export async function assertPreviewViewportsSmoke(
     ['Desktop', 'desktop', desktopWidth, null],
   ] as const) {
     if (label === 'Custom') {
-      for (const [axis, value] of [['width', width], ['height', height]] as const) {
-        await window.webContents.executeJavaScript(
-          `document.querySelector('input[aria-label="Preview ${axis} in pixels"]').focus()`,
-          true,
-        );
-        await window.webContents.insertText(String(value));
-        window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-        window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+      const session = window.webContents.debugger;
+      session.attach('1.3');
+      try {
+        await session.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+        for (const [axis, value] of [
+          ['width', width],
+          ['height', height],
+        ] as const) {
+          await window.webContents.executeJavaScript(
+            `document.querySelector('input[aria-label="Preview ${axis} in pixels"]').focus()`,
+            true,
+          );
+          await session.sendCommand('Input.insertText', { text: String(value) });
+          window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+          window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+        }
+      } finally {
+        if (session.isAttached()) session.detach();
       }
     } else if (label === 'Drag') {
-      await usePreviewControlSmoke(window, '.wr-preview-handle[data-edge="bottom-right"]', {
+      await interactWithPreviewControl(window, '.wr-preview-handle[data-edge="bottom-right"]', {
         dx: 50,
         dy: -40,
       });
     } else if (label === 'Swap') {
-      await usePreviewControlSmoke(window, 'button[aria-label="Swap preview width and height"]');
+      await interactWithPreviewControl(
+        window,
+        'button[aria-label="Swap preview width and height"]',
+      );
     } else {
-      await usePreviewControlSmoke(
+      await interactWithPreviewControl(
         window,
         '.wr-preview-viewports button[aria-label="' + label + '"]',
       );
@@ -257,7 +270,17 @@ export async function assertPreviewViewportsSmoke(
       if (Date.now() >= deadline)
         throw new Error(
           'Preview viewport did not preserve geometry, media queries or application state: ' +
-            JSON.stringify({ label, width, height, geometry, application }),
+            JSON.stringify({
+              label,
+              width,
+              height,
+              geometry,
+              application,
+              inputs: await window.webContents.executeJavaScript(
+                "[...document.querySelectorAll('.wr-preview-size input')].map(input => input.value)",
+              ),
+              actual: await frame.executeJavaScript('[innerWidth, innerHeight]'),
+            }),
         );
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -474,7 +497,7 @@ export async function assertPreviewBrowserActionsSmoke(
 
 /** Stop through the visible control, including when the native application owns focus. */
 export async function stopPreviewSmoke(window: BrowserWindow): Promise<void> {
-  const coordinates = await usePreviewControlSmoke(window, 'button[aria-label="Stop preview"]');
+  const coordinates = await interactWithPreviewControl(window, 'button[aria-label="Stop preview"]');
   const deadline = Date.now() + 15000;
   for (;;) {
     if (
@@ -488,7 +511,8 @@ export async function stopPreviewSmoke(window: BrowserWindow): Promise<void> {
         })()`,
         true,
       )) === true &&
-      nativeMenuMatchesPreviewMode(window, false) && !hasRunPreview(window)
+      nativeMenuMatchesPreviewMode(window, false) &&
+      !hasRunPreview(window)
     )
       return;
     if (Date.now() >= deadline) {

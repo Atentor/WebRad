@@ -40,9 +40,7 @@ export interface SearchResponse {
 const limit = 500;
 
 function pattern(options: SearchOptions): RegExp {
-  const term = options.regex
-    ? options.query
-    : options.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const term = options.regex ? options.query : options.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // Treat accented letters and identifier characters as part of a word.
   const word = '[\\p{L}\\p{M}\\p{N}_$]';
   return new RegExp(
@@ -61,9 +59,15 @@ export function searchProject({ documents, options }: SearchRequest): SearchResp
   const matches: SearchMatch[] = [];
   const fields = new Set(options.fields);
   for (const { id, path, components, source, template } of documents) {
-    const boilerplate = new Set(template?.map(line => line.trim()).filter(line => line.length > 1));
+    const boilerplate = new Set(
+      template?.map((line) => line.trim()).filter((line) => line.length > 1),
+    );
     function scan(
-      field: SearchField, label: string, text: string, componentId?: string, member?: string,
+      field: SearchField,
+      label: string,
+      text: string,
+      componentId?: string,
+      member?: string,
     ): void {
       if (matches.length > limit) return;
       let line = 0;
@@ -75,7 +79,13 @@ export function searchProject({ documents, options }: SearchRequest): SearchResp
           const start = hit.index;
           const end = start + hit[0].length;
           matches.push({
-            documentId: id, path, field, label, componentId, member, line,
+            documentId: id,
+            path,
+            field,
+            label,
+            componentId,
+            member,
+            line,
             column: start + 1,
             length: hit[0].length,
             before: (start > 40 ? '…' : '') + value.slice(Math.max(0, start - 40), start),
@@ -92,8 +102,7 @@ export function searchProject({ documents, options }: SearchRequest): SearchResp
       if (matches.length > limit) break;
       if (fields.has('Components')) scan('Components', 'Component', node.name, node.id);
       if (fields.has('Text')) {
-        for (const { member, value } of node.texts)
-          scan('Text', node.name, value, node.id, member);
+        for (const { member, value } of node.texts) scan('Text', node.name, value, node.id, member);
       }
       if (fields.has('Events')) {
         for (const [event, handler] of Object.entries(node.events)) {

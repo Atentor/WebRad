@@ -152,7 +152,8 @@ export async function runPanelFloatingSmoke(
     `document.querySelector('.wr-preview-viewport[data-preview-url]').dataset.previewUrl`,
   );
   const frameDeadline = Date.now() + 20_000;
-  let frame = typeof url === 'string' ? findFrame(previewContents(window).mainFrame, url) : undefined;
+  let frame =
+    typeof url === 'string' ? findFrame(previewContents(window).mainFrame, url) : undefined;
   while (frame === undefined && Date.now() < frameDeadline && typeof url === 'string') {
     await new Promise((resolve) => setTimeout(resolve, 50));
     frame = findFrame(previewContents(window).mainFrame, url);
@@ -161,7 +162,12 @@ export async function runPanelFloatingSmoke(
   const evidence: unknown = await frame.executeJavaScript(
     `(async () => {
     const deadline=Date.now()+15000;
-    const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const nextFrame=()=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('Panel Preview frame stalled: '+JSON.stringify({
+        visibility:document.visibilityState,width:innerWidth,height:innerHeight,scroll:scrollY
+      }))),Math.max(0,deadline-Date.now()));
+      requestAnimationFrame(()=>{clearTimeout(timer);resolve();});
+    });
     const waitFor=async(predicate,description)=>{
       while(!predicate()) {
         if(Date.now()>=deadline) throw new Error(description+'; '+JSON.stringify({readyState:document.readyState,fonts:document.fonts.status,scroll:scrollY,viewport:{width:innerWidth,height:innerHeight},scrollHeight:document.scrollingElement?.scrollHeight}));

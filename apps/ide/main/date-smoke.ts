@@ -206,7 +206,9 @@ export async function runDateSmoke(
   );
   previewContents(window).debugger.attach('1.3');
   try {
-    await previewContents(window).debugger.sendCommand('Input.insertText', { text: '291120261530' });
+    await previewContents(window).debugger.sendCommand('Input.insertText', {
+      text: '291120261530',
+    });
   } finally {
     previewContents(window).debugger.detach();
   }
@@ -225,7 +227,9 @@ export async function runDateSmoke(
   );
   previewContents(window).debugger.attach('1.3');
   try {
-    await previewContents(window).debugger.sendCommand('Input.insertText', { text: '310220261530' });
+    await previewContents(window).debugger.sendCommand('Input.insertText', {
+      text: '310220261530',
+    });
   } finally {
     previewContents(window).debugger.detach();
   }

@@ -152,7 +152,9 @@ export function RestGoConnectionPanel({
                 Apply configuration
               </button>
             </div>
-            <small>{shortcuts.title('Save the project', 'file.save')} to keep applied changes.</small>
+            <small>
+              {shortcuts.title('Save the project', 'file.save')} to keep applied changes.
+            </small>
           </footer>
         </form>
         <div className="wr-restgo-panel-scroll" hidden={tab !== 'administration'}>

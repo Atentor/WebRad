@@ -36,8 +36,12 @@ interface Props {
 }
 
 const defaults: SearchOptions = {
-  query: '', fields: searchFields, scope: 'project',
-  caseSensitive: false, wholeWord: false, regex: false,
+  query: '',
+  fields: searchFields,
+  scope: 'project',
+  caseSensitive: false,
+  wholeWord: false,
+  regex: false,
 };
 
 const modifiers = [
@@ -76,9 +80,14 @@ function useSearch(request: SearchRequest): SearchResponse | undefined {
         worker.onerror = failed;
         worker.onmessageerror = failed;
         worker.postMessage(request);
-        timeout = window.setTimeout(() => finish({
-          matches: [], error: 'Search took too long. Simplify the pattern or narrow the scope.',
-        }), 4000);
+        timeout = window.setTimeout(
+          () =>
+            finish({
+              matches: [],
+              error: 'Search took too long. Simplify the pattern or narrow the scope.',
+            }),
+          4000,
+        );
       } catch {
         failed();
       }
@@ -94,7 +103,12 @@ function useSearch(request: SearchRequest): SearchResponse | undefined {
 }
 
 export function ProjectSearchDialog({
-  project, sources, currentId, openIds, previous, onClose,
+  project,
+  sources,
+  currentId,
+  openIds,
+  previous,
+  onClose,
 }: Props): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -103,15 +117,22 @@ export function ProjectSearchDialog({
   const [options, setOptions] = useState<SearchOptions>(() => {
     const saved = previous?.options ?? defaults;
     return (saved.scope === 'current' && !currentId) || (saved.scope === 'open' && !openIds.length)
-      ? { ...saved, scope: 'project' } : saved;
+      ? { ...saved, scope: 'project' }
+      : saved;
   });
   const [index, setIndex] = useState(previous?.index ?? 0);
   const documents = useMemo(() => searchDocuments(project, sources), [project, sources]);
-  const request = useMemo<SearchRequest>(() => ({
-    options,
-    documents: documents.filter(({ id }) => options.scope === 'project' ||
-      (options.scope === 'current' ? id === currentId : openIds.includes(id))),
-  }), [documents, options, currentId, openIds]);
+  const request = useMemo<SearchRequest>(
+    () => ({
+      options,
+      documents: documents.filter(
+        ({ id }) =>
+          options.scope === 'project' ||
+          (options.scope === 'current' ? id === currentId : openIds.includes(id)),
+      ),
+    }),
+    [documents, options, currentId, openIds],
+  );
   const response = useSearch(request);
   const matches = response?.matches ?? [];
   const active = Math.min(index, Math.max(0, matches.length - 1));
@@ -121,16 +142,24 @@ export function ProjectSearchDialog({
   const count = counts.size;
   const message = !options.query
     ? 'Search component names, scripts, text, handlers and file names.'
-    : !options.fields.length ? 'Select at least one category.'
-    : !response ? 'Searching…'
-    : response.error ?? (!matches.length ? 'No matches. Try another term or broaden the scope.' : '');
+    : !options.fields.length
+      ? 'Select at least one category.'
+      : !response
+        ? 'Searching…'
+        : (response.error ??
+          (!matches.length ? 'No matches. Try another term or broaden the scope.' : ''));
   const change = (patch: Partial<SearchOptions>): void => {
     setOptions({ ...options, ...patch });
     setIndex(0);
   };
-  const close = (match?: SearchMatch): void => onClose({
-    options, index: match ? matches.indexOf(match) : active,
-  }, match);
+  const close = (match?: SearchMatch): void =>
+    onClose(
+      {
+        options,
+        index: match ? matches.indexOf(match) : active,
+      },
+      match,
+    );
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -145,74 +174,135 @@ export function ProjectSearchDialog({
   }, [response, active]);
 
   return (
-    <dialog className="wr-modal wr-project-search-dialog" ref={dialog} aria-labelledby={id}
-      onCancel={(event) => { event.preventDefault(); close(); }}>
+    <dialog
+      className="wr-modal wr-project-search-dialog"
+      ref={dialog}
+      aria-labelledby={id}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
       <header className="wr-modal-header">
-        <h2 id={id}><Icon name="search" />Find in Project</h2>
+        <h2 id={id}>
+          <Icon name="search" />
+          Find in Project
+        </h2>
         <button className="wr-modal-close" aria-label="Close search" onClick={() => close()}>
           <Icon name="close" />
         </button>
       </header>
       <div className="wr-find-controls">
         <div className="wr-find-query">
-          <input ref={input} role="combobox" aria-expanded={matches.length > 0}
+          <input
+            ref={input}
+            role="combobox"
+            aria-expanded={matches.length > 0}
             aria-controls={id + '-results'}
             aria-activedescendant={matches.length ? id + '-' + active : undefined}
-            aria-label="Search project" placeholder={options.regex ? 'Regular expression' : 'Search project'} spellCheck={false}
-            autoComplete="off" value={options.query}
-            onChange={event => change({ query: event.currentTarget.value })}
-            onKeyDown={event => {
+            aria-label="Search project"
+            placeholder={options.regex ? 'Regular expression' : 'Search project'}
+            spellCheck={false}
+            autoComplete="off"
+            value={options.query}
+            onChange={(event) => change({ query: event.currentTarget.value })}
+            onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || !matches.length) return;
               if (event.key === 'Enter') {
                 event.preventDefault();
                 if (!event.repeat) close(matches[active]);
               } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
-                setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+                setIndex(
+                  (active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length,
+                );
               }
-            }} />
-          {options.query && <button aria-label="Clear search" title="Clear search"
-            onClick={() => { change({ query: '' }); input.current?.focus(); }}>
-            <Icon name="close" />
-          </button>}
+            }}
+          />
+          {options.query && (
+            <button
+              aria-label="Clear search"
+              title="Clear search"
+              onClick={() => {
+                change({ query: '' });
+                input.current?.focus();
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          )}
           {modifiers.map(([key, label, symbol]) => (
-            <button key={key} aria-pressed={options[key]} title={label} aria-label={label}
-              data-option={key} onClick={() => {
+            <button
+              key={key}
+              aria-pressed={options[key]}
+              title={label}
+              aria-label={label}
+              data-option={key}
+              onClick={() => {
                 change({ [key]: !options[key] });
                 input.current?.focus();
-              }}>{symbol}</button>
+              }}
+            >
+              {symbol}
+            </button>
           ))}
         </div>
-        <select aria-label="Search scope" value={options.scope}
-          onChange={event => change({ scope: event.currentTarget.value as SearchOptions['scope'] })}>
+        <select
+          aria-label="Search scope"
+          value={options.scope}
+          onChange={(event) =>
+            change({ scope: event.currentTarget.value as SearchOptions['scope'] })
+          }
+        >
           <option value="project">Entire project</option>
-          <option value="open" disabled={!openIds.length}>Open documents</option>
-          <option value="current" disabled={!currentId}>Current document</option>
+          <option value="open" disabled={!openIds.length}>
+            Open documents
+          </option>
+          <option value="current" disabled={!currentId}>
+            Current document
+          </option>
         </select>
         <div className="wr-find-fields" role="group" aria-label="Search in">
-          {searchFields.map(field => {
+          {searchFields.map((field) => {
             const enabled = options.fields.includes(field);
             return (
-              <button key={field} aria-pressed={enabled} onClick={() => {
-                change({ fields: enabled ? options.fields.filter(item => item !== field)
-                  : [...options.fields, field] });
-                input.current?.focus();
-              }}>
-                <Icon name={fieldIcons[field]} />{field === 'Events' ? 'Handlers' : field}
+              <button
+                key={field}
+                aria-pressed={enabled}
+                onClick={() => {
+                  change({
+                    fields: enabled
+                      ? options.fields.filter((item) => item !== field)
+                      : [...options.fields, field],
+                  });
+                  input.current?.focus();
+                }}
+              >
+                <Icon name={fieldIcons[field]} />
+                {field === 'Events' ? 'Handlers' : field}
               </button>
             );
           })}
         </div>
       </div>
       <div className="wr-find-status" role="status">
-        {message || <>
-          {response?.truncated && 'First '}{matches.length} {matches.length === 1 ? 'match' : 'matches'}
-          {' in '}{count} {count === 1 ? 'document' : 'documents'}
-          {response?.truncated && ' · Narrow your search for more precise results'}
-        </>}
+        {message || (
+          <>
+            {response?.truncated && 'First '}
+            {matches.length} {matches.length === 1 ? 'match' : 'matches'}
+            {' in '}
+            {count} {count === 1 ? 'document' : 'documents'}
+            {response?.truncated && ' · Narrow your search for more precise results'}
+          </>
+        )}
       </div>
-      <div className="wr-find-results" role="listbox" aria-label="Search results" id={id + '-results'}
-        aria-busy={Boolean(options.query && options.fields.length && !response)}>
+      <div
+        className="wr-find-results"
+        role="listbox"
+        aria-label="Search results"
+        id={id + '-results'}
+        aria-busy={Boolean(options.query && options.fields.length && !response)}
+      >
         {matches.map((item, position) => (
           <Fragment key={position}>
             {item.documentId !== matches[position - 1]?.documentId && (
@@ -223,12 +313,21 @@ export function ProjectSearchDialog({
                 <b>{counts.get(item.documentId)}</b>
               </div>
             )}
-            <div role="option" aria-selected={active === position} data-field={item.field}
-              id={id + '-' + position} ref={active === position ? selected : null}
+            <div
+              role="option"
+              aria-selected={active === position}
+              data-field={item.field}
+              id={id + '-' + position}
+              ref={active === position ? selected : null}
               aria-label={`${item.path} ${item.field} ${item.label} ${item.before}${item.match}${item.after}`}
-              onClick={() => close(item)}>
+              onClick={() => close(item)}
+            >
               <Icon name={fieldIcons[item.field]} />
-              <code>{item.before}<mark>{item.match}</mark>{item.after}</code>
+              <code>
+                {item.before}
+                <mark>{item.match}</mark>
+                {item.after}
+              </code>
               <span title={`${item.field} · ${item.label}`}>
                 {item.field === 'Code' ? `Ln ${item.line}, Col ${item.column}` : item.label}
               </span>
@@ -237,9 +336,15 @@ export function ProjectSearchDialog({
         ))}
       </div>
       <footer>
-        <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span>
-        <span><kbd>Enter</kbd> Open</span>
-        <span><kbd>Esc</kbd> Close</span>
+        <span>
+          <kbd>↑</kbd> <kbd>↓</kbd> Navigate
+        </span>
+        <span>
+          <kbd>Enter</kbd> Open
+        </span>
+        <span>
+          <kbd>Esc</kbd> Close
+        </span>
       </footer>
     </dialog>
   );

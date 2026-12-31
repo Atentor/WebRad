@@ -333,8 +333,14 @@ export function ReportCanvas({
         )}
         {element.type === 'image' &&
           (element.value.kind === 'static' &&
-          /^(https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/iu.test(resolveProjectImageSource(element.value.value, assets)) ? (
-            <img src={resolveProjectImageSource(element.value.value, assets)} draggable={false} alt="" />
+          /^(https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/iu.test(
+            resolveProjectImageSource(element.value.value, assets),
+          ) ? (
+            <img
+              src={resolveProjectImageSource(element.value.value, assets)}
+              draggable={false}
+              alt=""
+            />
           ) : (
             <span className="wr-report-image-value">
               <Icon name="image" />

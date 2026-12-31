@@ -497,7 +497,8 @@ export function ProjectExplorer({
                     if (event.target !== event.currentTarget) return;
                     if (event.key === 'Enter') onOpenReusableElement?.(reusableElement.id);
                     const command = shortcuts.match(event.nativeEvent);
-                    if (command === 'edit.rename') beginRename(reusableElement.id, reusableElement.name);
+                    if (command === 'edit.rename')
+                      beginRename(reusableElement.id, reusableElement.name);
                     if (command === 'edit.delete') onDeleteReusableElement?.(reusableElement.id);
                   }}
                   tabIndex={rovingKey === reusableElement.id ? 0 : -1}

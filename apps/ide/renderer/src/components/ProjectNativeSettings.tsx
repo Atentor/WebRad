@@ -128,9 +128,13 @@ function NativeImage({
               onFile={(file) => void select(file)}
               fileLabel={label}
             >
-              <button type="button" className="wr-native-image-choose" aria-label={`Choose ${label}`}>
-              <Icon name="upload-cloud" />
-              Choose image
+              <button
+                type="button"
+                className="wr-native-image-choose"
+                aria-label={`Choose ${label}`}
+              >
+                <Icon name="upload-cloud" />
+                Choose image
               </button>
             </AssetPicker>
             {value !== null && (

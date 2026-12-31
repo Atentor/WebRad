@@ -29,9 +29,8 @@ export function usePreviewBounds(
       let bounds: DebugPreviewBoundsV1 | DebugPreviewBounds | null = null;
       if (width > 0 && height > 0) {
         const clipBounds = { x, y, width, height, viewportWidth, scrollLeft: x - left };
-        bounds = boundsVersion === 2
-          ? { ...clipBounds, viewportHeight, scrollTop: y - top }
-          : clipBounds;
+        bounds =
+          boundsVersion === 2 ? { ...clipBounds, viewportHeight, scrollTop: y - top } : clipBounds;
       }
       const key = JSON.stringify(bounds);
       if (last === key) return;

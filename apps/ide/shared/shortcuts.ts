@@ -1,10 +1,7 @@
 import type { IdeCommand } from './contracts';
 
 export type LocalShortcut =
-  | 'edit.redoAlternate'
-  | 'edit.rename'
-  | 'edit.duplicate'
-  | 'edit.reportDelete';
+  'edit.redoAlternate' | 'edit.rename' | 'edit.duplicate' | 'edit.reportDelete';
 
 // Ctrl represents the primary modifier (Command on macOS). Empty means unassigned.
 export const SHORTCUTS = {
@@ -90,25 +87,46 @@ export function shortcutFromKey(event: KeyInput): string {
     event.altKey ? 'Alt' : '',
     event.shiftKey ? 'Shift' : '',
     key,
-  ].filter(Boolean).join('+');
+  ]
+    .filter(Boolean)
+    .join('+');
 }
 
 export function isValidShortcut(id: ShortcutId, value: string): boolean {
   if (!value) return true;
   if (value === 'Delete') return id === 'edit.delete';
   if (value === 'Backspace') return id === 'edit.reportDelete';
-  if (!/^(Ctrl\+)?(Alt\+)?(Shift\+)?(F[1-9]|F1[0-2]|[A-Z0-9]|Space|Delete|Backspace|Enter)$/.test(value))
+  if (
+    !/^(Ctrl\+)?(Alt\+)?(Shift\+)?(F[1-9]|F1[0-2]|[A-Z0-9]|Space|Delete|Backspace|Enter)$/.test(
+      value,
+    )
+  )
     return false;
   if (!/^(Ctrl\+|Alt\+|(?:Shift\+)?F\d+$)/.test(value)) return false;
   return ![
-    'Alt+F4', 'Alt+Space', 'Alt+Enter', 'Ctrl+Q', 'Ctrl+Alt+Delete', 'Shift+F10',
-    'Ctrl+Shift+I', 'Ctrl+Alt+I', 'Ctrl+Enter', 'Ctrl+A',
+    'Alt+F4',
+    'Alt+Space',
+    'Alt+Enter',
+    'Ctrl+Q',
+    'Ctrl+Alt+Delete',
+    'Shift+F10',
+    'Ctrl+Shift+I',
+    'Ctrl+Alt+I',
+    'Ctrl+Enter',
+    'Ctrl+A',
   ].includes(value);
 }
 
 export function shortcutForKey(map: ShortcutMap, event: KeyInput): ShortcutId | undefined {
-  if (!event.ctrlKey && !event.metaKey && !event.altKey &&
-      event.key !== 'Delete' && event.key !== 'Backspace' && !/^F\d+$/.test(event.key)) return undefined;
+  if (
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    event.key !== 'Delete' &&
+    event.key !== 'Backspace' &&
+    !/^F\d+$/.test(event.key)
+  )
+    return undefined;
   const key = shortcutFromKey(event);
   return key ? shortcutIds.find((id) => map[id] === key) : undefined;
 }

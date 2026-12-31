@@ -40,7 +40,9 @@ it('checks the completed F9 frame after compilation blocks the next polling turn
         : { title: 'Expected title', mounted: true },
     ),
   };
-  vi.mocked(previewContents).mockReturnValue({ mainFrame: preview } as unknown as Electron.WebContents);
+  vi.mocked(previewContents).mockReturnValue({
+    mainFrame: preview,
+  } as unknown as Electron.WebContents);
   const onKey = vi.fn((event: KeyboardEvent) => event.preventDefault());
   const run = document.querySelector<HTMLButtonElement>('button')!;
   run.disabled = true;

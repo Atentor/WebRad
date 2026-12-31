@@ -41,10 +41,11 @@ export function AssetPicker(props: PickerProps) {
       >
         {props.children}
       </span>
-      {open && createPortal(
-        <AssetDialog {...props} assets={props.assets ?? context} close={() => setOpen(false)} />,
-        document.body,
-      )}
+      {open &&
+        createPortal(
+          <AssetDialog {...props} assets={props.assets ?? context} close={() => setOpen(false)} />,
+          document.body,
+        )}
     </>
   );
 }
@@ -71,15 +72,16 @@ function AssetDialog({
   );
   useLayoutEffect(() => {
     const element = dialog.current!;
-    element.showModal();
+    if (typeof element.showModal === 'function') element.showModal();
+    else element.open = true;
     element.querySelector('input')?.focus();
-    return () => element.close();
+    return () => element.close?.();
   }, []);
   const needle = query.trim().toLowerCase();
   const results = assets.filter((asset) => {
-    const compatible = allFiles || (formats
-      ? formats.includes(asset.mediaType)
-      : asset.mediaType.startsWith('image/'));
+    const compatible =
+      allFiles ||
+      (formats ? formats.includes(asset.mediaType) : asset.mediaType.startsWith('image/'));
     return compatible && projectAssetPath(asset).toLowerCase().includes(needle);
   });
   function select(asset: ProjectAsset) {
@@ -115,7 +117,12 @@ function AssetDialog({
           <span className="wr-modal-eyebrow">Project Assets</span>
           <h2 id={title}>Choose an asset</h2>
         </div>
-        <button type="button" className="wr-modal-close" aria-label="Close asset picker" onClick={close}>
+        <button
+          type="button"
+          className="wr-modal-close"
+          aria-label="Close asset picker"
+          onClick={close}
+        >
           <Icon name="close" />
         </button>
       </header>
@@ -153,7 +160,11 @@ function AssetDialog({
           ))}
           {!results.length && (
             <div className="wr-icon-picker-empty">
-              {allFiles ? 'No matching assets.' : needle ? 'No matching images.' : 'No compatible images. Import images in Project Assets.'}
+              {allFiles
+                ? 'No matching assets.'
+                : needle
+                  ? 'No matching images.'
+                  : 'No compatible images. Import images in Project Assets.'}
             </div>
           )}
         </div>
@@ -185,7 +196,11 @@ function AssetDialog({
                 setFiles(next);
               }}
             />
-            <button type="button" className="wr-asset-secondary" onClick={() => browser.current?.click()}>
+            <button
+              type="button"
+              className="wr-asset-secondary"
+              onClick={() => browser.current?.click()}
+            >
               Browse computer…
             </button>
           </>
@@ -195,8 +210,15 @@ function AssetDialog({
             Clear
           </button>
         )}
-        <button type="button" onClick={close}>Cancel</button>
-        <button type="button" className="primary" disabled={!onChange && !selection} onClick={apply}>
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!onChange && !selection}
+          onClick={apply}
+        >
           Apply
         </button>
       </footer>
