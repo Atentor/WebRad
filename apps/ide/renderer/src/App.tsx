@@ -116,6 +116,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -3072,7 +3073,8 @@ export function App({
 
   useEffect(() => window.webrad.commands.subscribe(executeCommand), [executeCommand]);
 
-  useEffect(() => {
+  // Closing Preferences and activating the saved keys must happen in the same commit.
+  useLayoutEffect(() => {
     // Capture before Monaco, leaving component edits to their focused Designer surface.
     const handleShortcut = (event: KeyboardEvent): void => {
       if (

@@ -1,5 +1,14 @@
 # WebRAD delivery plan
 
+The IDE now installs keyboard handlers in a layout effect so the first key
+after Preferences closes sees the saved bindings and current modal state.
+Windows development smoke in run 53044865352 timed out reopening Preferences
+with F7. Keep the single native key press and the existing deadline.
+
+The macOS Data Grid configuration smoke uses Chromium viewport emulation
+for its six captures after the ARM64 packaged timeout in run 53044865439.
+Failures now report actual theme and viewport dimensions together.
+
 The development dependency refresh pins ESLint 10.17.0 and scopes two
 overrides to the current Electron tooling. ASAR 4.3.4 uses glob 15.0.20.
 Electron Rebuild 4.2.1 uses node-gyp 13.2.0 because node-gyp 12 expects

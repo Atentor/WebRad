@@ -210,11 +210,29 @@ async function captureConfiguration(
   );
   if (current !== theme) window.webContents.send('webrad:menu-command', 'view.toggleTheme');
   const height = width === 640 ? 410 : 820;
-  window.setContentSize(width, height);
-  await ready(
-    window,
-    `document.documentElement.dataset.theme === ${JSON.stringify(theme)} && innerWidth === ${String(width)} && innerHeight === ${String(height)}`,
-  );
+  if (process.platform === 'darwin') {
+    await window.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+  } else {
+    window.setContentSize(width, height);
+  }
+  const expectedTheme = `document.documentElement.dataset.theme === ${JSON.stringify(theme)}`;
+  const expectedSize = `innerWidth === ${String(width)} && innerHeight === ${String(height)}`;
+  try {
+    await ready(window, `${expectedTheme} && ${expectedSize}`);
+  } catch (cause) {
+    const actual: unknown = await window.webContents.executeJavaScript(
+      '({ theme: document.documentElement.dataset.theme, innerWidth, innerHeight })',
+    );
+    throw new Error(
+      `Data Grid expected ${theme} ${String(width)}x${String(height)}, got ${JSON.stringify(actual)}`,
+      { cause },
+    );
+  }
   await openConfigurationTab(window, showColumns ? 'columns' : 'appearance');
   await window.webContents.executeJavaScript(
     `document.querySelector(${JSON.stringify(dialogSelector)} + ' [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })`,
@@ -575,12 +593,25 @@ export async function runDataGridConfigurationSmoke(
     await assertSavedEditor(window);
     log('renderer Data Grid smoke edits complete');
     const screenshots: string[] = [];
-    for (const width of [970, 640]) {
-      for (const theme of ['dark', 'light'] as const)
-        screenshots.push(await captureConfiguration(window, theme, width));
+    const debuggerApi = process.platform === 'darwin' ? window.webContents.debugger : undefined;
+    const attach = debuggerApi && !debuggerApi.isAttached();
+    if (debuggerApi && attach) debuggerApi.attach('1.3');
+    try {
+      for (const width of [970, 640]) {
+        for (const theme of ['dark', 'light'] as const)
+          screenshots.push(await captureConfiguration(window, theme, width));
+      }
+      screenshots.push(await captureConfiguration(window, 'dark', 970, true));
+      screenshots.push(await captureConfiguration(window, 'dark', 640, true));
+    } finally {
+      if (debuggerApi?.isAttached()) {
+        try {
+          await debuggerApi.sendCommand('Emulation.clearDeviceMetricsOverride');
+        } finally {
+          if (attach) debuggerApi.detach();
+        }
+      }
     }
-    screenshots.push(await captureConfiguration(window, 'dark', 970, true));
-    screenshots.push(await captureConfiguration(window, 'dark', 640, true));
     await click(window, '.wr-data-grid-configuration-actions button.primary');
     await ready(window, `document.querySelector(${JSON.stringify(dialogSelector)}) === null`);
     configurationSaves++;

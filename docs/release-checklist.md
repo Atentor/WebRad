@@ -297,6 +297,10 @@ control size, and both captions fitting in the preview.
 
 ## Data Grid configuration tabs
 
+On macOS, use Chromium desktop metrics for the 970×820 and 640×410
+configuration captures. Clear the override before saving the dialog.
+Keep both theme and size checks within the same ten-second deadline.
+
 The Data Grid configuration smoke opens on Data source, edits Appearance
 and Columns through their tabs, and switches columns to confirm that only the
 selected column's editor is shown. It verifies both panes at desktop and
