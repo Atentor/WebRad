@@ -38,7 +38,8 @@ describe('Project Explorer packages', () => {
     fireEvent.contextMenu(row);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove package' }));
     expect(callbacks.onPackageOperation).toHaveBeenCalledWith('remove', 'dayjs');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage packages' }));
+    fireEvent.contextMenu(row);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Manage packages...' }));
     expect(callbacks.onManagePackages).toHaveBeenCalledOnce();
   });
 

@@ -3812,15 +3812,10 @@ export function App({ initialFonts = defaultFonts }: { initialFonts?: FontPrefer
                               : activePageId
                           }
                           onOpenReusableElement={openPage}
-                          onAddReusableElement={addReusableElementToProject}
                           onDeleteReusableElement={deleteReusableElement}
                           onRenameReusableElement={renameReusableElement}
                           activeMenuId={activeDocumentKind === 'menu' ? activePageId : null}
                           onOpenMenu={openPage}
-                          onAddMenu={() => {
-                            setMenuPlacementTarget(null);
-                            openAddDocumentDialog('menu');
-                          }}
                           onDeleteMenu={deleteProjectResource}
                           onRenameMenu={(id, name) => {
                             try {

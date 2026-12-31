@@ -1,5 +1,11 @@
 # Release checklist for agents and maintainers
 
+## Project Explorer toolbar
+
+Both runners require `renderer project Explorer compact toolbar, folder collapse and search passed`.
+Check Search, Add page, Duplicate and Delete in order. Collapse open folders
+using their toggles and use F2 on the duplicated page for inline rename.
+
 ## Monaco Find and Replace
 
 Both Electron runners require `renderer Monaco Find tooltip passed: visible above the editor, aligned replacement controls`.

@@ -228,7 +228,13 @@ async function runFocusedProjectResourcesSmoke(
   await click('[aria-label="Design"]');
   await click('[aria-label="Project Explorer"]');
   await waitFor("document.querySelector('[role=tree]') !== null");
-  await click('[aria-label="Collapse all project folders"]');
+  await waitFor(`[...document.querySelector('[aria-label="Search project items"]').parentElement
+    .querySelectorAll('button')].map(button => button.getAttribute('aria-label')).join('|') ===
+    'Search project items|Add page|Duplicate selected project item|Delete selected project item'`);
+  await window.webContents.executeJavaScript(
+    `document.querySelectorAll('.wr-project-tree [data-explorer-key^="folder:"][aria-expanded="true"] [data-explorer-toggle]')
+      .forEach(toggle => toggle.click())`, true,
+  );
   await waitFor(
     "document.querySelectorAll('[role=tree] [aria-expanded=true]').length === 0 && document.querySelectorAll('[role=tree] .wr-page-row').length === 0",
   );
@@ -316,20 +322,25 @@ async function runFocusedProjectResourcesSmoke(
   await waitFor(
     "document.querySelector('[role=tree]')?.textContent?.includes('ResourceHelpers') === true",
   );
-  log('renderer project Explorer collapse and search passed');
+  log('renderer project Explorer compact toolbar, folder collapse and search passed');
   const entryName = saved.project.pages.find((page) => page.id === saved.project.entryPage)?.name;
   if (!entryName) throw new Error('Entry page name is missing.');
   const entryRow = projectExplorerRowExpression({ id: saved.project.entryPage });
   await window.webContents.executeJavaScript(`${entryRow}?.click()`, true);
   await waitFor(`${entryRow}?.getAttribute('aria-selected') === 'true'`);
   await click('[aria-label="Duplicate selected project item"]');
-  await waitFor(`document.querySelector('.wr-project-tree .wr-page-row.active')?.getAttribute('data-project-resource-id') !== ${JSON.stringify(saved.project.entryPage)}
-    && document.querySelector('[aria-label="Rename selected project item"]')?.disabled === false`);
+  await waitFor(`document.querySelector('.wr-project-tree .wr-page-row.active[data-project-resource-id]') != null &&
+    document.querySelector('.wr-project-tree .wr-page-row.active').getAttribute('data-project-resource-id') !== ${JSON.stringify(saved.project.entryPage)}`);
   const renameId: unknown = await window.webContents.executeJavaScript(
     `document.querySelector('.wr-project-tree .wr-page-row.active')?.getAttribute('data-project-resource-id')`,
   );
   if (typeof renameId !== 'string') throw new Error('Duplicated page identity is missing.');
-  await click('[aria-label="Rename selected project item"]');
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-project-tree .wr-page-row.active').focus()`, true,
+  );
+  window.webContents.focus();
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F2' });
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F2' });
   await waitFor(`document.activeElement?.getAttribute('aria-label') === 'Page name'`);
   async function renameDraft(value: string): Promise<void> {
     await window.webContents.executeJavaScript(

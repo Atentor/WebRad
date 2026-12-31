@@ -1,5 +1,12 @@
 # WebRAD delivery plan
 
+The Designer canvas and its page root use square corners. Child components,
+Preview and exported pages retain their own styles. Validation was not requested.
+
+The Project Explorer toolbar keeps Search, Add page, Duplicate and Delete.
+The Electron workflow uses individual folder toggles and F2 for inline rename.
+Validation was not requested.
+
 Startup reads the font profile and preloads both selected faces before
 mounting the IDE. The workbench and Monaco share the same initial profile.
 The default shell uses Roboto Variable so the Designer's later registration

@@ -258,6 +258,12 @@
   padding: 0;
 }
 
+.wr-page-surface,
+.wr-page-surface > .wr-designer-page-content > .wr-webpage {
+  /* Keep the canvas square even when the project page style supplies a radius. */
+  border-radius: 0 !important;
+}
+
 .wr-page-surface {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--wr-border) 65%, transparent);
   outline: none;

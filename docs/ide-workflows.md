@@ -115,8 +115,8 @@ invalid name for correction; use the visible apply/cancel actions or Enter/Escap
 
 - Explorer uses one tab stop. Up/Down move between visible entries, Right/Left
   expand or collapse folders, Home/End jump to the first/last entry, and typing
-  selects matching names. F2 renames a supported document; the toolbar also
-  exposes Rename.
+  selects matching names. F2 renames a supported document. The Explorer
+  toolbar provides Search, Add page, Duplicate and Delete.
 - Project Settings uses vertical tabs with Up/Down and Home/End. Document view
   tabs use Left/Right and Home/End.
 - Focus a workbench divider and use the arrow keys to resize its panel. Shift

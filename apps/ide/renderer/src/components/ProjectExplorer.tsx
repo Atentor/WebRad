@@ -27,12 +27,10 @@ interface ProjectExplorerProps {
   onRenamePage: (pageId: string, name: string) => string | void;
   activeReusableElementId?: string | null;
   onOpenReusableElement?: (reusableElementId: string) => void;
-  onAddReusableElement?: () => void;
   onDeleteReusableElement?: (reusableElementId: string) => void;
   onRenameReusableElement?: (reusableElementId: string, name: string) => string | void;
   activeMenuId?: string | null;
   onOpenMenu?: (id: string) => void;
-  onAddMenu?: () => void;
   onDeleteMenu?: (id: string) => void;
   onRenameMenu?: (id: string, name: string) => string | void;
   packages?: PackageStatus['dependencies'];
@@ -55,12 +53,10 @@ export function ProjectExplorer({
   onRenamePage,
   activeReusableElementId = null,
   onOpenReusableElement,
-  onAddReusableElement,
   onDeleteReusableElement,
   onRenameReusableElement,
   activeMenuId,
   onOpenMenu,
-  onAddMenu,
   onDeleteMenu,
   onRenameMenu,
   packages,
@@ -156,17 +152,6 @@ export function ProjectExplorer({
   const selectedSource = project?.sourceFiles?.find((file) => file.id === activeResourceId);
   const selectedAsset = project?.assets?.find((asset) => asset.id === activeResourceId);
   const selectedResource = selectedSource ?? selectedAsset;
-  const selectedDocument = selectedMenu ?? selectedReusable ?? selectedPage;
-  const canRename =
-    selectedResource === undefined &&
-    selectedDocument !== undefined &&
-    selectedDocument.id !== project?.entryPage &&
-    !(selectedPage?.name === '404') &&
-    (selectedMenu
-      ? onRenameMenu !== undefined
-      : selectedReusable
-        ? onRenameReusableElement !== undefined
-        : true);
   const selectedName = selectedResource
     ? (selectedSource?.name ?? selectedAsset?.fileName)
     : (selectedMenu?.name ?? selectedReusable?.name ?? selectedPage?.name);
@@ -302,28 +287,6 @@ export function ProjectExplorer({
         <>
           <button
             type="button"
-            title="Collapse all"
-            aria-label="Collapse all project folders"
-            disabled={!project}
-            onClick={() => {
-              setSearch('');
-              setCollapsedFolders(
-                new Set([
-                  'Pages',
-                  'Menus',
-                  'Reusable Components',
-                  'Models',
-                  'Units',
-                  'Packages',
-                  'Assets',
-                ]),
-              );
-            }}
-          >
-            <Icon name="fold-vertical" />
-          </button>
-          <button
-            type="button"
             title="Search project items"
             ref={searchButton}
             aria-label="Search project items"
@@ -340,47 +303,6 @@ export function ProjectExplorer({
           </button>
           <button type="button" title="Add page" aria-label="Add page" onClick={onAddPage}>
             <Icon name="add" />
-          </button>
-          <button
-            type="button"
-            title="Manage packages"
-            aria-label="Manage packages"
-            disabled={!project || !onManagePackages}
-            onClick={() => onManagePackages?.()}
-          >
-            <Icon name="download-cloud" />
-          </button>
-          <button
-            type="button"
-            title="Add reusable component"
-            aria-label="Add reusable component"
-            onClick={onAddReusableElement}
-          >
-            <Icon name="component" />
-          </button>
-          <button
-            type="button"
-            title="Add menu"
-            aria-label="Add menu"
-            onClick={onAddMenu}
-            disabled={!project || !onAddMenu}
-          >
-            <Icon name="menu" />
-          </button>
-          <button
-            type="button"
-            title={
-              canRename && selectedName
-                ? shortcuts.title(`Rename ${selectedName}`, 'edit.rename')
-                : 'Select a page, reusable component or menu to rename'
-            }
-            aria-label="Rename selected project item"
-            disabled={!canRename}
-            onClick={() => {
-              if (selectedDocument) beginRename(selectedDocument.id, selectedDocument.name);
-            }}
-          >
-            <Icon name="edit" />
           </button>
           <button
             type="button"

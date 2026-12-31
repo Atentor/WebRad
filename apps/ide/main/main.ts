@@ -1591,11 +1591,13 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
       const surface = document.querySelector('.wr-page-surface');
       const frame = document.querySelector('.wr-page-zoom-frame');
       if (!(surface instanceof HTMLElement) || !(frame instanceof HTMLElement)) return null;
+      const page = surface.querySelector(':scope > .wr-designer-page-content > .wr-webpage');
+      if (!page || [surface, page].some(node => getComputedStyle(node).borderRadius !== '0px')) return null;
       const preset = document.querySelector('.wr-viewport-presets [aria-label="Default"][aria-pressed="true"]');
       if (preset?.querySelector('.wr-viewport-width')?.textContent !== parseFloat(surface.style.width) + ' px') return null;
       return surface.dataset.viewport === 'desktop' ? parseFloat(frame.style.width) : null;
     })()`,
-    'the Default canvas page width',
+    'the Default canvas page width and square corners',
     (value) => typeof value === 'number' && value > 0,
   )) as number;
   for (const width of [originalWidth - 120, originalWidth]) {
@@ -1613,7 +1615,7 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
       (value) => value === true,
     );
   }
-  viewportEvidence.push('Default:fixed page width (window resize verified)');
+  viewportEvidence.push('Default:fixed page width (window resize verified), square canvas corners');
   await clickRendererControl(window, '.wr-inspector-tabs [aria-label="Events"]', 'Interaction');
   await waitForRendererResult(
     window,
