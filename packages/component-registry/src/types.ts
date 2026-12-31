@@ -60,6 +60,7 @@ export interface ComponentPropertyDefinition {
   readonly editorLayout?: 'compact';
   /** Edit a string as multiple lines without splitting or trimming its contents. */
   readonly multiline?: boolean;
+  readonly assetKind?: 'image';
   readonly source?: ComponentPropertySource;
   readonly defaultValue?: unknown;
   /** Fallback derived from saved properties without materializing it in the model. */

@@ -1,7 +1,6 @@
 import { projectAssetPath, type ProjectAsset } from '@webrad/project-model';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { previewRouteScript } from '../shared/preview-route';
 import { previewExternalLinksScript } from '../shared/preview-external-links';
 import {
   createPreviewRestGoSession,
@@ -277,7 +276,6 @@ export async function publishPreviewHtml(
     html.replace(
       '<head>',
       `<head><base href="/${token}/">` +
-        previewRouteScript() +
         (options.externalLinks ? previewExternalLinksScript(`/${token}/`) : '') +
         sessionScript,
     ),
@@ -287,10 +285,6 @@ export async function publishPreviewHtml(
   const url = `${origin}/${token}/index.html`;
   urlByOwner.set(ownerId, url);
   return url;
-}
-
-export function publishedPreviewUrl(ownerId: number): string | undefined {
-  return urlByOwner.get(ownerId);
 }
 
 /** Exact live publication check; revoked URLs cannot authorize report windows. */

@@ -8,7 +8,7 @@ import type {
   DebugVariable,
 } from '../shared/debugger-contracts';
 import { loadProjectFiles, saveProjectFiles } from './project-files';
-import { getDebugPreviewWindow, getDebugState } from './debugger-ipc';
+import { getDebugPreviewView, getDebugState } from './debugger-ipc';
 
 /** Real Electron CDP, typed preload IPC, compilation, source maps, and debugger controls. */
 export async function runDebuggerSmoke(
@@ -175,8 +175,15 @@ export async function runDebuggerSmoke(
     }
   }, 500);
   async function runScenario(): Promise<void> {
-    const preview = getDebugPreviewWindow(window.webContents.id);
-    if (preview === undefined) throw new Error('Dedicated Debug Preview was not created.');
+    await waitFor(
+      `document.querySelector('dialog.wr-preview-workspace[data-mode="debug"]:modal .wr-preview-debug-controls') !== null &&
+        document.querySelectorAll('dialog:modal').length === 1 &&
+        document.querySelector('.wr-ide-modal-host')?.inert === true &&
+        !document.querySelector('.wr-preview-workspace iframe')`,
+      'the shared Preview modal with an isolated debugger target',
+    );
+    const preview = getDebugPreviewView(window.webContents.id);
+    if (!preview) throw new Error('Embedded debugger view was not created.');
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       if (
@@ -187,8 +194,23 @@ export async function runDebuggerSmoke(
         break;
       await new Promise<void>((resolve) => setTimeout(resolve, 40));
     }
+    const clip = window.contentView.children.find((child) => child.children.includes(preview));
+    if (!clip?.getVisible()) throw new Error('The embedded Debug Preview is hidden.');
+    const viewport = await bridge<Electron.Rectangle>(`(() => {
+      const rect = document.querySelector('dialog:modal .wr-preview-viewport').getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    })()`);
+    const zoom = window.webContents.getZoomFactor();
+    const bounds = clip.getBounds();
+    const target = preview.getBounds();
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      if (Math.abs(bounds[key] - viewport[key] * zoom) > 1)
+        throw new Error(`Debug Preview ${key} does not match the modal viewport.`);
+    }
+    if (target.x || target.y || target.width !== bounds.width || target.height !== bounds.height)
+      throw new Error('Debug Preview does not fill the desktop viewport.');
     // Execute the event outside the evaluation stack so uncaught exceptions remain observable.
-    preview.focus();
+    window.focus();
     preview.webContents.focus();
     await preview.webContents.executeJavaScript(
       'setTimeout(() => document.querySelector("#debug-smoke-run").click(), 0); true',
@@ -350,7 +372,7 @@ export async function runDebuggerSmoke(
     await command('stop');
     if (
       (await state()).status !== 'stopped' ||
-      getDebugPreviewWindow(window.webContents.id) !== undefined
+      getDebugPreviewView(window.webContents.id) !== undefined
     )
       throw new Error('Stop did not dispose Debug Preview.');
     const staleRejected = await bridge<boolean>(
@@ -363,17 +385,18 @@ export async function runDebuggerSmoke(
       'menu debug start',
     );
     await waitFor(
-      "document.querySelector('.wr-debug-status-running') !== null",
+      `document.querySelector('.wr-debug-status-running') !== null &&
+        document.querySelector('dialog:modal button[aria-label="Stop debugging"]') !== null`,
       'running debugger feedback',
     );
     await bridge(
-      `document.querySelector('.wr-debug-toolbar [title="Stop (Shift+F5)"]').click(); true`,
+      `document.querySelector('dialog:modal button[aria-label="Stop debugging"]').click(); true`,
     );
     await waitFor(
       'window.webrad.debugger.getState().then(state => state.status === "stopped")',
       'debugger controls stop running session',
     );
-    if (getDebugPreviewWindow(window.webContents.id) !== undefined)
+    if (getDebugPreviewView(window.webContents.id) !== undefined)
       throw new Error('Debugger stop left Debug Preview open.');
     window.webContents.send('webrad:menu-command', 'debug.start');
     await waitFor(
@@ -383,7 +406,9 @@ export async function runDebuggerSmoke(
     await runScenario();
     paused = await waitPaused('menu-started breakpoint');
     await waitFor(
-      "document.querySelector('.wr-debug-status-paused') !== null",
+      `document.querySelector('.wr-debug-status-paused') !== null &&
+        !document.querySelector('dialog.wr-preview-workspace[open]') &&
+        !document.querySelector('.wr-ide-modal-host')?.inert`,
       'paused debugger feedback',
     );
     await bridge(
@@ -393,7 +418,7 @@ export async function runDebuggerSmoke(
       'window.webrad.debugger.getState().then(state => state.status === "stopped")',
       'debugger controls stop paused session',
     );
-    log('renderer debugger menu and controls passed');
+    log('renderer debugger menu and controls passed: shared Preview modal and breakpoint handoff');
     log('renderer debugger restart and teardown passed');
   } finally {
     clearInterval(progress);

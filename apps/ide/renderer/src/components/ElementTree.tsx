@@ -9,13 +9,18 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   type ReactElement,
 } from 'react';
 import { designerEditCommandFromKey, type DesignerEditCommand } from '../workbench-commands';
+import { useShortcuts } from '../shortcuts';
 import { ComponentIcon } from './ComponentIcon';
 import { Icon } from './Icon';
+import { SidebarFoldButton, SidebarSearch } from './SidebarSearch';
+import { sidebarMatches } from './sidebar-filter';
+import { useSidebarListScroll } from './useSidebarListScroll';
 
 export interface ElementTreeProps {
   readonly page: PageModel | null;
@@ -89,7 +94,12 @@ export function ElementTree({
   onReorderComponents,
   onReparentComponent,
 }: ElementTreeProps): ReactElement {
-  const [searchState, setSearchState] = useState({ value: '', selection: '' });
+  const { map } = useShortcuts();
+  const [searchState, setSearchState] = useState({
+    value: '',
+    selection: '',
+    collapsed: new Map<string, string>(),
+  });
   // A collapse applies to the selection at that moment. A later canvas selection
   // reveals its ancestors without an effect that writes model-derived state.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -98,51 +108,57 @@ export function ElementTree({
   const dragSource = useRef<{ pageId: string; id: string; parentId: string } | null>(null);
   const anchorId = useRef<string | null>(null);
   const rowElements = useRef(new Map<string, HTMLDivElement>());
-  const listElement = useRef<HTMLDivElement>(null);
+  const { ref: listElement, onScroll } = useSidebarListScroll(searchState.value, page?.id);
   const pendingReveal = useRef(false);
+  const locateTarget = useRef<string | null>(null);
   const selectionKey = JSON.stringify(selectedIds);
   const collapseKey = `${selectionKey}:${revealSelection}`;
   const rows = useMemo(() => elementRows(page), [page]);
   const nodes = useMemo(() => new Map(rows.map(({ node }) => [node.id, node])), [rows]);
   const primaryId = selectedIds.at(-1);
   const searchSelection = JSON.stringify([page?.id, selectionKey, revealSelection]);
-  let search = searchState.value;
+  const selectionBeforeSearch = useRef(searchSelection);
+  const search = searchState.value;
+  const filtering = search.trim().length > 0;
+  const { hits, paths } = useMemo(() => {
+    const hits = new Set<string>();
+    const paths = new Set<string>();
+    if (filtering) {
+      for (const { node, ancestors } of rows) {
+        if (!sidebarMatches(search, node.name, node.type, registry.get(node.type)?.displayName))
+          continue;
+        hits.add(node.id);
+        for (const ancestor of ancestors) paths.add(ancestor);
+      }
+    }
+    return { hits, paths };
+  }, [filtering, registry, rows, search]);
+  const changeSearch = (value: string): void => {
+    setSearchState({ value, selection: searchSelection, collapsed: new Map() });
+  };
   if (searchState.selection !== searchSelection) {
-    const previousQuery = search.trim().toLocaleLowerCase();
-    const selectionMatches = rows.some((row) => {
-      if (row.node.id !== primaryId && !row.ancestors.includes(primaryId ?? '')) return false;
-      const definition = registry.get(row.node.type);
-      return [row.node.name, row.node.type, definition?.displayName ?? ''].some((value) =>
-        value.toLocaleLowerCase().includes(previousQuery),
-      );
-    });
-    if (primaryId !== undefined && previousQuery.length > 0 && !selectionMatches) search = '';
-    setSearchState({ value: search, selection: searchSelection });
+    if (filtering && primaryId !== undefined && !hits.has(primaryId) && !paths.has(primaryId))
+      changeSearch('');
+    else setSearchState({ ...searchState, selection: searchSelection });
   }
-  const query = search.trim().toLocaleLowerCase();
   const selectedAncestors = new Set(
     rows.filter((row) => selectedIds.includes(row.node.id)).flatMap((row) => row.ancestors),
   );
+  const folds = filtering ? searchState.collapsed : collapsed;
+  const setFolds = (next: Map<string, string>): void => {
+    if (filtering) setSearchState({ ...searchState, collapsed: next });
+    else setCollapsed(next);
+  };
+  const hasChildren = (row: ElementRow): boolean =>
+    filtering ? paths.has(row.node.id) : row.hasChildren;
   const isExpanded = (id: string): boolean =>
-    query.length > 0 ||
-    !collapsed.has(id) ||
-    (selectedAncestors.has(id) && collapsed.get(id) !== collapseKey);
-
-  const matches = new Set<string>();
-  for (const row of rows) {
-    const definition = registry.get(row.node.type);
-    if (
-      query.length === 0 ||
-      [row.node.name, row.node.type, definition?.displayName ?? ''].some((value) =>
-        value.toLocaleLowerCase().includes(query),
-      )
-    ) {
-      matches.add(row.node.id);
-      for (const ancestor of row.ancestors) matches.add(ancestor);
-    }
-  }
+    !folds.has(id) || (selectedAncestors.has(id) && folds.get(id) !== collapseKey);
+  const branches = rows.filter(hasChildren);
+  const expandAll = branches.some(({ node }) => !isExpanded(node.id));
   const visibleRows = rows.filter(
-    (row) => matches.has(row.node.id) && row.ancestors.every(isExpanded),
+    (row) =>
+      (!filtering || hits.has(row.node.id) || paths.has(row.node.id)) &&
+      row.ancestors.every(isExpanded),
   );
   const indicator = dropIndicator?.pageId === page?.id ? dropIndicator : null;
   let indicatorId = indicator?.targetId;
@@ -165,6 +181,12 @@ export function ElementTree({
   }, [page?.id, primaryId, revealSelection, selectionKey]);
 
   useLayoutEffect(() => {
+    if (locateTarget.current !== null) {
+      const target = rowElements.current.get(locateTarget.current);
+      locateTarget.current = null;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    }
     if (!pendingReveal.current || primaryId === undefined) return;
     const row = rowElements.current.get(primaryId);
     const list = listElement.current;
@@ -178,11 +200,20 @@ export function ElementTree({
   });
 
   const toggleExpanded = (id: string): void => {
-    const expanded = isExpanded(id);
+    const next = new Map(folds);
+    if (isExpanded(id)) next.set(id, collapseKey);
+    else next.delete(id);
+    setFolds(next);
+  };
+
+  const locateSelection = (): void => {
+    const target = rows.find(({ node }) => node.id === primaryId);
+    if (!target) return;
+    locateTarget.current = target.node.id;
+    changeSearch('');
     setCollapsed((current) => {
       const next = new Map(current);
-      if (expanded) next.set(id, collapseKey);
-      else next.delete(id);
+      for (const ancestor of target.ancestors) next.delete(ancestor);
       return next;
     });
   };
@@ -286,7 +317,7 @@ export function ElementTree({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, row: ElementRow): void => {
-    const editCommand = designerEditCommandFromKey(event);
+    const editCommand = designerEditCommandFromKey(event.nativeEvent, map);
     if (editCommand !== undefined && onEditCommand !== undefined) {
       event.preventDefault();
       event.stopPropagation();
@@ -301,11 +332,11 @@ export function ElementTree({
       focusRow(visibleRows[Math.max(0, Math.min(visibleRows.length - 1, index + offset))]?.node.id);
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
-      if (row.hasChildren && !isExpanded(row.node.id)) toggleExpanded(row.node.id);
-      else if (row.hasChildren) focusRow(visibleRows[index + 1]?.node.id);
+      if (hasChildren(row) && !isExpanded(row.node.id)) toggleExpanded(row.node.id);
+      else if (hasChildren(row)) focusRow(visibleRows[index + 1]?.node.id);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      if (row.hasChildren && isExpanded(row.node.id)) toggleExpanded(row.node.id);
+      if (hasChildren(row) && isExpanded(row.node.id)) toggleExpanded(row.node.id);
       else focusRow(row.ancestors.at(-1));
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
@@ -318,21 +349,60 @@ export function ElementTree({
 
   return (
     <section className="wr-element-tree" aria-label="Elements">
-      <div className="wr-element-search">
-        <Icon name="search" />
-        <input
-          type="search"
-          aria-label="Search elements"
-          placeholder="Search elements"
-          value={search}
-          onChange={(event) =>
-            setSearchState({ value: event.target.value, selection: searchSelection })
+      <SidebarSearch
+        label="Search elements"
+        clearLabel="Clear element search"
+        value={search}
+        onChange={(value) => {
+          if (!filtering) selectionBeforeSearch.current = searchSelection;
+          else if (!value.trim() && selectionBeforeSearch.current !== searchSelection)
+            pendingReveal.current = primaryId !== undefined;
+          changeSearch(value);
+        }}
+        count={hits.size}
+        onEnter={() => {
+          if (!filtering) {
+            focusRow(activeId);
+            return;
           }
-          spellCheck={false}
-        />
-      </div>
+          const match = rows.find(({ node }) => hits.has(node.id));
+          if (!match) return;
+          const next = new Map(folds);
+          for (const ancestor of match.ancestors) next.delete(ancestor);
+          setFolds(next);
+          locateTarget.current = match.node.id;
+          anchorId.current = match.node.id;
+          onSelect([match.node.id], match.node.id);
+        }}
+      >
+        <button
+          type="button"
+          className="wr-sidebar-tool"
+          aria-label="Locate selected element"
+          title="Locate selected element"
+          disabled={primaryId === undefined || !nodes.has(primaryId)}
+          onClick={locateSelection}
+        >
+          <Icon name="locate-fixed" />
+        </button>
+        {branches.length > 0 && (
+          <SidebarFoldButton
+            expand={expandAll}
+            target="element tree"
+            onClick={() => {
+              const next = new Map<string, string>();
+              if (!expandAll) {
+                for (const { node } of branches) next.set(node.id, collapseKey);
+              }
+              setFolds(next);
+              if (listElement.current) listElement.current.scrollTop = 0;
+            }}
+          />
+        )}
+      </SidebarSearch>
       <div
         ref={listElement}
+        onScroll={onScroll}
         className="wr-element-list"
         role="tree"
         aria-label="Page elements"
@@ -359,14 +429,17 @@ export function ElementTree({
               }}
               role="treeitem"
               aria-label={row.node.name}
+              aria-description={`${definition?.displayName ?? row.node.type}${hidden ? ', hidden at runtime' : ''}`}
               aria-level={row.depth + 1}
               aria-selected={selected}
-              aria-expanded={row.hasChildren ? expanded : undefined}
+              aria-expanded={hasChildren(row) ? expanded : undefined}
               tabIndex={activeId === row.node.id ? 0 : -1}
               className={`wr-element-row${selected ? ' selected' : ''}${tray ? ' tray' : ''}`}
-              style={{ paddingLeft: 10 + row.depth * 16 }}
+              style={{ '--wr-depth': row.depth } as CSSProperties}
               title={`${row.node.name} · ${definition?.displayName ?? row.node.type}`}
               data-component-id={row.node.id}
+              data-ancestor={selectedAncestors.has(row.node.id) || undefined}
+              data-context={(filtering && !hits.has(row.node.id)) || undefined}
               data-drop-edge={indicatorId === row.node.id ? indicator?.edge : undefined}
               draggable={draggable}
               onDragStart={(event) => {
@@ -438,7 +511,7 @@ export function ElementTree({
               }}
               onKeyDown={(event) => handleKeyDown(event, row)}
             >
-              {row.hasChildren ? (
+              {hasChildren(row) ? (
                 <button
                   type="button"
                   className="wr-element-chevron"
@@ -459,7 +532,17 @@ export function ElementTree({
               <span className="wr-element-icon" aria-hidden="true">
                 <ComponentIcon icon={definition?.icon} />
               </span>
-              <span className="wr-element-name">{row.node.name}</span>
+              <span className="wr-element-label">
+                <span className="wr-element-name">{row.node.name}</span>
+                {hits.has(row.node.id) && (
+                  <small>{definition?.displayName ?? row.node.type}</small>
+                )}
+              </span>
+              {!filtering && row.hasChildren && !expanded && (
+                <span className="wr-element-count" aria-hidden="true">
+                  {row.node.children.length}
+                </span>
+              )}
               {hidden && (
                 <span className="wr-element-status" title="Hidden at runtime">
                   <Icon name="eye-off" />
@@ -468,12 +551,12 @@ export function ElementTree({
             </div>
           );
         })}
+        {visibleRows.length === 0 && (
+          <div className="wr-element-empty" role="status">
+            {page === null ? 'Open a page to view its elements.' : 'No elements match your search.'}
+          </div>
+        )}
       </div>
-      {visibleRows.length === 0 && (
-        <div className="wr-element-empty">
-          {page === null ? 'Open a page to view its elements.' : 'No elements match your search.'}
-        </div>
-      )}
     </section>
   );
 }

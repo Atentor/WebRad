@@ -1,9 +1,31 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
+import type { Plugin as PostCssPlugin } from 'postcss';
 import { defineConfig } from 'vite';
 
 const repositoryRoot = path.dirname(fileURLToPath(import.meta.url));
+const rendererStyles = path.join(repositoryRoot, 'apps/ide/renderer/src');
+
+// Keep each IDE control's original size relative to the 12px workbench baseline.
+// Only transform owned shell CSS. Monaco, project styles and font assets are separate.
+const ideFontSizes: PostCssPlugin = {
+  postcssPlugin: 'webrad-ide-font-sizes',
+  Once(root) {
+    const file = root.source?.input.file;
+    if (!file || !path.resolve(file).startsWith(rendererStyles + path.sep)) return;
+    root.walkDecls(/^(font|font-size|font-weight)$/, (declaration) => {
+      if (declaration.prop === 'font-weight') {
+        if (declaration.value === '400') declaration.value = 'var(--wr-ui-weight, 400)';
+        return;
+      }
+      declaration.value = declaration.value.replace(
+        /^(\d+(?:\.\d+)?px)(?=\s|\/|$)/,
+        'calc($1 + var(--wr-ui-size-offset, 0px))',
+      );
+    });
+  },
+};
 const workspacePackages = [
   '@webrad/compiler',
   '@webrad/component-registry',
@@ -19,6 +41,7 @@ const workspacePackages = [
 export default defineConfig({
   root: path.join(repositoryRoot, 'apps/ide/renderer'),
   plugins: [react()],
+  css: { postcss: { plugins: [ideFontSizes] } },
   server: {
     headers: {
       'Content-Security-Policy': "frame-ancestors 'none'",

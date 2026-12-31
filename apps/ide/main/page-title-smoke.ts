@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { confirmInspectorDrafts } from './smoke-inspector-drafts';
 import type { BrowserWindow, WebFrameMain } from 'electron';
 import { stopPreviewSmoke } from './preview-workspace-smoke';
@@ -117,7 +118,7 @@ export async function assertPreviewTitle(
   })()`,
   );
   const previousUrl: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src') ?? ''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url') ?? ''`,
     true,
   );
   const dispatched: unknown = await window.webContents.executeJavaScript(
@@ -128,19 +129,19 @@ export async function assertPreviewTitle(
   await ready(
     window,
     `(() => {
-      const url = document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src');
+      const url = document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url');
       return typeof url === 'string' && url.length > 0 && url !== ${JSON.stringify(previousUrl)};
     })()`,
   );
   const url: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url')`,
     true,
   );
   if (typeof url !== 'string') throw new Error('Page browser title smoke has no Preview URL.');
   const deadline = Date.now() + 20_000;
   let actualTitle: unknown;
   while (Date.now() < deadline) {
-    const frame = findFrame(window.webContents.mainFrame, url);
+    const frame = findFrame(previewContents(window).mainFrame, url);
     if (frame !== undefined) {
       const evidence: unknown = await frame.executeJavaScript(
         `({ title: document.title, mounted: document.querySelector(${JSON.stringify(`[data-webrad-id=${JSON.stringify(rootId)}]`)}) !== null })`,
@@ -261,7 +262,7 @@ export async function runPageTitleSmoke(
       && name instanceof HTMLInputElement && name.value === 'index' && name.readOnly;
   })()`,
   );
-  await click(window, 'button[aria-label="Show pages"]');
+  await click(window, 'button[aria-label="Project Explorer"]');
   await ready(
     window,
     'document.querySelector(\'button[aria-label="Delete selected project item"]\')?.disabled === true',
@@ -345,7 +346,7 @@ export async function runPageTitleSmoke(
   await openPageInspector();
   const notFoundPage = original.project.pages.find((candidate) => candidate.name === '404');
   if (notFoundPage === undefined) throw new Error('The project has no mandatory 404 page.');
-  await click(window, 'button[aria-label="Show pages"]');
+  await click(window, 'button[aria-label="Project Explorer"]');
   const notFoundRow = projectExplorerRowExpression({ id: notFoundPage.id });
   await ready(window, `${notFoundRow} instanceof HTMLElement`);
   await window.webContents.executeJavaScript(
@@ -376,7 +377,7 @@ export async function runPageTitleSmoke(
       && name instanceof HTMLInputElement && name.value === '404' && name.readOnly;
   })()`,
   );
-  await click(window, 'button[aria-label="Show pages"]');
+  await click(window, 'button[aria-label="Project Explorer"]');
   const indexRow = projectExplorerRowExpression({ id: page.id });
   await ready(window, `${indexRow} instanceof HTMLElement`);
   await window.webContents.executeJavaScript(

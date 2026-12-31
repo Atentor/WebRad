@@ -154,7 +154,7 @@ when authored code calls `show()`. Generated page and reusable disposal
 releases the dialog and settles its pending requests. The browser source and
 the Monaco declarations are synchronized from the same implementation.
 
-The IDE serves the inlined Preview HTML over dedicated loopback HTTP, with an origin separate from its renderer. Keeping that origin in the iframe sandbox lets HTTP(S)-only CORS policies work for JSON preflights and Authorization headers. Packaged API tests also originate from HTTP. The compiler output stays independent of these IDE servers and should be hosted over HTTP/HTTPS.
+The IDE serves the inlined Preview HTML over dedicated loopback HTTP, with an origin separate from its renderer. Keeping that origin in the sandboxed native application view lets HTTP(S)-only CORS policies work for JSON preflights and Authorization headers. Packaged API tests also originate from HTTP. The compiler output stays independent of these IDE servers and should be hosted over HTTP/HTTPS.
 
 For native RestGO integration, `settings.restGo` determines whether the shared browser client is configured before page construction. The generated global `RestGO` and the public runtime import use that same client. User code can also import `createClient` and SDK types from `@webrad/restgo-sdk`. The virtual graph resolves its types and browser implementation from the embedded snapshots. No master credential is inserted into the bootstrap.
 
@@ -164,7 +164,7 @@ Models and Units are ordinary authored TypeScript inputs from `models/` and `uni
 
 # Debug source maps
 
-`compileProject` accepts `debug: true` to force an unminified bundle and composed source maps. Successful debug compilation returns `debug.sourceMap` and `debug.scriptUrl`, with original authored contents and portable project-relative source paths. Maps preserve columns across AST-selected component-reference edits. The dedicated debug Preview uses that script URL to resolve breakpoints before execution. See [the integrated debugger](debugger.md) for IDE behavior and security boundaries.
+`compileProject` accepts `debug: true` to force an unminified bundle and composed source maps. Successful debug compilation returns `debug.sourceMap` and `debug.scriptUrl`, with original authored contents and portable project-relative source paths. Maps preserve columns across AST-selected component-reference edits. The embedded Debug target uses that script URL to resolve breakpoints before execution. See [the integrated debugger](debugger.md) for IDE behavior and security boundaries.
 
 ## Browser routes
 

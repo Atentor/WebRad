@@ -1,3 +1,4 @@
+import { AssetPicker } from './AssetPicker';
 import type {
   ProjectApplicationIcon,
   ProjectApplicationIconMediaType,
@@ -309,8 +310,6 @@ export function ProjectSettingsDialog({
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLElement | null>(null);
-  const iconInputRef = useRef<HTMLInputElement | null>(null);
-  const socialImageInputRef = useRef<HTMLInputElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
@@ -1135,24 +1134,16 @@ export function ProjectSettingsDialog({
                           : `${draft.applicationIcon.fileName} · ${draft.applicationIcon.mediaType}`}
                       </p>
                       <div className="wr-project-settings-icon-upload">
-                        <button type="button" onClick={() => iconInputRef.current?.click()}>
+                        <AssetPicker
+                          formats={['image/svg+xml', 'image/png']}
+                          onFile={(file) => void selectApplicationIcon(file)}
+                          fileLabel="Application icon file"
+                        >
+                        <button type="button">
                           {draft.applicationIcon === null ? 'Choose SVG or PNG' : 'Replace icon'}
                         </button>
+                        </AssetPicker>
                         <span>SVG or PNG · 1 MB max</span>
-                        <input
-                          ref={iconInputRef}
-                          type="file"
-                          accept="image/svg+xml,image/png,.svg,.png"
-                          className="wr-project-settings-icon-file-input"
-                          data-testid="application-icon-input"
-                          tabIndex={-1}
-                          aria-hidden="true"
-                          onChange={(event) => {
-                            const file = event.currentTarget.files?.[0];
-                            event.currentTarget.value = '';
-                            void selectApplicationIcon(file);
-                          }}
-                        />
                       </div>
                       {draft.applicationIcon !== null && (
                         <button
@@ -1306,29 +1297,18 @@ export function ProjectSettingsDialog({
                             : `${draft.seo.socialImage.fileName} · ${draft.seo.socialImage.mediaType}`}
                         </p>
                         <div className="wr-project-settings-icon-upload">
-                          <button
-                            type="button"
-                            onClick={() => socialImageInputRef.current?.click()}
+                          <AssetPicker
+                            formats={['image/png', 'image/jpeg']}
+                            onFile={(file) => void selectSocialImage(file)}
+                            fileLabel="Social image file"
                           >
+                          <button type="button">
                             {draft.seo.socialImage === null
                               ? 'Choose PNG or JPEG'
                               : 'Replace image'}
                           </button>
+                          </AssetPicker>
                           <span>Recommended: 1200 × 630 px · PNG or JPEG · 5 MB max</span>
-                          <input
-                            ref={socialImageInputRef}
-                            type="file"
-                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-                            className="wr-project-settings-icon-file-input"
-                            data-testid="social-image-input"
-                            tabIndex={-1}
-                            aria-hidden="true"
-                            onChange={(event) => {
-                              const file = event.currentTarget.files?.[0];
-                              event.currentTarget.value = '';
-                              void selectSocialImage(file);
-                            }}
-                          />
                         </div>
                         {draft.seo.socialImage !== null && (
                           <button

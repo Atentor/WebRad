@@ -116,9 +116,9 @@ The accessible Title property and component layout still own the outer frame.
 For the example above, set the component's Width and Height to **560 × 315** in
 the Inspector; authored iframe dimensions do not replace Project Model bounds.
 
-Both IDE and Preview CSP permit HTTPS external frames. The Preview iframe also
-delegates media playback, picture-in-picture and fullscreen. Designer frames
-remain inert; interact with the player in **F9 Preview** or the exported app.
+Both IDE and Preview CSP permit HTTPS external frames. Preview hosts the
+application directly in the project browser partition. Designer frames
+remain inert. Interact with the player in F9, F5 or the exported app.
 Playback still depends on connectivity, provider embedding permissions and
 browser/Electron media support. Serve exported applications over HTTP/HTTPS to
 provide the referrer required by players such as YouTube.

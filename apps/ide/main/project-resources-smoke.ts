@@ -214,9 +214,9 @@ async function runFocusedProjectResourcesSmoke(
     "document.querySelector('[role=tree]')?.textContent?.includes('ResourceModel') === true && document.querySelector('[role=tree]')?.textContent?.includes('ResourceHelpers') === true && document.querySelector('[role=tree]')?.textContent?.includes('resource-image.png') === true",
   );
   window.webContents.send('webrad:menu-command', 'run.run');
-  await waitFor('document.querySelector(\'iframe[title="WebRAD application preview"]\') !== null');
+  await waitFor('document.querySelector(\'.wr-preview-viewport[data-preview-url]\') !== null');
   const previewUrl: unknown = await window.webContents.executeJavaScript(
-    "document.querySelector('iframe')?.src",
+    "document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url')",
   );
   if (typeof previewUrl !== 'string') throw new Error('Preview URL unavailable.');
   const response = await fetch(new URL('assets/imported/resource-image.png', previewUrl));

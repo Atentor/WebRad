@@ -698,6 +698,7 @@ async function exerciseGraphQLBindings(
     })()`,
   );
   const insert = async (caption: string): Promise<string> => {
+    await click(window, 'button[role="tab"][aria-label="Builder"]');
     await click(
       window,
       `[role="treeitem"][data-component-id=${JSON.stringify(page.rootComponentId)}]`,
@@ -730,7 +731,7 @@ async function exerciseGraphQLBindings(
     return componentId;
   };
   const graphQLClientId = await insert('GraphQL Client');
-  const nonvisualTab = '#wr-inspector-tab-nonvisual';
+  const nonvisualTab = '#wr-sidebar-tab-nonvisual';
   const nonvisualSearch = 'input[aria-label="Search nonvisual components"]';
   const graphQLClientName = 'A0NonvisualSearch';
   await click(window, 'button[role="tab"][aria-label="Properties"]');
@@ -765,6 +766,26 @@ async function exerciseGraphQLBindings(
     `document.querySelectorAll('.wr-nonvisual-item').length === 1 &&
       document.querySelector('.wr-nonvisual-item')?.dataset.nonvisualComponentId === ${JSON.stringify(graphQLClientId)}`,
   );
+  await setControl(window, nonvisualSearch, 'graphQL client A0');
+  await ready(
+    window,
+    `document.querySelectorAll('.wr-nonvisual-item').length === 1 &&
+      document.querySelector('.wr-nonvisual-item')?.dataset.nonvisualComponentId === ${JSON.stringify(graphQLClientId)} &&
+      document.querySelector('.wr-nonvisual-components .wr-sidebar-match-count')?.textContent.startsWith('1/')`,
+  );
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const search = document.querySelector(${JSON.stringify(nonvisualSearch)});
+      search.focus();
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    })()`,
+    true,
+  );
+  await ready(
+    window,
+    `document.activeElement?.dataset.nonvisualComponentId === ${JSON.stringify(graphQLClientId)} &&
+      document.activeElement.getAttribute('aria-pressed') === 'true'`,
+  );
   await setControl(window, nonvisualSearch, 'no matching smoke component');
   await ready(
     window,
@@ -773,6 +794,14 @@ async function exerciseGraphQLBindings(
   );
   await click(window, 'button[aria-label="Clear nonvisual component search"]');
   await ready(window, sortedNonvisualNames);
+  await click(window, `button[aria-label="Edit properties of ${graphQLClientName}"]`);
+  await ready(
+    window,
+    `document.activeElement?.getAttribute('aria-label') === 'Properties' &&
+      document.activeElement.getAttribute('aria-selected') === 'true' &&
+      document.querySelector('.wr-inspector-selection')?.title === ${JSON.stringify(graphQLClientId)} &&
+      !!document.querySelector('button[aria-label="Configure GraphQL Client"]')`,
+  );
   const dataGridId = await insert('Data Grid');
   const graphQLClientTree = `[role="treeitem"][data-component-id=${JSON.stringify(graphQLClientId)}]`;
   const dataGridTree = `[role="treeitem"][data-component-id=${JSON.stringify(dataGridId)}]`;
@@ -883,7 +912,7 @@ async function exerciseGraphQLBindings(
       await click(window, graphQLSave);
       await ready(window, `document.querySelector(${JSON.stringify(graphQLDialog)}) === null`);
 
-      await click(window, '#wr-inspector-tab-nonvisual');
+      await click(window, '#wr-sidebar-tab-nonvisual');
       const clientButton = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(client.id)}]`;
       await ready(
         window,
@@ -2147,7 +2176,7 @@ export async function runApiClientDesignerSmoke(
     await clickText(window, 'Save API Client');
     await ready(window, `document.querySelector('.wr-api-client-dialog') === null`);
     const openClient = async (): Promise<void> => {
-      await click(window, '#wr-inspector-tab-nonvisual');
+      await click(window, '#wr-sidebar-tab-nonvisual');
       await ready(
         window,
         `(() => {
@@ -2695,7 +2724,7 @@ export async function runApiClientDesignerSmoke(
       throw new Error('GraphQL operation authoring wrote to the RestGO instance.');
     }
     log(
-      `renderer RestGO GraphQL operation editor passed: published schema, endpoint tabs with keyboard navigation and a visible save footer, searchable field labels, named endpoints with Query and Insert, saved and reopened fixed and same-endpoint query mappings on an Insert ComboBox, responsive typed filter rows, indented groups, field selection, separate REST API Client editor, searchable grouped GraphQL Client selection and aligned dialog, Data Grid automatic endpoint and Insert binding, two attached endpoints saved, Data Grid and ComboBox bindings protected and an unused endpoint detached independently; screenshot ${graphQLClientEvidence}`,
+      `renderer RestGO GraphQL operation editor passed: published schema, endpoint tabs with keyboard navigation and a visible save footer, searchable field labels, named endpoints with Query and Insert, saved and reopened fixed and same-endpoint query mappings on an Insert ComboBox, responsive typed filter rows, indented groups, field selection, separate REST API Client editor, Nonvisual instance and type search with direct property access, searchable grouped GraphQL Client selection and aligned dialog, Data Grid automatic endpoint and Insert binding, two attached endpoints saved, Data Grid and ComboBox bindings protected and an unused endpoint detached independently; screenshot ${graphQLClientEvidence}`,
     );
     log(
       `renderer API Client designer passed: request, settings and response layout, readable controls, tabs, all methods, light/dark theme, 1080/740 viewport, custom HTTP test, delete final endpoint, save/reopen empty list, recreate endpoint, fixed RestGO URL, Bearer test, safe persistence; screenshots ${screenshotRoot}-custom.png, ${screenshotRoot}-custom-light.png, ${screenshotRoot}-custom-compact.png, ${screenshotRoot}-custom-narrow.png, ${screenshotRoot}-response.png, ${screenshotRoot}-empty.png and ${screenshotRoot}-restgo.png`,

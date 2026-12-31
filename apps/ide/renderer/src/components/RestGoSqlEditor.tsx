@@ -6,6 +6,8 @@ import {
 } from 'monaco-editor/languages/definitions/pgsql/pgsql';
 import { useEffect, useRef, type ReactElement } from 'react';
 import { configureMonaco, webradMonacoTheme } from '../monaco-setup';
+import { useEditorFont } from '../font-preferences';
+import { observeMonacoFontMetrics } from '../monaco-font-metrics';
 import { EDITOR_COMMAND_ACTIONS, isEditorEditCommand } from '../workbench-commands';
 
 loader.config({ monaco: monacoApi });
@@ -30,10 +32,6 @@ function configureRestGoSqlEditor(): void {
 const editorOptions: monacoApi.editor.IStandaloneEditorConstructionOptions = {
   automaticLayout: true,
   bracketPairColorization: { enabled: true, independentColorPoolPerBracketType: true },
-  fontFamily: "'JetBrains Mono', monospace",
-  fontSize: 12,
-  fontWeight: '300',
-  lineHeight: 20,
   lineNumbers: 'off',
   minimap: { enabled: false },
   overviewRulerLanes: 0,
@@ -59,6 +57,7 @@ export function RestGoSqlEditor({
   readOnly,
   onChange,
 }: RestGoSqlEditorProps): ReactElement {
+  const font = useEditorFont(12);
   const editorRef = useRef<monacoApi.editor.IStandaloneCodeEditor | null>(null);
   useEffect(() => {
     const handleCommand = (event: Event): void => {
@@ -80,6 +79,11 @@ export function RestGoSqlEditor({
         language={sqlLanguageId}
         onMount={(editor) => {
           editorRef.current = editor;
+          const metrics = observeMonacoFontMetrics(editor);
+          editor.onDidDispose(() => {
+            metrics.dispose();
+            if (editorRef.current === editor) editorRef.current = null;
+          });
           const colorizeShortScript = (): void => {
             const model = editor.getModel();
             if (model?.getLineCount() !== 1 || model.getValueLength() >= 2048) return;
@@ -91,7 +95,7 @@ export function RestGoSqlEditor({
           colorizeShortScript();
           editor.onDidChangeModelContent(colorizeShortScript);
         }}
-        options={{ ...editorOptions, ariaLabel: label, readOnly, domReadOnly: readOnly }}
+        options={{ ...editorOptions, ...font, ariaLabel: label, readOnly, domReadOnly: readOnly }}
         theme={webradMonacoTheme(theme)}
         value={value}
         onChange={(next) => {

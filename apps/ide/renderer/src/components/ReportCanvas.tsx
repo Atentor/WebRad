@@ -1,4 +1,6 @@
+import { ProjectAssetsContext, resolveProjectImageSource } from '@webrad/components';
 import {
+  useContext,
   useRef,
   useState,
   type CSSProperties,
@@ -75,6 +77,7 @@ export function ReportCanvas({
   onSelect,
   onChange,
 }: ReportCanvasProps): ReactElement {
+  const assets = useContext(ProjectAssetsContext);
   const drag = useRef<ReportDrag | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const scale = REPORT_CANVAS_PIXELS_PER_MM * zoom;
@@ -330,8 +333,8 @@ export function ReportCanvas({
         )}
         {element.type === 'image' &&
           (element.value.kind === 'static' &&
-          /^(https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/iu.test(element.value.value) ? (
-            <img src={element.value.value} draggable={false} alt="" />
+          /^(https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/iu.test(resolveProjectImageSource(element.value.value, assets)) ? (
+            <img src={resolveProjectImageSource(element.value.value, assets)} draggable={false} alt="" />
           ) : (
             <span className="wr-report-image-value">
               <Icon name="image" />

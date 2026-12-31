@@ -1,3 +1,5 @@
+import { designerEditCommandFromKey } from '../workbench-commands';
+import { useShortcuts } from '../shortcuts';
 import {
   DESIGNER_VIEWPORTS as VIEWPORTS,
   type DesignerViewportName as ViewportName,
@@ -1491,6 +1493,7 @@ export function DesignerSurface({
   onComponentActivate,
   onOpenReusableElement,
 }: DesignerSurfaceProps): ReactElement {
+  const { map: shortcuts } = useShortcuts();
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const availableWidth = useDesignerAvailableWidth(scrollRef);
@@ -2707,22 +2710,17 @@ export function DesignerSurface({
           first === undefined ? delta : movementDeltaForNode(first, delta),
         );
       }
-    } else if (event.key === 'Delete') {
+    } else {
+      const command = designerEditCommandFromKey(event.nativeEvent, shortcuts);
+      if (!command) return;
       event.preventDefault();
-      if (selectionOnCanvas) onDeleteSelection();
-    } else if (event.ctrlKey || event.metaKey) {
-      const key = event.key.toLocaleLowerCase();
-      if (key === 'c' || key === 'v' || key === 'x') {
-        if (selectionOnCanvas) {
-          if (key === 'v') onPaste();
-          else onCopy();
-          if (key === 'x') onDeleteSelection();
-        }
-      } else if (key === 'z' && event.shiftKey) onRedo();
-      else if (key === 'z') onUndo();
-      else if (key === 'y') onRedo();
-      else return;
-      event.preventDefault();
+      if (command === 'edit.undo') onUndo();
+      else if (command === 'edit.redo') onRedo();
+      else if (selectionOnCanvas) {
+        if (command === 'edit.paste') onPaste();
+        if (command === 'edit.copy' || command === 'edit.cut') onCopy();
+        if (command === 'edit.delete' || command === 'edit.cut') onDeleteSelection();
+      }
     }
   };
 

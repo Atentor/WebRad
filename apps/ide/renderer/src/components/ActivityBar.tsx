@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 
 interface ActivityBarProps {
   canPreview: boolean;
@@ -22,14 +23,15 @@ interface ActivityBarProps {
 }
 
 export function ActivityBar(props: ActivityBarProps): ReactElement {
+  const { title, aria } = useShortcuts();
   return (
     <nav className="wr-activity-bar" aria-label="Workspace navigation">
       <button
         type="button"
-        aria-label="Build and run (F9)"
-        title={props.building ? 'Building Preview...' : 'Preview (F9)'}
+        aria-label={title('Build and run', 'run.run')}
+        title={props.building ? 'Building Preview...' : title('Preview', 'run.run')}
         aria-busy={props.building}
-        aria-keyshortcuts="F9"
+        aria-keyshortcuts={aria('run.run')}
         disabled={!props.canPreview}
         onClick={props.onPreview}
       >
@@ -38,7 +40,7 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
       <button
         type="button"
         aria-label="Project Explorer"
-        title="Project Explorer"
+        title={title('Project Explorer', 'view.projectExplorer')}
         aria-pressed={props.projectActive}
         onClick={props.onShowProject}
       >
@@ -48,7 +50,7 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
         className="wr-project-tool-row"
         type="button"
         aria-label="Styles"
-        title="Open Styles"
+        title={title('Open Styles', 'view.styles')}
         aria-pressed={props.stylesActive}
         disabled={!props.hasProject}
         onClick={props.onOpenStyles}
@@ -58,7 +60,7 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
       <button
         type="button"
         aria-label="RestGo integration"
-        title="RestGo integration"
+        title={title('RestGo integration', 'view.restGo')}
         aria-pressed={props.restGoActive === true}
         disabled={!props.hasProject}
         onClick={props.onOpenRestGo}
@@ -68,7 +70,7 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
       <button
         type="button"
         aria-label="Codex assistant"
-        title={props.codexBusy ? 'Codex is preparing a proposal' : 'Codex assistant'}
+        title={props.codexBusy ? 'Codex is preparing a proposal' : title('Codex assistant', 'view.codex')}
         aria-pressed={props.codexActive === true}
         aria-busy={props.codexBusy === true}
         onClick={props.onToggleCodex}
@@ -81,7 +83,8 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
       <button
         type="button"
         aria-label="Project Settings"
-        title="Open Project Settings"
+        title={title('Open Project Settings', 'project.settings')}
+        aria-keyshortcuts={aria('project.settings')}
         disabled={!props.hasProject}
         onClick={props.onOpenSettings}
       >
@@ -90,7 +93,7 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
       <button
         type="button"
         aria-label="Toggle output"
-        title="Output"
+        title={title('Output', 'view.output')}
         aria-pressed={props.outputVisible}
         onClick={props.onToggleOutput}
       >

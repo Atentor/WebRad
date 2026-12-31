@@ -100,7 +100,7 @@ describe('menu reserved page space', () => {
     );
   });
 
-  it('offsets the page root only while the menu reserves space', () => {
+  it('insets content inside the page root only while the menu reserves space', () => {
     const root = document.createElement('div');
     const element = document.createElement('div');
     document.body.append(root, element);
@@ -115,16 +115,16 @@ describe('menu reserved page space', () => {
     menu.reserveSpace = true;
 
     const dispose = bindMenuSpaceReservation(root, [{ owner: element, menu }]);
-    expect(root.style.left).toBe('288px');
-    expect(root.style.width).toBe('calc(100% - 288px)');
+    expect(root.style.paddingLeft).toBe('288px');
+    expect(root.style.width).toBe('100%');
 
     // A later layout pass must keep the reservation.
     applyRuntimeLayout(root, pageRoot, undefined, { isPageRoot: true });
-    expect(root.style.left).toBe('288px');
+    expect(root.style.paddingLeft).toBe('288px');
 
     menu.reserveSpace = false;
     window.dispatchEvent(new Event('resize'));
-    expect(root.style.left).toBe('0px');
+    expect(root.style.paddingLeft).toBe('0px');
     expect(root.style.width).toBe('100%');
 
     dispose();

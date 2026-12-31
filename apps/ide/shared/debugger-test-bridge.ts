@@ -10,6 +10,8 @@ export function createDebugTestBridge(): DebugBridge {
     })),
     command: vi.fn(async () => ({ ...idle, status: 'stopped' as const })),
     getState: vi.fn(async () => idle),
+    setPreviewBounds: vi.fn(async () => undefined),
+    subscribePreview: () => () => undefined,
     setBreakpoints: vi.fn(async () => idle),
     setPauseOnExceptions: vi.fn(async () => undefined),
     evaluate: vi.fn(async () => ({ value: { type: 'undefined', description: 'undefined' } })),

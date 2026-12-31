@@ -348,9 +348,11 @@ describe('ProjectSettingsDialog', () => {
     const icon = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'portal-icon.svg', {
       type: 'image/svg+xml',
     });
-    fireEvent.change(screen.getByTestId('application-icon-input'), {
+    await user.click(screen.getByRole('button', { name: 'Choose SVG or PNG' }));
+    fireEvent.change(screen.getByLabelText('Application icon file'), {
       target: { files: [icon] },
     });
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'Application icon preview' })).toBeDefined();
@@ -395,7 +397,9 @@ describe('ProjectSettingsDialog', () => {
       'Manage your account.',
     );
     const image = new File(['share image'], 'portal-share.png', { type: 'image/png' });
-    fireEvent.change(screen.getByTestId('social-image-input'), { target: { files: [image] } });
+    await user.click(screen.getByRole('button', { name: 'Choose PNG or JPEG' }));
+    fireEvent.change(screen.getByLabelText('Social image file'), { target: { files: [image] } });
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'Social share image preview' })).toBeDefined();
     });
@@ -510,9 +514,11 @@ describe('ProjectSettingsDialog', () => {
       screen.getByRole('textbox', { name: /^Application Identifier/ }),
       'com.example.portal',
     );
+    await user.click(screen.getByRole('button', { name: 'Choose Application Icon' }));
     fireEvent.change(screen.getByLabelText('Application Icon'), {
       target: { files: [new File(['native icon'], 'native.png', { type: 'image/png' })] },
     });
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'Application Icon preview' })).toBeDefined(),
     );

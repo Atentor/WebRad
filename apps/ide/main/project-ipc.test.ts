@@ -709,6 +709,7 @@ describe('debugger IPC authorization', () => {
     for (const operation of [
       'start',
       'state',
+      'viewport',
       'command',
       'breakpoints',
       'exceptions',

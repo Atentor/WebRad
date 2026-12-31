@@ -1,4 +1,6 @@
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
+import { useEditorFont } from '../font-preferences';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monacoApi from 'monaco-editor/editor';
 import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
@@ -251,11 +253,7 @@ function editorOptions(label: string): monacoApi.editor.IStandaloneEditorConstru
     foldingHighlight: true,
     foldingImportsByDefault: true,
     foldingStrategy: 'auto',
-    fontFamily: "'JetBrains Mono', monospace",
-    fontWeight: '300',
-    fontLigatures: false,
     fontVariations: false,
-    fontSize: 13,
     formatOnPaste: true,
     formatOnType: true,
     glyphMargin: true,
@@ -272,7 +270,6 @@ function editorOptions(label: string): monacoApi.editor.IStandaloneEditorConstru
     insertSpaces: true,
     lightbulb: { enabled: monacoApi.editor.ShowLightbulbIconMode.On },
     lineDecorationsWidth: 12,
-    lineHeight: 20,
     letterSpacing: 0,
     lineNumbers: 'on',
     lineNumbersMinChars: 3,
@@ -352,6 +349,8 @@ export function CodeEditor({
   onCursorChange,
   onSave,
 }: CodeEditorProps): ReactElement {
+  const shortcuts = useShortcuts();
+  const breakpointKey = shortcuts.key('code.breakpoint');
   const [highlightActiveFunction, setHighlightActiveFunction] = useState(() => {
     try {
       return window.localStorage.getItem(ACTIVE_FUNCTION_HIGHLIGHT_KEY) !== 'off';
@@ -490,7 +489,7 @@ export function CodeEditor({
           options: {
             glyphMarginClassName: `wr-debug-breakpoint${!breakpoint.enabled ? ' wr-debug-breakpoint-disabled' : !breakpoint.verified ? ' wr-debug-breakpoint-pending' : ''}${breakpoint.condition ? ' wr-debug-breakpoint-conditional' : ''}`,
             glyphMarginHoverMessage: {
-              value: `${breakpoint.enabled ? 'Breakpoint' : 'Disabled breakpoint'}${breakpoint.condition ? `: ${breakpoint.condition}` : ''}${breakpoint.message ? ` — ${breakpoint.message}` : !breakpoint.verified ? ' — waiting for executable code' : ''}\n\nClick to remove. Ctrl+F9 to toggle.`,
+              value: `${breakpoint.enabled ? 'Breakpoint' : 'Disabled breakpoint'}${breakpoint.condition ? `: ${breakpoint.condition}` : ''}${breakpoint.message ? ` — ${breakpoint.message}` : !breakpoint.verified ? ' — waiting for executable code' : ''}\n\nClick to remove.${breakpointKey ? ` ${breakpointKey} to toggle.` : ''}`,
             },
             stickiness: monacoApi.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
           },
@@ -514,7 +513,7 @@ export function CodeEditor({
         return id === undefined ? [] : [{ id, breakpoint }];
       });
     }
-  }, []);
+  }, [breakpointKey]);
 
   useLayoutEffect(() => {
     onSourceChangeRef.current = onSourceChange;
@@ -881,7 +880,6 @@ export function CodeEditor({
       editor.addAction({
         id: 'webrad.toggle-breakpoint',
         label: 'Toggle Breakpoint',
-        keybindings: [monacoApi.KeyMod.CtrlCmd | monacoApi.KeyCode.F9],
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 2,
         run: () => {
@@ -902,7 +900,6 @@ export function CodeEditor({
       editor.addAction({
         id: 'webrad.save-project',
         label: 'Save Project',
-        keybindings: [monacoApi.KeyMod.CtrlCmd | monacoApi.KeyCode.KeyS],
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 1,
         run: () => onSaveRef.current(),
@@ -956,9 +953,19 @@ export function CodeEditor({
     const applyEditorCommand = (event: Event): void => {
       if (!(event instanceof CustomEvent)) return;
       const command: unknown = event.detail;
-      if (!isEditorEditCommand(command)) return;
       const editor = editorRef.current;
       if (editor === null) return;
+      const actions = {
+        'code.suggest': 'editor.action.triggerSuggest',
+        'code.nextProblem': 'editor.action.marker.nextInFiles',
+        'code.format': 'editor.action.formatDocument',
+        'code.breakpoint': 'webrad.toggle-breakpoint',
+      };
+      if (typeof command === 'string' && Object.hasOwn(actions, command)) {
+        void editor.getAction(actions[command as keyof typeof actions])?.run();
+        return;
+      }
+      if (!isEditorEditCommand(command)) return;
       editor.focus();
       editor.trigger('webrad', EDITOR_COMMAND_ACTIONS[command], null);
     };
@@ -999,13 +1006,15 @@ export function CodeEditor({
   );
 
   const label = breadcrumb.at(-1) ?? 'source';
+  const font = useEditorFont();
   const options = useMemo(
     () => ({
       ...editorOptions(label),
+      ...font,
       readOnly: debugging,
       readOnlyMessage: { value: 'Stop debugging to edit the source.' },
     }),
-    [debugging, label],
+    [debugging, label, font],
   );
   return (
     <section className="wr-code-workspace" aria-label={`${label} code workspace`}>
@@ -1041,10 +1050,10 @@ export function CodeEditor({
           Highlight block
         </label>
         <span className="wr-code-shortcuts" aria-label="Editor shortcuts">
-          <kbd>Ctrl+Space</kbd> IntelliSense
-          <kbd>F8</kbd> Next problem
-          <kbd>Ctrl+F9</kbd> Breakpoint
-          <kbd>Shift+Alt+F</kbd> Format
+          {shortcuts.map['code.suggest'] && <><kbd>{shortcuts.key('code.suggest')}</kbd> IntelliSense</>}
+          {shortcuts.map['code.nextProblem'] && <><kbd>{shortcuts.key('code.nextProblem')}</kbd> Next problem</>}
+          {breakpointKey && <><kbd>{breakpointKey}</kbd> Breakpoint</>}
+          {shortcuts.map['code.format'] && <><kbd>{shortcuts.key('code.format')}</kbd> Format</>}
         </span>
       </div>
       <div className="wr-monaco-host">

@@ -1,0 +1,143 @@
+.wr-modal.wr-fonts-dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+}
+
+.wr-fonts-dialog[open],
+.wr-fonts-dialog form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wr-fonts-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.wr-font-sections {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px;
+}
+
+.wr-font-sections fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 0;
+  border: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wr-font-sections fieldset + fieldset {
+  border-top: 1px solid var(--wr-border);
+}
+
+.wr-font-section-title,
+.wr-font-section-title button,
+.wr-font-ligatures {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wr-font-section-title {
+  justify-content: space-between;
+}
+
+.wr-font-section-title h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wr-font-section-title button {
+  cursor: pointer;
+  color: var(--wr-muted-text);
+  background: transparent;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.wr-font-section-title button:hover {
+  background: var(--wr-surface-hover);
+  color: var(--wr-text);
+}
+
+.wr-font-section-title .wr-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wr-font-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 102px 132px;
+  gap: 12px;
+}
+
+.wr-font-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--wr-muted-text);
+  font-size: 12px;
+}
+
+.wr-font-fields select,
+.wr-font-custom {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--wr-input-bg);
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 4px;
+  color: var(--wr-text);
+}
+
+.wr-font-ligatures {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.wr-font-ligatures input {
+  margin: 0;
+  accent-color: var(--wr-accent);
+}
+
+.wr-font-sample {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--wr-border);
+  border-radius: 4px;
+  background: var(--wr-bg);
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+}
+
+.wr-font-sample span {
+  color: #569cd6;
+}
+
+[data-theme='light'] .wr-font-sample span {
+  color: #0000ff;
+}
+
+.wr-fonts-dialog .wr-modal-error {
+  margin: 0 20px 12px;
+}
+
+.wr-fonts-dialog .wr-modal-actions {
+  margin: 0;
+  border-top: 1px solid var(--wr-border);
+  padding: 14px 20px;
+}
+
+.wr-fonts-dialog .wr-modal-actions button:first-child {
+  margin-right: auto;
+}

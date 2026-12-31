@@ -1,6 +1,6 @@
-import { setRuntimeLayoutProjection } from './layout.js';
+import { applyMenuSpace } from './layout.js';
 import type { WebMenu } from './menu.js';
-import { reservedSpaces, type RuntimeReservedSpace } from './reserved-space.js';
+import type { RuntimeReservedSpace } from './reserved-space.js';
 
 export interface MenuReservationInput {
   readonly orientation: 'vertical' | 'horizontal';
@@ -91,9 +91,7 @@ export function bindMenuSpaceReservation(
     )
       return;
     applied = next;
-    reservedSpaces.set(root, next);
-    // Reapply the page root layout with the new reservation.
-    setRuntimeLayoutProjection(root, (node) => node);
+    applyMenuSpace(root, next);
   };
   const resizeObserver =
     view?.ResizeObserver === undefined ? undefined : new view.ResizeObserver(update);

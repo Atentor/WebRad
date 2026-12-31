@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { BrowserWindow, WebFrameMain } from 'electron';
@@ -303,15 +304,15 @@ export async function runLoginSmoke(
     `document.querySelector('button[aria-label="Build and run (F9)"]')?.disabled === false`,
   );
   await click('button[aria-label="Build and run (F9)"]');
-  const previewSelector = 'iframe[title="WebRAD application preview"]';
-  await ready(`!!document.querySelector('${previewSelector}')?.getAttribute('src')`);
-  const url = await evaluate(`document.querySelector('${previewSelector}').getAttribute('src')`);
+  const previewSelector = '.wr-preview-viewport[data-preview-url]';
+  await ready(`!!document.querySelector('${previewSelector}')?.getAttribute('data-preview-url')`);
+  const url = await evaluate(`document.querySelector('${previewSelector}').getAttribute('data-preview-url')`);
   const deadline = Date.now() + 20_000;
   let frame: WebFrameMain | undefined;
   const findFrame = (parent: WebFrameMain): WebFrameMain | undefined =>
     parent.url === url ? parent : parent.frames.map(findFrame).find((child) => child !== undefined);
   while (Date.now() < deadline) {
-    frame = findFrame(window.webContents.mainFrame);
+    frame = findFrame(previewContents(window).mainFrame);
     if (
       frame &&
       (await frame.executeJavaScript(
@@ -331,13 +332,11 @@ export async function runLoginSmoke(
   )
     throw new Error('Login compiled Popup did not open.');
   try {
-    // The Preview may live in a separate Chromium target. Enable its real focus
-    // lifecycle before checking either Popup focus or nested :focus-visible.
-    const debuggerWasAttached = window.webContents.debugger.isAttached();
-    if (!debuggerWasAttached) window.webContents.debugger.attach('1.3');
-    let frameSession: string | undefined;
+    const target = previewContents(window);
+    const debuggerWasAttached = target.debugger.isAttached();
+    if (!debuggerWasAttached) target.debugger.attach('1.3');
     try {
-      await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
+      await previewContents(window).debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
         enabled: true,
       });
       window.webContents.focus();
@@ -352,33 +351,12 @@ export async function runLoginSmoke(
         await new Promise((resolve) => setTimeout(resolve, 50));
       if (window.webContents.focusedFrame !== window.webContents.mainFrame)
         throw new Error('Login Preview did not release focus to the IDE.');
-      if (frame.processId !== window.webContents.mainFrame.processId) {
-        const targets = (await window.webContents.debugger.sendCommand('Target.getTargets', {
-          filter: [{ type: 'iframe' }, { exclude: true }],
-        })) as { targetInfos: { targetId: string; url: string }[] };
-        const target = targets.targetInfos.find((candidate) => candidate.url === frame?.url);
-        if (!target) throw new Error('Login Preview has no matching debugger target.');
-        const attached = (await window.webContents.debugger.sendCommand('Target.attachToTarget', {
-          targetId: target.targetId,
-          flatten: true,
-        })) as { sessionId: string };
-        frameSession = attached.sessionId;
-        await window.webContents.debugger.sendCommand(
-          'Emulation.setFocusEmulationEnabled',
-          { enabled: true },
-          frameSession,
-        );
-      }
-      await evaluate(`document.querySelector('${previewSelector}').focus({preventScroll: true})`);
-      while (window.webContents.focusedFrame !== frame && Date.now() < focusDeadline)
+      target.focus();
+      while (target.focusedFrame !== frame && Date.now() < focusDeadline)
         await new Promise((resolve) => setTimeout(resolve, 50));
-      if (window.webContents.focusedFrame !== frame)
-        throw new Error('Login Preview frame did not receive focus.');
-      // The IDE-to-iframe handoff can leave activeElement at BODY. Dispatch a
-      // native Tab through the root Chromium target, which routes input to the
-      // focused frame even for cross-site iframes in an offscreen window.
+      if (target.focusedFrame !== frame) throw new Error('Login Preview did not receive focus.');
       for (const type of ['keyDown', 'keyUp'] as const) {
-        await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+        await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
           type,
           key: 'Tab',
           code: 'Tab',
@@ -544,21 +522,9 @@ export async function runLoginSmoke(
         );
     } finally {
       try {
-        if (frameSession) {
-          await window.webContents.debugger.sendCommand(
-            'Emulation.setFocusEmulationEnabled',
-            { enabled: false },
-            frameSession,
-          );
-          await window.webContents.debugger.sendCommand('Target.detachFromTarget', {
-            sessionId: frameSession,
-          });
-        }
-        await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
-          enabled: false,
-        });
+        await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
       } finally {
-        if (!debuggerWasAttached) window.webContents.debugger.detach();
+        if (!debuggerWasAttached) target.debugger.detach();
       }
     }
     await click('.wr-preview-viewports button[aria-label="Mobile"]');

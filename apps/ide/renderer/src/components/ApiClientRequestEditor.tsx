@@ -1,3 +1,4 @@
+import { AssetPicker } from './AssetPicker';
 import { ApiClientBodyParameters } from './ApiClientBodyParameters';
 import { ApiClientAuthorizationEditor } from './ApiClientAuthorizationEditor';
 import {
@@ -521,21 +522,24 @@ export function ApiClientRequestEditor({
                         onChange={(event) => onUploadFieldChange(event.currentTarget.value)}
                       />
                     </label>
-                    <label>
+                    <div>
                       <span>Test files</span>
-                      <input
-                        aria-label="Test files"
-                        type="file"
-                        multiple
-                        onChange={(event) =>
-                          onUploadsChange([...(event.currentTarget.files ?? [])])
-                        }
-                      />
-                    </label>
+                      <AssetPicker
+                        allFiles
+                        onFile={(file) => onUploadsChange([...uploads, file])}
+                        onFiles={onUploadsChange}
+                        fileLabel="Test files"
+                      >
+                        <button type="button">Choose files</button>
+                      </AssetPicker>
+                    </div>
                   </div>
                   {uploads.length > 0 && (
                     <span className="wr-api-upload-count">
-                      {String(uploads.length)} file(s) selected
+                      {uploads.map((file) => file.name).join(', ')}
+                      <button type="button" onClick={() => {
+                        onUploadsChange([]);
+                      }}>Clear files</button>
                     </span>
                   )}
                 </>

@@ -1,4 +1,4 @@
-﻿/* Override shared modal sizing regardless of stylesheet load order. */
+/* Override shared modal sizing regardless of stylesheet load order. */
 .wr-modal.wr-menu-configuration-dialog {
   container: wr-menu-configuration / inline-size;
   display: flex;
@@ -190,11 +190,11 @@
   color: var(--wr-text);
   font-size: 12px;
 }
-.wr-menu-editor-field > span {
+.wr-menu-editor-field > span:not(.wr-asset-trigger) {
   font-weight: 600;
   line-height: 1.4;
 }
-.wr-menu-editor-field > :is(input, select, button) {
+:is(.wr-menu-editor-field, .wr-menu-editor-field > .wr-asset-trigger) > :is(input, select, button) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -225,7 +225,7 @@
   background-color: var(--wr-panel-alt);
   color: var(--wr-muted-text);
 }
-.wr-menu-editor-field > :is(input, select, button):hover:not(:disabled) {
+:is(.wr-menu-editor-field, .wr-menu-editor-field > .wr-asset-trigger) > :is(input, select, button):hover:not(:disabled) {
   border-color: var(--wr-accent);
 }
 .wr-menu-editor-fields > h3,

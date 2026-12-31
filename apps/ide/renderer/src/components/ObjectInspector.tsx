@@ -1,3 +1,4 @@
+import { AssetPicker } from './AssetPicker';
 import { resolveThemedStyle, type TailwindStyleProperties } from '@webrad/runtime/visual';
 import { resolveInspectorLayoutProperty } from '@webrad/component-registry';
 import {
@@ -35,11 +36,11 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactElement,
-  type ReactNode,
 } from 'react';
 import { ProjectThemeContext, useProjectColorResolver } from '../project-theme';
 import { Icon } from './Icon';
@@ -52,19 +53,27 @@ import { ComponentIcon } from './ComponentIcon';
 import { IconPickerDialog } from './IconPickerDialog';
 import { Panel } from './Panel';
 import { responsiveLayoutPropertyReference } from '../layout-property';
-import { buildInspectorSections, inspectorPropertyMatches } from './inspector-sections';
+import { buildInspectorSections } from './inspector-sections';
+import { sidebarMatches } from './sidebar-filter';
+import { InspectorSectionList } from './InspectorSectionList';
+import { useInspectorView } from './useInspectorView';
 import { currentRowGroup } from './repeating-group-editor';
 import { RestGoOperationProperty } from './RestGoOperationProperty';
 
 const MULTIPLE_VALUES = Symbol('multiple-values');
 const MULTIPLE_VALUES_LABEL = '(multiple values)';
 const MULTIPLE_OPTION_VALUE = '\u0000webrad-multiple-values';
+const STYLE_PROPERTY: ComponentPropertyDefinition = {
+  name: 'style',
+  label: 'Style',
+  type: 'enum',
+  category: 'Identity',
+};
 
 type InspectorTab = 'properties' | 'events';
-export const NONVISUAL_INSPECTOR_TAB_ID = 'wr-inspector-tab-nonvisual';
 
 interface InspectorTabItem {
-  readonly view: InspectorTab | 'nonvisual';
+  readonly view: InspectorTab;
   readonly id: string;
   readonly panel: string;
   readonly label: string;
@@ -80,8 +89,17 @@ interface InspectorCategory<T> {
   readonly items: readonly T[];
 }
 
+export interface InspectorTarget {
+  readonly id: string;
+  readonly member?: string;
+  readonly event?: boolean;
+}
+
 export interface ObjectInspectorProps {
+  pageLayoutTarget?: string | null;
+  onPageLayoutOpened?: () => void;
   selection: readonly ComponentNode[];
+  primaryId?: string | null;
   page?: PageModel | null;
   /** Optional metadata override, primarily useful when inspecting a page root. */
   definition?: ComponentDefinition;
@@ -105,11 +123,8 @@ export interface ObjectInspectorProps {
   onEventDoubleClick: (eventName: string, definition: ComponentEventDefinition) => void;
   /** Allows hosts that intentionally have no authored-code surface to hide events. */
   eventsEnabled?: boolean;
-  nonvisualPanel?: {
-    readonly active: boolean;
-    readonly content: ReactNode;
-    readonly onActiveChange: (active: boolean) => void;
-  };
+  inspectTarget?: InspectorTarget | null;
+  onTargetInspected?: () => void;
   /** Runs a Registry-declared design-time workflow for the selected component. */
   onDesignerAction?: (
     action: ComponentDesignerAction,
@@ -660,8 +675,8 @@ function PropertyEditor({
           onChange={onChange}
         />
       );
-    case 'string':
-      return (
+    case 'string': {
+      const editor = (
         <InspectorTextInput
           key={scopeId ?? id}
           id={id}
@@ -675,6 +690,12 @@ function PropertyEditor({
           onChange={onChange}
         />
       );
+      return property.assetKind ? (
+        <AssetPicker key={scopeId ?? id} disabled={disabled} value={text} onChange={onChange}>
+          {editor}
+        </AssetPicker>
+      ) : editor;
+    }
     case 'string-list':
       if (property.designerAction !== undefined) {
         const action = property.designerAction;
@@ -1208,12 +1229,23 @@ function PropertyRow({
       )}
       <div
         className={`wr-inspector-row${property.editorLayout === 'compact' ? ' wr-inspector-row-compact' : ''}`}
+        data-property={property.name}
+        data-compact-number={
+          (property.editorLayout === 'compact' && property.type === 'number' && !multiple) ||
+          undefined
+        }
+        data-readonly={property.readOnly || undefined}
+        data-asset={property.assetKind}
         title={property.description}
       >
         <label className="wr-inspector-name" htmlFor={editorId}>
           {property.label ?? property.name}
+          {property.readOnly && <Icon name="lock" />}
         </label>
-        <div className="wr-inspector-value">
+        <div
+          className="wr-inspector-value"
+          title={property.assetKind && typeof value === 'string' && value ? value : undefined}
+        >
           {property.restGoOperationPicker ? (
             <RestGoOperationProperty
               key={selection.at(-1)?.id}
@@ -1269,15 +1301,64 @@ function PropertyRow({
               onIconPickerOpenChange={onIconPickerOpenChange}
             />
           )}
+          {property.assetKind && !property.readOnly && <Icon name="folder-open" />}
         </div>
+        {property.description && (
+          <small className="wr-inspector-description">{property.description}</small>
+        )}
       </div>
     </>
+  );
+}
+
+function StyleRow({
+  componentName,
+  styles,
+  value,
+  onChange,
+}: {
+  readonly componentName: string;
+  readonly styles: readonly ComponentStyleModel[];
+  readonly value: string;
+  readonly onChange: ObjectInspectorProps['onStyleChange'];
+}): ReactElement {
+  const id = useId();
+  const description = `Reusable styles compatible with ${componentName}`;
+  return (
+    <div className="wr-inspector-row" title={description}>
+      <label className="wr-inspector-name" htmlFor={id}>
+        Style
+      </label>
+      <div className="wr-inspector-value">
+        <select
+          id={id}
+          className="wr-inspector-select"
+          value={value}
+          onChange={(event) => onChange?.(event.currentTarget.value || null)}
+        >
+          {value === MULTIPLE_OPTION_VALUE && (
+            <option value={MULTIPLE_OPTION_VALUE} disabled>
+              {MULTIPLE_VALUES_LABEL}
+            </option>
+          )}
+          <option value="">None</option>
+          {styles.map((style) => (
+            <option value={style.id} key={style.id}>
+              {style.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <small className="wr-inspector-description">{description}</small>
+    </div>
   );
 }
 
 interface EventRowProps {
   readonly eventDefinition: ComponentEventDefinition;
   readonly selection: readonly ComponentNode[];
+  readonly primary: ComponentNode;
+  readonly onEdit: (eventName: string | null) => void;
   readonly onChange: ObjectInspectorProps['onEventChange'];
   readonly onDoubleClick: ObjectInspectorProps['onEventDoubleClick'];
 }
@@ -1285,6 +1366,8 @@ interface EventRowProps {
 function EventRow({
   eventDefinition,
   selection,
+  primary,
+  onEdit,
   onChange,
   onDoubleClick,
 }: EventRowProps): ReactElement {
@@ -1294,12 +1377,21 @@ function EventRow({
   );
   const multiple = value === MULTIPLE_VALUES;
   const text = editorText(multiple ? undefined : value, multiple);
+  const assigned = Boolean(primary.events[eventDefinition.name]);
+  const verb = assigned ? 'Open' : 'Create';
+  const action = `${verb} ${eventDefinition.name} handler for ${primary.name}`;
+  const activate = (): void => onDoubleClick(eventDefinition.name, eventDefinition);
 
   return (
     <div
       className="wr-inspector-row wr-inspector-event-row"
+      data-event={eventDefinition.name}
+      data-bound={assigned || undefined}
       title={eventDefinition.description}
-      onDoubleClick={() => onDoubleClick(eventDefinition.name, eventDefinition)}
+      onDoubleClick={activate}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onEdit(null);
+      }}
     >
       <label className="wr-inspector-name" htmlFor={editorId}>
         {eventDefinition.label ?? eventDefinition.name}
@@ -1310,8 +1402,10 @@ function EventRow({
           className="wr-inspector-input wr-inspector-event-input"
           type="text"
           value={text}
-          placeholder={multiple ? MULTIPLE_VALUES_LABEL : 'Double-click to create'}
+          placeholder={multiple ? MULTIPLE_VALUES_LABEL : 'Handler'}
+          title={text || 'Type a handler name or double-click to create one'}
           spellCheck={false}
+          onFocus={() => onEdit(eventDefinition.name)}
           onChange={(domEvent) =>
             onChange(
               eventDefinition.name,
@@ -1320,13 +1414,31 @@ function EventRow({
             )
           }
         />
+        <button
+          type="button"
+          className="wr-sidebar-tool wr-inspector-event-action"
+          aria-label={action}
+          title={action}
+          onClick={(event) => {
+            if (event.detail < 2) activate();
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <Icon name={assigned ? 'code' : 'plus'} />
+        </button>
       </div>
+      {eventDefinition.description && (
+        <small className="wr-inspector-description">{eventDefinition.description}</small>
+      )}
     </div>
   );
 }
 
 export function ObjectInspector({
+  pageLayoutTarget,
+  onPageLayoutOpened,
   selection,
+  primaryId,
   page,
   definition,
   availableComponents,
@@ -1339,7 +1451,8 @@ export function ObjectInspector({
   onEventChange,
   onEventDoubleClick,
   eventsEnabled = true,
-  nonvisualPanel,
+  inspectTarget,
+  onTargetInspected,
   onDesignerAction,
   onIconPickerOpenChange,
   styles = [],
@@ -1347,8 +1460,7 @@ export function ObjectInspector({
   registry = defaultComponentRegistry,
 }: ObjectInspectorProps): ReactElement {
   const [activeTab, setActiveTab] = useState<InspectorTab>('properties');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(new Set());
+  const [editingEvent, setEditingEvent] = useState<string | null>(null);
   const tabId = useId();
   const inspectedSelection = useMemo(
     () => resolveInspectedSelection(selection, page, definition),
@@ -1367,7 +1479,10 @@ export function ObjectInspector({
     [definition, inspectedSelection, registry, page, availableReusableElements, availableMenus],
   );
   const componentChoices = availableComponents ?? page?.components ?? inspectedSelection;
-  const propertyCategories = useMemo(() => {
+  const selectionKey = JSON.stringify([page?.id, ...inspectedSelection.map(({ id }) => id)]);
+  const propertiesView = useInspectorView(selectionKey);
+  const eventsView = useInspectorView(selectionKey);
+  const inspectorProperties = useMemo(() => {
     const properties =
       definitions === null
         ? []
@@ -1381,21 +1496,34 @@ export function ObjectInspector({
       definition !== undefined &&
       getCurrentRowBindableProperties(definition).length > 0 &&
       currentRowGroup(component, componentChoices, registry) !== undefined;
-    return buildInspectorSections(
-      rowBindingsAvailable ? [...properties, CURRENT_ROW_BINDINGS_PROPERTY] : properties,
-      searchQuery,
-    );
-  }, [definitions, inspectedSelection, componentChoices, registry, searchQuery, page]);
-  const eventCategories = useMemo(
+    return rowBindingsAvailable ? [...properties, CURRENT_ROW_BINDINGS_PROPERTY] : properties;
+  }, [definitions, inspectedSelection, componentChoices, registry, page]);
+  const events = useMemo(
     () =>
-      groupByCategory(
-        definitions === null
-          ? []
-          : commonEvents(definitions, inspectedSelection, componentChoices, registry),
-      ),
+      definitions === null
+        ? []
+        : commonEvents(definitions, inspectedSelection, componentChoices, registry),
     [definitions, inspectedSelection, componentChoices, registry],
   );
-  const primaryComponent = inspectedSelection.at(-1);
+  const boundEvents = new Set(
+    events.filter((event) => inspectedSelection.some((component) => component.events[event.name])),
+  );
+  const eventCategories = groupByCategory(
+    events.filter((event) => {
+      // Renaming or clearing a matching handler must not remove the focused input.
+      if (editingEvent === event.name) return true;
+      if (eventsView.boundOnly && !boundEvents.has(event)) return false;
+      return sidebarMatches(
+        eventsView.query,
+        event.name,
+        event.label,
+        event.category ?? 'General',
+        ...inspectedSelection.map((component) => component.events[event.name] ?? undefined),
+      );
+    }),
+  );
+  const primaryComponent =
+    inspectedSelection.find((component) => component.id === primaryId) ?? inspectedSelection.at(-1);
   const integrationWarnings = [
     ...new Set(
       (definitions ?? []).flatMap((item) =>
@@ -1438,7 +1566,6 @@ export function ObjectInspector({
   const eventsTabId = `${tabId}-events-tab`;
   const propertiesPanelId = `${tabId}-properties-panel`;
   const eventsPanelId = `${tabId}-events-panel`;
-  const nonvisualPanelId = `${tabId}-nonvisual-panel`;
   const tabs: InspectorTabItem[] = [
     {
       view: 'properties',
@@ -1457,29 +1584,77 @@ export function ObjectInspector({
       caption: 'Interaction',
     });
   }
-  if (nonvisualPanel) {
-    tabs.push({
-      view: 'nonvisual',
-      id: NONVISUAL_INSPECTOR_TAB_ID,
-      panel: nonvisualPanelId,
-      label: 'Nonvisual Components',
-      caption: 'Nonvisual Components',
-    });
-  }
-  const inspectorTab = eventsEnabled ? activeTab : 'properties';
-  const activeInspectorTab = nonvisualPanel?.active ? 'nonvisual' : inspectorTab;
-  const selectTab = (view: InspectorTabItem['view']): void => {
-    nonvisualPanel?.onActiveChange(view === 'nonvisual');
-    if (view !== 'nonvisual') setActiveTab(view);
-  };
+  const activeInspectorTab = eventsEnabled ? activeTab : 'properties';
+  const selectTab = setActiveTab;
+  const inspecting = inspectTarget != null && inspectTarget.id === primaryComponent?.id;
+  const targetTab = inspectTarget?.event && eventsEnabled ? 'events' : 'properties';
+  if (inspecting && activeTab !== targetTab) setActiveTab(targetTab);
+  useLayoutEffect(() => {
+    if (!inspecting) return;
+    const event = targetTab === 'events';
+    const view = event ? eventsView : propertiesView;
+    if (view.query || view.boundOnly || view.collapsed.size) {
+      view.reset();
+      return;
+    }
+    const panel = document.getElementById(event ? eventsPanelId : propertiesPanelId);
+    const member = inspectTarget.member;
+    const row = member && panel
+      ? Array.from(panel.querySelectorAll<HTMLElement>(event ? '[data-event]' : '[data-property]'))
+        .find(item => (event ? item.dataset.event : item.dataset.property) === member)
+      : undefined;
+    const control = row?.querySelector<HTMLElement>(
+      '.wr-inspector-value :is(input, select, textarea, button):enabled',
+    );
+    (control ?? document.getElementById(event ? eventsTabId : propertiesTabId))
+      ?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    onTargetInspected?.();
+  }, [
+    inspecting, inspectTarget, targetTab, propertiesPanelId, eventsPanelId, propertiesTabId,
+    eventsTabId, propertiesView, eventsView, onTargetInspected,
+  ]);
   const showStyle =
     primaryDefinition?.supportsStyles !== false &&
     styleComponentType !== undefined &&
-    onStyleChange !== undefined &&
-    inspectorPropertyMatches(
-      { name: 'style', label: 'Style', category: 'Appearance', type: 'enum' },
-      searchQuery,
-    );
+    onStyleChange !== undefined;
+  const propertyCategories = buildInspectorSections(
+    showStyle ? [...inspectorProperties, STYLE_PROPERTY] : inspectorProperties,
+    propertiesView.query,
+  );
+  const openingLayout = pageLayoutTarget != null && pageLayoutTarget === primaryComponent?.id;
+  // Automatically laid out roots can expose configuration instead of a container mode.
+  const layoutField = openingLayout
+    ? ['containerMode', 'configuration', 'width', 'height'].find((field) =>
+        inspectorProperties.some((property) => property.name === field && !property.readOnly),
+      )
+    : undefined;
+  if (openingLayout) {
+    if (activeTab !== 'properties') setActiveTab('properties');
+    if (propertiesView.query) propertiesView.setQuery('');
+    else if (layoutField) {
+      const section = propertyCategories.find(({ groups }) =>
+        groups.some(({ items }) => items.some(({ name }) => name === layoutField)),
+      );
+      if (section && propertiesView.collapsed.has(section.name)) {
+        const expanded = new Set(propertiesView.collapsed);
+        expanded.delete(section.name);
+        propertiesView.setCollapsed(expanded);
+      }
+    }
+  }
+  useLayoutEffect(() => {
+    if (!openingLayout) return;
+    const panel = document.getElementById(propertiesPanelId);
+    const target =
+      panel?.querySelector<HTMLElement>(
+        `[data-property="${layoutField}"] .wr-inspector-value :is(select, button, input):enabled`,
+      ) ??
+      document.getElementById(propertiesTabId);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    onPageLayoutOpened?.();
+  }, [openingLayout, layoutField, propertiesPanelId, propertiesTabId, onPageLayoutOpened]);
 
   return (
     <Panel title="Object Inspector" className="wr-object-inspector">
@@ -1496,7 +1671,7 @@ export function ObjectInspector({
             <div className="wr-inspector-selection-info">
               {inspectedSelection.length === 1 ? (
                 <>
-                  <strong>{primaryComponent.name}</strong>
+                  <strong title={primaryComponent.name}>{primaryComponent.name}</strong>
                   <span>{primaryDefinition?.displayName ?? primaryComponent.type}</span>
                 </>
               ) : (
@@ -1522,6 +1697,7 @@ export function ObjectInspector({
                 key={id}
                 id={id}
                 aria-label={label}
+                title={label}
                 type="button"
                 role="tab"
                 aria-selected={activeInspectorTab === view}
@@ -1545,176 +1721,85 @@ export function ObjectInspector({
                   document.getElementById(next.id)?.focus();
                 }}
               >
-                <span title={caption}>{caption}</span>
+                <span>{caption}</span>
               </button>
             ))}
           </div>
 
-          {activeInspectorTab === 'nonvisual' ? (
-            <div
-              id={nonvisualPanelId}
-              className="wr-inspector-nonvisual"
-              role="tabpanel"
-              aria-labelledby={NONVISUAL_INSPECTOR_TAB_ID}
-            >
-              {nonvisualPanel?.content}
-            </div>
-          ) : activeInspectorTab === 'properties' ? (
-            <div
+          {activeInspectorTab === 'properties' ? (
+            <InspectorSectionList
+              key={`properties:${selectionKey}`}
               id={propertiesPanelId}
-              className="wr-inspector-grid"
-              role="tabpanel"
-              aria-labelledby={propertiesTabId}
-            >
-              <div className="wr-inspector-search">
-                <Icon name="search" />
-                <input
-                  type="search"
-                  aria-label="Search properties"
-                  placeholder="Search properties..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      event.stopPropagation();
-                      setSearchQuery('');
-                    }
-                  }}
-                />
-                {searchQuery.length > 0 && (
-                  <button
-                    type="button"
-                    aria-label="Clear property search"
-                    onClick={() => setSearchQuery('')}
-                  >
-                    <Icon name="close" />
-                  </button>
-                )}
-              </div>
-              {showStyle && (
-                <details className="wr-inspector-category" open>
-                  <summary className="wr-inspector-category-title">Style</summary>
-                  <div className="wr-inspector-category-fields">
-                    <div
-                      className="wr-inspector-row"
-                      title={`Reusable styles compatible with ${primaryDefinition?.displayName ?? styleComponentType}`}
-                    >
-                      <label className="wr-inspector-name" htmlFor={`${propertiesPanelId}-style`}>
-                        Style
-                      </label>
-                      <div className="wr-inspector-value">
-                        <select
-                          id={`${propertiesPanelId}-style`}
-                          className="wr-inspector-select"
-                          value={selectedStyleIsMultiple ? MULTIPLE_OPTION_VALUE : selectedStyleId}
-                          onChange={(event) =>
-                            onStyleChange?.(
-                              event.target.value.length === 0 ? null : event.target.value,
-                            )
-                          }
-                        >
-                          {selectedStyleIsMultiple && (
-                            <option value={MULTIPLE_OPTION_VALUE} disabled>
-                              {MULTIPLE_VALUES_LABEL}
-                            </option>
-                          )}
-                          <option value="">None</option>
-                          {compatibleStyles.map((style) => (
-                            <option value={style.id} key={style.id}>
-                              {style.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+              tabId={propertiesTabId}
+              view={propertiesView}
+              hasDescriptions={showStyle || inspectorProperties.some((item) => item.description)}
+              sections={propertyCategories.map((category) => ({
+                name: category.name,
+                count: category.groups.reduce((sum, group) => sum + group.items.length, 0),
+                content: category.groups.map((group) => (
+                  <div className="wr-inspector-property-group" key={group.name}>
+                    {group.name && <div className="wr-inspector-group-title">{group.name}</div>}
+                    <div className="wr-inspector-category-fields">
+                      {group.items.map((property) =>
+                        property === STYLE_PROPERTY ? (
+                          <StyleRow
+                            key="style"
+                            componentName={primaryDefinition?.displayName ?? primaryComponent.type}
+                            styles={compatibleStyles}
+                            value={selectedStyleIsMultiple ? MULTIPLE_OPTION_VALUE : selectedStyleId}
+                            onChange={onStyleChange}
+                          />
+                        ) : (
+                          <PropertyRow
+                            key={`${property.source ?? 'props'}:${property.name}`}
+                            property={property}
+                            selection={inspectedSelection}
+                            page={page}
+                            styles={styles}
+                            availableComponents={componentChoices}
+                            availableReusableElements={availableReusableElements}
+                            availableMenus={availableMenus}
+                            graphQLOperations={graphQLOperations}
+                            restGoBaseUrl={restGoEnabled ? restGoBaseUrl : ''}
+                            onChange={onPropertyChange}
+                            onDesignerAction={onDesignerAction}
+                            onIconPickerOpenChange={onIconPickerOpenChange}
+                          />
+                        ),
+                      )}
                     </div>
                   </div>
-                </details>
-              )}
-              {propertyCategories.length === 0 && !showStyle ? (
-                <div className="wr-inspector-empty compact" role="status">
-                  {searchQuery.trim().length > 0
-                    ? 'No properties match your search.'
-                    : 'No shared property metadata.'}
-                </div>
-              ) : (
-                propertyCategories.map((category) => (
-                  <details
-                    className="wr-inspector-category"
-                    key={`${category.name}:${searchQuery.trim().length > 0 ? 'filtered' : 'all'}`}
-                    open={searchQuery.trim().length > 0 || !collapsedSections.has(category.name)}
-                    onToggle={(event) => {
-                      if (searchQuery.trim().length > 0) return;
-                      const open = event.currentTarget.open;
-                      setCollapsedSections((previous) => {
-                        if (previous.has(category.name) === !open) return previous;
-                        const next = new Set(previous);
-                        if (open) next.delete(category.name);
-                        else next.add(category.name);
-                        return next;
-                      });
-                    }}
-                  >
-                    <summary className="wr-inspector-category-title">{category.name}</summary>
-                    <div className="wr-inspector-category-groups">
-                      {category.groups.map((group) => (
-                        <div className="wr-inspector-property-group" key={group.name}>
-                          {group.name.length > 0 && (
-                            <div className="wr-inspector-group-title">{group.name}</div>
-                          )}
-                          <div className="wr-inspector-category-fields">
-                            {group.items.map((property) => (
-                              <PropertyRow
-                                key={`${property.source ?? 'props'}:${property.name}`}
-                                property={property}
-                                selection={inspectedSelection}
-                                page={page}
-                                styles={styles}
-                                availableComponents={componentChoices}
-                                availableReusableElements={availableReusableElements}
-                                availableMenus={availableMenus}
-                                graphQLOperations={graphQLOperations}
-                                restGoBaseUrl={restGoEnabled ? restGoBaseUrl : ''}
-                                onChange={onPropertyChange}
-                                onDesignerAction={onDesignerAction}
-                                onIconPickerOpenChange={onIconPickerOpenChange}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                ))
-              )}
-            </div>
+                )),
+              }))}
+            />
           ) : (
-            <div
+            <InspectorSectionList
+              key={`events:${selectionKey}`}
               id={eventsPanelId}
-              className="wr-inspector-grid"
-              role="tabpanel"
-              aria-labelledby={eventsTabId}
-            >
-              {eventCategories.length === 0 ? (
-                <div className="wr-inspector-empty compact">No shared event metadata.</div>
-              ) : (
-                eventCategories.map((category) => (
-                  <details className="wr-inspector-category" key={category.name} open>
-                    <summary className="wr-inspector-category-title">{category.name}</summary>
-                    <div className="wr-inspector-category-fields">
-                      {category.items.map((eventDefinition) => (
-                        <EventRow
-                          key={eventDefinition.name}
-                          eventDefinition={eventDefinition}
-                          selection={inspectedSelection}
-                          onChange={onEventChange}
-                          onDoubleClick={onEventDoubleClick}
-                        />
-                      ))}
-                    </div>
-                  </details>
-                ))
-              )}
-            </div>
+              tabId={eventsTabId}
+              view={eventsView}
+              boundCount={boundEvents.size}
+              hasDescriptions={events.some((event) => event.description)}
+              sections={eventCategories.map((category) => ({
+                name: category.name,
+                count: category.items.length,
+                content: (
+                  <div className="wr-inspector-category-fields">
+                    {category.items.map((eventDefinition) => (
+                      <EventRow
+                        key={eventDefinition.name}
+                        eventDefinition={eventDefinition}
+                        selection={inspectedSelection}
+                        primary={primaryComponent}
+                        onEdit={setEditingEvent}
+                        onChange={onEventChange}
+                        onDoubleClick={onEventDoubleClick}
+                      />
+                    ))}
+                  </div>
+                ),
+              }))}
+            />
           )}
         </div>
       )}

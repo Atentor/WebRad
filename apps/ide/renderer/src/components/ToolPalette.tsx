@@ -1,40 +1,46 @@
-import { ComponentIcon } from './ComponentIcon';
 import {
   defaultComponentRegistry,
   resolveComponentDesignerPresentation,
   type ComponentDefinition,
   type ComponentRegistry,
 } from '@webrad/component-registry';
-import { useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { useMemo, useState, type DragEvent, type KeyboardEvent, type ReactElement } from 'react';
+import { ComponentIcon } from './ComponentIcon';
 import { Icon } from './Icon';
 import { Panel } from './Panel';
+import { SidebarFoldButton, SidebarSearch } from './SidebarSearch';
 import { hideNativeDesignerDragImage, setDesignerDragPayload } from './designer-drag-data';
+import { sidebarMatches } from './sidebar-filter';
+import { useSidebarListScroll } from './useSidebarListScroll';
+
 export const WEBRAD_COMPONENT_DRAG_TYPE = 'application/x-webrad-component';
 export const WEBRAD_REUSABLE_ELEMENT_DRAG_TYPE = 'application/x-webrad-reusable-element';
+
 export interface ToolPaletteProps {
   selectedType?: string | null;
   onSelect: (componentType: string) => void;
   onInsert: (componentType: string) => void;
   allowNonvisual?: boolean;
+  canInsert?: boolean;
   registry?: ComponentRegistry;
   compact?: boolean;
 }
+
 interface PaletteCategory {
   readonly name: string;
   readonly components: readonly ComponentDefinition[];
 }
-function normalizeSearchValue(value: string): string {
-  return value.trim().toLocaleLowerCase();
-}
+
 function matchesSearch(definition: ComponentDefinition, query: string): boolean {
-  if (query.length === 0) return true;
-  return [
+  return sidebarMatches(
+    query,
     definition.palette.caption,
     definition.displayName,
     definition.palette.category,
     definition.type,
-  ].some((value) => value.toLocaleLowerCase().includes(query));
+  );
 }
+
 function groupByCategory(
   definitions: readonly ComponentDefinition[],
   query: string,
@@ -56,6 +62,7 @@ function groupByCategory(
   }
   return [...categories].map(([name, components]) => ({ name, components }));
 }
+
 function beginComponentDrag(
   event: DragEvent<HTMLButtonElement>,
   definition: ComponentDefinition,
@@ -66,24 +73,28 @@ function beginComponentDrag(
   setDesignerDragPayload({ kind: 'component', type: definition.type });
   hideNativeDesignerDragImage(event.dataTransfer);
 }
+
 export function ToolPalette({
   selectedType = null,
   onSelect,
   onInsert,
   allowNonvisual = true,
+  canInsert = true,
   registry = defaultComponentRegistry,
   compact = false,
 }: ToolPaletteProps): ReactElement {
   const [search, setSearch] = useState('');
-  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const normalizedSearch = normalizeSearchValue(search);
+  const { ref: list, onScroll } = useSidebarListScroll(search);
+  const [collapsed, setCollapsed] = useState(() => new Set<string>());
+  const [searchCollapsed, setSearchCollapsed] = useState(() => new Set<string>());
+  const collapsedCategories = search.trim() ? searchCollapsed : collapsed;
+  const setCollapsedCategories = search.trim() ? setSearchCollapsed : setCollapsed;
   const definitions = registry.list();
   const categories = useMemo(
-    () => groupByCategory(definitions, normalizedSearch, allowNonvisual),
-    [allowNonvisual, definitions, normalizedSearch],
+    () => groupByCategory(definitions, search, allowNonvisual),
+    [allowNonvisual, definitions, search],
   );
+  const expandAll = categories.some(({ name }) => collapsedCategories.has(name));
   const toggleCategory = (category: string): void => {
     setCollapsedCategories((current) => {
       const next = new Set(current);
@@ -92,39 +103,67 @@ export function ToolPalette({
       return next;
     });
   };
+  const insert = (type: string): void => {
+    if (!canInsert) return;
+    onSelect(type);
+    onInsert(type);
+  };
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, type: string): void => {
+    if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) insert(type);
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) || !list.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const items = [...list.current.querySelectorAll<HTMLButtonElement>('.wr-palette-item')];
+    const index = items.indexOf(event.currentTarget);
+    if (event.key === 'Home') items[0]?.focus();
+    else if (event.key === 'End') items.at(-1)?.focus();
+    else items[index + (event.key === 'ArrowUp' ? -1 : 1)]?.focus();
+  };
   const contents = (
     <>
-      <div className={`wr-palette-search${compact ? ' wr-palette-search-compact' : ''}`}>
-        <span className="wr-palette-search-icon" aria-hidden="true">
-          <Icon name="search" />
-        </span>
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={compact ? 'Search assets' : 'Search components...'}
-          aria-label="Search components"
-          spellCheck={false}
-        />
-        {search.length > 0 && (
-          <button
-            type="button"
-            className="wr-palette-clear"
-            onClick={() => setSearch('')}
-            aria-label="Clear component search"
-            title="Clear search"
-          >
-            <Icon name="close" />
-          </button>
+      <SidebarSearch
+        label="Search components"
+        clearLabel="Clear component search"
+        value={search}
+        count={categories.reduce((total, group) => total + group.components.length, 0)}
+        onChange={(value) => {
+          setSearch(value);
+          setSearchCollapsed(new Set());
+        }}
+        onEnter={() => list.current?.querySelector<HTMLButtonElement>('.wr-palette-item')?.focus()}
+      >
+        {categories.length > 0 && (
+          <SidebarFoldButton
+            expand={expandAll}
+            target="component categories"
+            onClick={() => {
+              setCollapsedCategories(new Set(expandAll ? [] : categories.map(({ name }) => name)));
+              if (list.current) list.current.scrollTop = 0;
+            }}
+          />
         )}
-      </div>
+      </SidebarSearch>
 
-      <div className="wr-palette-categories" aria-label="Components">
+      <div
+        ref={list}
+        onScroll={onScroll}
+        className="wr-palette-categories"
+        role="group"
+        aria-label="Components"
+      >
         {categories.length === 0 ? (
-          <div className="wr-palette-empty">No components match &ldquo;{search.trim()}&rdquo;.</div>
+          <div className="wr-palette-empty" role="status">
+            No components match &ldquo;{search.trim()}&rdquo;.
+          </div>
         ) : (
           categories.map((category) => {
-            const expanded = normalizedSearch.length > 0 || !collapsedCategories.has(category.name);
+            const expanded = !collapsedCategories.has(category.name);
             return (
               <section className="wr-palette-category" key={category.name}>
                 <button
@@ -144,29 +183,24 @@ export function ToolPalette({
                   <div className="wr-palette-items">
                     {category.components.map((definition) => {
                       const selected = selectedType === definition.type;
-                      return (
+                      const item = (
                         <button
                           type="button"
                           className={`wr-palette-item${selected ? ' selected' : ''}`}
                           key={definition.type}
                           data-palette-component-type={definition.type}
-                          draggable
+                          draggable={canInsert}
+                          disabled={!canInsert}
                           aria-pressed={selected}
                           aria-keyshortcuts="Enter"
-                          title={`Select ${definition.displayName}; drag, double-click or press Enter to insert`}
+                          title={
+                            canInsert
+                              ? `Select ${definition.displayName}; drag, double-click or press Enter to insert`
+                              : 'Open a design to insert components'
+                          }
                           onClick={() => onSelect(definition.type)}
-                          onKeyDown={(event) => {
-                            if (event.key !== 'Enter') return;
-                            event.preventDefault();
-                            event.stopPropagation();
-                            if (event.repeat) return;
-                            onSelect(definition.type);
-                            onInsert(definition.type);
-                          }}
-                          onDoubleClick={() => {
-                            onSelect(definition.type);
-                            onInsert(definition.type);
-                          }}
+                          onKeyDown={(event) => handleKeyDown(event, definition.type)}
+                          onDoubleClick={() => insert(definition.type)}
                           onDragStart={(event) => {
                             onSelect(definition.type);
                             beginComponentDrag(event, definition);
@@ -184,6 +218,26 @@ export function ToolPalette({
                             {definition.palette.caption}
                           </span>
                         </button>
+                      );
+                      if (!compact) return item;
+                      const action = `Insert ${definition.palette.caption}`;
+                      return (
+                        <div className="wr-palette-entry" key={definition.type}>
+                          {item}
+                          {canInsert && (
+                            <button
+                              type="button"
+                              className="wr-palette-insert"
+                              aria-label={action}
+                              title={action}
+                              onClick={(event) => {
+                                if (event.detail < 2) insert(definition.type);
+                              }}
+                            >
+                              <Icon name="plus" />
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

@@ -1,5 +1,131 @@
 # WebRAD delivery plan
 
+Startup reads the font profile and preloads both selected faces before
+mounting the IDE. The workbench and Monaco share the same initial profile.
+The default shell uses Roboto Variable so the Designer's later registration
+of Roboto cannot change the shell typeface. Startup validation was not requested.
+
+Windows and Linux title bar dropdowns use the general IDE font for labels
+and shortcuts. macOS retains the system menu. Validation was not requested.
+
+Monaco Find and Replace uses themed fields, a centered match count and aligned
+action columns. Both Electron runners require visible tooltip edges and
+aligned replacement controls. Visual validation was not requested.
+
+## Find in Project
+
+The dialog uses the shared modal header and stays centered as results grow.
+An empty list takes no space. Long lists scroll independently.
+
+The Search menu has one Find in Project command. Ctrl+F opens it in
+Designer and retains local Monaco search in Code. The revised dialog groups
+matches by file and shows context beside each snippet. A cancellable worker
+searches file and instance names, custom text, assigned handlers and scripts.
+Registry metadata and unchanged document scaffolding are excluded. Results navigate to the
+Designer, Inspector or exact editor range. Updated both Electron smoke
+evidence lists and the IDE workflow. Validation was not requested or run.
+
+## IDE font preferences
+
+Preferences > Fonts separates General and Script Editor typography. Both
+sections support preview, font family, size, weight and independent reset.
+The script editor also supports ligatures. The TypeScript, SQL and package
+declaration editors refresh text measurements after fonts load. The desktop profile stores
+these choices separately from projects. The existing Monaco smoke now
+exercises both categories and restores the defaults. The save handler
+returns the write promise directly, removing the invalid `await` that
+blocked startup. Validation of this fix was not requested or run.
+
+## Preferences and keyboard shortcuts
+
+Added Preferences > Keyboard Shortcuts before Help, the last menu in
+both the desktop title bar and the native menu. The shared
+command map covers the workbench, Designer, Explorer, code editor, Report
+Builder, Preview and debugger. The dialog supports search, recording,
+conflict feedback, clearing and per-command or full reset. Saved overrides
+belong to the local IDE profile. Both Electron runners require the updated
+menu and shortcut workflow. Validation has not been requested or run.
+
+## Unified native Preview and Debug
+
+F9 and F5 now run in a sandboxed WebContentsView using one in-memory
+browser partition per canonical project root and project ID. Both share
+navigation, sizing, download and report behavior. Only F5 attaches the
+debugger during ordinary use. The existing Electron workflows now target
+the application directly and require shared F9 storage in the package
+debugger workflow. Validation is pending.
+
+## Shared RestGO login in Preview and Debug
+
+F9, F5 and debugger restarts now use the same project-scoped RestGO session
+when local persistence is enabled. Each publication receives a separate
+temporary capability. Project partitions remain isolated. Validation is pending.
+
+## F5 viewport compatibility during development
+
+The main process advertises two-axis clipping in debug session state.
+A hot-reloaded renderer sends only the original bounds fields to older
+processes. The current main process strictly validates either format.
+Validation is pending.
+
+## Resizable Preview viewport
+
+F9 and F5 share side, bottom and corner handles, editable pixel dimensions
+and a control to swap width and height. Desktop and double-clicking a handle
+restore the available space. Debug clips the running application on both
+axes. Updated the existing viewport smoke and both runners' evidence
+requirements. Validation is pending.
+
+## Shared Preview and Debug modal
+
+F9 and F5 use one centered modal and viewport toolbar. Debug keeps its
+isolated execution target in a session-bound native view. Pausing reveals
+Monaco and the debugger. Continuing reuses the target and viewport. Updated
+the native smoke interactions and required evidence. Validation is pending.
+
+## Preview controls and diagnostics
+
+The Preview toolbar shows the current viewport size, accepts custom widths,
+supports keyboard preset selection and copies the current route. Build errors
+can open their corresponding problem. The existing Electron interactions and
+both runners' evidence requirements were updated. Validation is pending.
+
+## Nonvisual sidebar navigation
+
+Visual and Interaction use centered text labels without icons.
+
+Nonvisual now sits beside Builder and Responsive. The activity bar opens
+Project Explorer. Visual and Interaction remain available while browsing the
+list. Updated Electron navigation and required evidence. Validation is pending.
+
+## Builder and Responsive sidebar
+
+The Element Tree distinguishes search results from their ancestors, shows
+child counts on folded branches and can locate the primary selection. The
+component palette adds category search, keyboard navigation and one-click
+insertion. A resizable divider shares the available height between both lists.
+Responsive shows preset widths and the root layout, with a shortcut to its
+Inspector settings. These controls share the Inspector's search and folding
+patterns. The Designer workspace smoke and both runners' required evidence
+were updated. Validation is pending.
+
+## Inspector navigation and editing
+
+Visual groups Name and Style, pairs compact measurements where space permits
+and offers optional property descriptions. Visual and Interaction share
+search, section controls and keyboard navigation. Interaction can filter
+assigned events and create or open handlers from the row. Nonvisual Components
+supports combined name and type search, keyboard selection and direct property
+access. The existing Electron interactions and required evidence were updated.
+Validation is pending.
+
+## Project asset picker
+
+The Inspector, Menu editor, report images, application and native artwork,
+social images and API test files share a searchable project asset dialog.
+The picker shares the icon dialog layout and stages changes until Apply.
+Validation is pending.
+
 ## Release runner concurrency
 
 The release workflow runs up to four portable test jobs and four build jobs
@@ -7,11 +133,9 @@ concurrently. Both matrices cover all six platform and architecture combinations
 
 ## Menu reserved page space
 
-A shared Menu option `reserveSpace` offsets and shrinks the page root by the
-docked Menu's effective size, in the browser runtime and the Designer. It is off
-by default. With Node 26.12.1 and npm 12.2.1, `validate` and the development and
-packaged Electron smokes passed on Linux x64, the smokes under a virtual X
-server as in CI. Native Windows and macOS verification is pending.
+The shared Menu option `reserveSpace` reserves space inside the page in the
+Designer and browser runtime. The canvas retains its bounds while content
+follows the docked Menu. The option defaults to off. Updated validation is pending.
 
 ## Release publication after the GitHub response exceeded the buffer
 
@@ -688,10 +812,10 @@ targets to the Popup and its contents. A backdrop click keeps the Popup open.
 Escape closes it from the canvas and restores page interaction. The Electron
 smoke covers background focus and pointer selection. Validation was not requested.
 
-## Nonvisual Components in the Inspector
+## Nonvisual Components
 
-Pages and reusable definitions have a Nonvisual Components tab alongside Visual
-and Interaction in the right Inspector. Design and Code remain independent of
+Pages and reusable definitions have a Nonvisual Components tab in the left
+sidebar. Design and Code remain independent of
 the Inspector tabs. The list sorts and filters by the name assigned to each
 instance. It accepts palette drops and preserves activation and confirmed
 deletion. Visual and Interaction show the selected component's properties and

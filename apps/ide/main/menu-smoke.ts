@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { confirmInspectorDrafts } from './smoke-inspector-drafts';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -15,11 +16,6 @@ interface MenuSmokeOptions {
   readonly log: (message: string) => void;
 }
 
-interface MenuSmokeFrameFocus {
-  readonly frame: WebFrameMain;
-  readonly sessionId: string;
-}
-
 async function setDesktopViewport(window: BrowserWindow): Promise<void> {
   await window.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
     width: 1920,
@@ -35,67 +31,16 @@ export async function runMenuSmoke(
   options: MenuSmokeOptions,
 ): Promise<void> {
   window.webContents.debugger.attach('1.3');
-  const frameFocusSessions: MenuSmokeFrameFocus[] = [];
   const enableFrameFocus = async (frame: WebFrameMain): Promise<void> => {
-    // A cross-site Preview owns a separate renderer Page. Emulating focus on the
-    // IDE target does not activate that Page's focus controller.
-    if (frame.processId === window.webContents.mainFrame.processId) return;
-    if (frameFocusSessions.some((session) => session.frame === frame)) return;
-    const targets: unknown = await window.webContents.debugger.sendCommand('Target.getTargets', {
-      filter: [{ type: 'iframe' }, { exclude: true }],
-    });
-    if (
-      typeof targets !== 'object' ||
-      targets === null ||
-      !('targetInfos' in targets) ||
-      !Array.isArray(targets.targetInfos)
-    )
-      throw new Error('Menu Preview debugger did not return iframe targets.');
-    const target = targets.targetInfos.find(
-      (candidate: unknown): candidate is { targetId: string; url: string } =>
-        typeof candidate === 'object' &&
-        candidate !== null &&
-        'targetId' in candidate &&
-        typeof candidate.targetId === 'string' &&
-        'url' in candidate &&
-        candidate.url === frame.url,
-    );
-    if (!target)
-      throw new Error(
-        'Menu Preview has no matching cross-process debugger target: ' +
-          JSON.stringify({
-            url: frame.url,
-            processId: frame.processId,
-            mainFrameProcessId: window.webContents.mainFrame.processId,
-            targets: targets.targetInfos,
-          }),
-      );
-    const attached: unknown = await window.webContents.debugger.sendCommand(
-      'Target.attachToTarget',
-      { targetId: target.targetId, flatten: true },
-    );
-    if (
-      typeof attached !== 'object' ||
-      attached === null ||
-      !('sessionId' in attached) ||
-      typeof attached.sessionId !== 'string'
-    )
-      throw new Error('Menu Preview debugger did not return a child session.');
-    frameFocusSessions.push({ frame, sessionId: attached.sessionId });
-    await window.webContents.debugger.sendCommand(
-      'Emulation.setFocusEmulationEnabled',
-      { enabled: true },
-      attached.sessionId,
-    );
-    options.log(
-      'renderer Menu Preview focus target: ' +
-        JSON.stringify({
-          processId: frame.processId,
-          mainFrameProcessId: window.webContents.mainFrame.processId,
-          targetId: target.targetId,
-          separateRenderer: true,
-        }),
-    );
+    const target = previewContents(window);
+    if (target.mainFrame !== frame) throw new Error('Menu Preview target changed.');
+    if (!target.debugger.isAttached()) target.debugger.attach('1.3');
+    await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    options.log('renderer Menu Preview focus target: ' + JSON.stringify({
+      processId: frame.processId,
+      mainFrameProcessId: window.webContents.mainFrame.processId,
+      separateRenderer: target !== window.webContents,
+    }));
   };
   try {
     // Hidden offscreen windows cannot acquire native activation reliably on CI.
@@ -107,31 +52,12 @@ export async function runMenuSmoke(
     await runMenuSmokeWorkflow(window, options, enableFrameFocus);
   } finally {
     try {
-      for (const { frame, sessionId } of frameFocusSessions) {
-        // Stopping/recompiling Preview already destroys and detaches its target.
-        if (frame.isDestroyed()) continue;
-        try {
-          await window.webContents.debugger.sendCommand(
-            'Emulation.setFocusEmulationEnabled',
-            { enabled: false },
-            sessionId,
-          );
-        } finally {
-          await window.webContents.debugger.sendCommand('Target.detachFromTarget', { sessionId });
-        }
-      }
+      await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
+        enabled: false,
+      });
+      await window.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
     } finally {
-      try {
-        await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
-          enabled: false,
-        });
-      } finally {
-        try {
-          await window.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
-        } finally {
-          window.webContents.debugger.detach();
-        }
-      }
+      window.webContents.debugger.detach();
     }
   }
 }
@@ -166,7 +92,7 @@ async function runMenuSmokeWorkflow(
         hit: document.querySelector('.wr-design-hit[data-component-id="' + menu.dataset.componentId + '"]')?.getBoundingClientRect().toJSON(),
       })),
       preview: document.querySelector('.wr-preview-state')?.textContent,
-      previewUrl: document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src'),
+      previewUrl: document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url'),
       save: document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state'),
       runDisabled: document.querySelector('button[aria-label="Build and run (F9)"]')?.disabled,
       output: document.querySelector('.wr-bottom-panel')?.textContent,
@@ -321,6 +247,31 @@ async function runMenuSmokeWorkflow(
   );
   const userBinding = `([...document.querySelectorAll('.wr-menu-editor-fields label')].find(e=>e.textContent.trim()==='Bind to current RestGO user')?.querySelector('input'))`;
   await ready(`${userBinding} instanceof HTMLInputElement && !${userBinding}.checked`);
+  await evaluate(`${field('Logo image')}.click()`);
+  const assetSearch = `document.querySelector('.wr-asset-picker[open] input[type="search"]')`;
+  await ready(`${assetSearch} instanceof HTMLInputElement && document.activeElement === ${assetSearch}`);
+  await evaluate(`(() => {
+    const search = ${assetSearch};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'missing-menu-image.png');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await ready(`document.querySelector('.wr-asset-results')?.textContent.includes('No matching images')`);
+  await click('.wr-asset-picker [aria-label="Close asset picker"]');
+  await ready(`${assetSearch} === null && ${field('Logo image')} instanceof HTMLInputElement`);
+  await evaluate(`${field('Logo image')}.click()`);
+  const source = `document.querySelector('.wr-asset-picker[open] .wr-icon-picker-content input:not([type])')`;
+  await ready(`${source} instanceof HTMLInputElement`);
+  const originalLogo = await evaluate(`${field('Logo image')}.value`);
+  await evaluate(`(() => {
+    const input = ${source};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'assets/imported/pending.png');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await ready(`${source}.value === 'assets/imported/pending.png' && ${field('Logo image')}.value === ${JSON.stringify(originalLogo)}`);
+  await click('.wr-asset-picker .wr-modal-actions .primary');
+  await ready(`${source} === null && ${field('Logo image')}.value === 'assets/imported/pending.png'`);
+  await input('Logo image', String(originalLogo));
+  options.log('renderer project asset picker passed: Menu logo search, cancel and explicit Apply');
   await input('User name', 'Menu smoke user');
   await evaluate(`${userBinding}.click()`);
   await ready(`${userBinding}?.checked === true
@@ -654,7 +605,9 @@ async function runMenuSmokeWorkflow(
  if (!page || Number(surface.dataset.viewportWidth) < 768) return !!page;
  const scale=surface.getBoundingClientRect().width / surface.clientWidth;
  const offset=(page.getBoundingClientRect().left - surface.getBoundingClientRect().left) / scale - surface.clientLeft;
- return Math.abs(offset - (wrapper.getBoundingClientRect().width / scale + 24 + 16)) <= 1;
+ const inset=parseFloat(getComputedStyle(page).paddingLeft);
+ return Math.abs(offset) <= 1 && Math.abs(page.offsetWidth - surface.clientWidth) <= 1
+   && Math.abs(inset - (wrapper.getBoundingClientRect().width / scale + 24 + 16)) <= 1;
  })()`);
   await click('button[role="tab"][aria-label="Responsive"]');
   await click('.wr-viewport-presets button[aria-label="Tablet"]');
@@ -718,7 +671,7 @@ async function runMenuSmokeWorkflow(
   // Keep the compiled desktop checks independent of the runner's window size.
   await setDesktopViewport(window);
   const previous = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src') ?? ''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url') ?? ''`,
   );
   await ready(
     `document.querySelector('button[aria-label="Build and run (F9)"]')?.disabled === false && document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved' && document.querySelector('[role="dialog"]') === null`,
@@ -727,10 +680,10 @@ async function runMenuSmokeWorkflow(
     `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true }))`,
   );
   await ready(
-    `(() => { const src = document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src'); return Boolean(src && src !== ${JSON.stringify(previous)}); })()`,
+    `(() => { const src = document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url'); return Boolean(src && src !== ${JSON.stringify(previous)}); })()`,
   );
   const url = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]').getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').getAttribute('data-preview-url')`,
   );
   const findFrame = (frame: WebFrameMain): WebFrameMain | undefined =>
     frame.url.startsWith(new URL('./', String(url)).href)
@@ -740,7 +693,7 @@ async function runMenuSmokeWorkflow(
   let desktopReady = false;
   const deadline = Date.now() + 10000;
   for (;;) {
-    frame = findFrame(window.webContents.mainFrame);
+    frame = findFrame(previewContents(window).mainFrame);
     if (
       frame &&
       (await frame.executeJavaScript(
@@ -805,16 +758,14 @@ async function runMenuSmokeWorkflow(
     `(() => { (${assertDeniedMenuItems})(document.querySelector('[data-webrad-id="${id}"]')); return true; })()`,
   );
   const focusPreviewFrame = async (): Promise<void> => {
-    // In an out-of-process iframe, enabling emulation updates document.hasFocus
-    // without refreshing the local FrameSelection. Transfer focus from the IDE
-    // only after emulation is enabled so :focus/:focus-visible update as well.
-    // Use Stop to leave the child first, including on the second (mobile) pass.
+    // Transfer activation between the IDE and the native application target.
     const focusDeadline = Date.now() + 10000;
     const waitForFocusedFrame = async (expected: WebFrameMain): Promise<void> => {
+      const target = expected === compiledFrame ? previewContents(window) : window.webContents;
       for (;;) {
-        if (window.webContents.focusedFrame === expected) return;
+        if (target.focusedFrame === expected) return;
         if (Date.now() >= focusDeadline) {
-          const actual = window.webContents.focusedFrame;
+          const actual = target.focusedFrame;
           throw new Error(
             'Menu Preview frame did not receive focus: ' +
               JSON.stringify({
@@ -834,9 +785,7 @@ async function runMenuSmokeWorkflow(
     })()`);
     await waitForFocusedFrame(window.webContents.mainFrame);
     await enableFrameFocus(compiledFrame);
-    await evaluate(
-      `document.querySelector('iframe[title="WebRAD application preview"]').focus({preventScroll: true})`,
-    );
+    previewContents(window).focus();
     await waitForFocusedFrame(compiledFrame);
   };
   await focusPreviewFrame();
@@ -917,7 +866,12 @@ async function runMenuSmokeWorkflow(
     const width = menu.getBoundingClientRect().width;
     const settle = async (expected) => {
       const deadline = Date.now() + 5000;
-      const offset = () => page.getBoundingClientRect().left + scrollX;
+      const offset = () => {
+        const rect = page.getBoundingClientRect();
+        if (Math.abs(rect.left + scrollX) > 1 || Math.abs(rect.width - document.documentElement.clientWidth) > 1)
+          throw new Error('Menu moved or resized the page root');
+        return parseFloat(getComputedStyle(page).paddingLeft);
+      };
       while (Math.abs(offset() - expected) > 1 && Date.now() < deadline)
         await new Promise(resolve => setTimeout(resolve, 20));
       return offset();
@@ -943,7 +897,7 @@ async function runMenuSmokeWorkflow(
   )
     throw new Error('Menu reserved page space failed: ' + JSON.stringify(reservation));
   options.log(
-    'renderer Menu reserved page space passed: configurator option, Designer page offset, compiled F9 offsets ' +
+    'renderer Menu reserved page space passed: configurator option, stable Designer and F9 page bounds, content insets ' +
       JSON.stringify(reservation),
   );
   options.log(
@@ -951,7 +905,7 @@ async function runMenuSmokeWorkflow(
   );
   try {
     await focusPreviewFrame();
-    await window.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+    await previewContents(window).debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
       width: 390,
       height: 844,
       deviceScaleFactor: 1,
@@ -1011,13 +965,13 @@ async function runMenuSmokeWorkflow(
     options.log(
       'renderer Menu RestGO privileges passed: per-item lists and policies persisted, desktop and mobile denial, disabled click and keyboard protection',
     );
-    await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+    await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: 'Escape',
       code: 'Escape',
       windowsVirtualKeyCode: 27,
     });
-    await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+    await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyUp',
       key: 'Escape',
       code: 'Escape',
@@ -1030,7 +984,7 @@ async function runMenuSmokeWorkflow(
     if (closed !== true)
       throw new Error('Menu Escape did not close the drawer and restore scrolling.');
     options.log(
-      'renderer Menu search focus passed: focused Preview iframe, full rounded search field, icon and input, no inner ring, no layout shift, blur cleanup, desktop and mobile drawer; ' +
+      'renderer Menu search focus passed: focused native Preview, full rounded search field, icon and input, no inner ring, no layout shift, blur cleanup, desktop and mobile drawer; ' +
         JSON.stringify({ desktop: desktop.searchFocus, mobile: drawer.searchFocus }),
     );
     options.log(
@@ -1038,6 +992,7 @@ async function runMenuSmokeWorkflow(
         JSON.stringify({ desktop: desktopViewport, mobile: mobileViewport }),
     );
   } finally {
+    await previewContents(window).debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
     await setDesktopViewport(window);
   }
   await stopPreviewSmoke(window);
@@ -1069,16 +1024,16 @@ async function runMenuSmokeWorkflow(
     `document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state')==='Saved'`,
   );
   const previousHorizontal = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.src??''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.dataset.previewUrl??''`,
   );
   await evaluate(
     `window.dispatchEvent(new KeyboardEvent('keydown',{key:'F9',bubbles:true,cancelable:true}))`,
   );
   await ready(
-    `(() => {const frame=document.querySelector('iframe[title="WebRAD application preview"]');return Boolean(frame?.src && frame.src!==${JSON.stringify(previousHorizontal)});})()`,
+    `(() => {const frame=document.querySelector('.wr-preview-viewport[data-preview-url]');return Boolean(frame?.dataset.previewUrl && frame.dataset.previewUrl!==${JSON.stringify(previousHorizontal)});})()`,
   );
   const horizontalUrl = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]').src`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').dataset.previewUrl`,
   );
   const horizontalFrame = (root: WebFrameMain): WebFrameMain | undefined =>
     root.url.startsWith(new URL('./', String(horizontalUrl)).href)
@@ -1109,7 +1064,7 @@ async function runMenuSmokeWorkflow(
   let horizontal: WebFrameMain | undefined;
   let horizontalReady = false;
   for (;;) {
-    horizontal = horizontalFrame(window.webContents.mainFrame);
+    horizontal = horizontalFrame(previewContents(window).mainFrame);
     if (
       horizontal &&
       (await horizontal.executeJavaScript(
@@ -1455,7 +1410,7 @@ async function runMenuSmokeWorkflow(
   )
     throw new Error('Reusable Menu Interaction bindings were not saved.');
   const previousInteractionPreview = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src') ?? ''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url') ?? ''`,
   );
   await ready(
     `document.querySelector('button[aria-label="Build and run (F9)"]')?.disabled === false`,
@@ -1464,10 +1419,10 @@ async function runMenuSmokeWorkflow(
     `window.dispatchEvent(new KeyboardEvent('keydown',{key:'F9',bubbles:true,cancelable:true}))`,
   );
   await ready(
-    `(() => {const src=document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src');return Boolean(src && src !== ${JSON.stringify(previousInteractionPreview)});})()`,
+    `(() => {const src=document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url');return Boolean(src && src !== ${JSON.stringify(previousInteractionPreview)});})()`,
   );
   const interactionUrl = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]').getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').getAttribute('data-preview-url')`,
   );
   const interactionFrameRoot = new URL('./', String(interactionUrl)).href;
   const findInteractionFrame = (candidate: WebFrameMain): WebFrameMain | undefined =>
@@ -1477,7 +1432,7 @@ async function runMenuSmokeWorkflow(
   const interactionDeadline = Date.now() + 10000;
   let interactionsPassed = false;
   for (;;) {
-    const interactionFrame = findInteractionFrame(window.webContents.mainFrame);
+    const interactionFrame = findInteractionFrame(previewContents(window).mainFrame);
     if (interactionFrame) {
       interactionsPassed =
         (await interactionFrame.executeJavaScript(
@@ -1592,7 +1547,7 @@ async function runMenuSmokeWorkflow(
   await evaluate(
     `document.querySelector(${JSON.stringify(floatingPalette)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
   );
-  await ready(`document.querySelector('#wr-inspector-tab-nonvisual[aria-selected="true"]') !== null &&
+  await ready(`document.querySelector('#wr-sidebar-tab-nonvisual[aria-selected="true"]') !== null &&
     document.querySelector('.wr-inspector-selection-info span')?.textContent === 'Floating Menu'`);
   await click('button[role="tab"][aria-label="Properties"]');
   const inspectorAnchor = `[...document.querySelectorAll('.wr-inspector-row label')]

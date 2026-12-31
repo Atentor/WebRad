@@ -727,7 +727,9 @@ async function saveProject(window: BrowserWindow, projectPath: string): Promise<
     window,
     `document.querySelector('.wr-restgo-runtime-settings button[type="submit"]')?.textContent?.includes('Apply configuration') === true
       && document.querySelector('body > .wr-restgo-notice[role="status"]')?.textContent?.includes('Configuration applied to the project.') === true
-      && document.querySelector('.wr-restgo-runtime-settings')?.textContent?.includes('Save the project (Ctrl+S)') === true`,
+      && document.querySelector('.wr-restgo-runtime-settings')?.textContent?.includes(
+        globalThis.webrad.platform === 'darwin' ? 'Save the project (Cmd+S)' : 'Save the project (Ctrl+S)'
+      ) === true`,
   );
   await configurationApplied(window, true);
   await window.webContents.send('webrad:menu-command', 'file.save');

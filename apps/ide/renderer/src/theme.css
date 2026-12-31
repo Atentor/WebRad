@@ -4,11 +4,11 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --wr-font-ui: 'Roboto', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --wr-font-ui: 'Roboto Variable', system-ui, sans-serif;
   --wr-font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
   --wr-font-size-ui: 13px;
-  --wr-font-size-secondary: 12px;
-  --wr-font-size-caption: 11px;
+  --wr-font-size-secondary: calc(12px + var(--wr-ui-size-offset, 0px));
+  --wr-font-size-caption: calc(11px + var(--wr-ui-size-offset, 0px));
   --wr-line-height-ui: 1.4;
   --wr-bg: #1e1e1e;
   --wr-panel-bg: #252526;
@@ -33,6 +33,11 @@
   --wr-button-bg: #333333;
   --wr-button-hover: #454545;
   --wr-shadow: rgba(0, 0, 0, 0.35);
+}
+
+:where(.wr-project-surface, .wr-report-paper, .monaco-editor) {
+  --wr-ui-size-offset: 0px;
+  --wr-ui-weight: 400;
 }
 
 [data-theme='light'] {

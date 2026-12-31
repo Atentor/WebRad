@@ -7,7 +7,9 @@ import type { ExternalLinkTarget } from './external-links';
 import type { RestGoAdminBridge } from './restgo-admin';
 import type { RestGoDevelopmentBridge } from './restgo-development';
 import type { DebugBridge } from './debugger-contracts';
-import type { ApplicationMenuRequest } from './window-chrome';
+import type { ApplicationMenuEntry, ApplicationMenuLabel } from './window-chrome';
+import type { ShortcutMap } from './shortcuts';
+import type { FontPreferences } from './font-preferences';
 import type {
   ComponentStyleModel,
   ProjectAsset,
@@ -30,6 +32,18 @@ export const IDE_COMMANDS = [
   'edit.paste',
   'edit.delete',
   'search.find',
+  'search.project',
+  'code.breakpoint',
+  'code.suggest',
+  'code.nextProblem',
+  'code.format',
+  'view.toggleEditor',
+  'view.styles',
+  'view.restGo',
+  'view.codex',
+  'project.settings',
+  'preferences.shortcuts',
+  'preferences.fonts',
   'view.design',
   'view.code',
   'view.preview',
@@ -182,6 +196,10 @@ export interface WebRadBridge {
     compile(request: CompileStylesRequest): Promise<CompileStylesResponse>;
   };
   commands: {
+    loadFonts(): Promise<FontPreferences>;
+    saveFonts(fonts: FontPreferences): Promise<void>;
+    loadShortcuts(): Promise<ShortcutMap>;
+    saveShortcuts(shortcuts: ShortcutMap): Promise<void>;
     subscribe(listener: (command: IdeCommand) => void): () => void;
   };
   lifecycle: {
@@ -191,7 +209,8 @@ export interface WebRadBridge {
     setPreviewMode(active: boolean): Promise<void>;
   };
   chrome: {
-    popupMenu(request: ApplicationMenuRequest): Promise<void>;
+    menuItems(label: ApplicationMenuLabel): Promise<ApplicationMenuEntry[]>;
+    activateMenuItem(label: ApplicationMenuLabel, index: number): Promise<void>;
     setTheme(theme: 'dark' | 'light'): Promise<void>;
     onFocusMenu(listener: () => void): () => void;
   };

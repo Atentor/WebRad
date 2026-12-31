@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { createUpdateTestBridge } from '../../shared/update-test-bridge';
+import { defaultShortcuts } from '../../shared/shortcuts';
+import { defaultFonts } from '../../shared/font-preferences';
 import { createPackageTestBridge } from '../../shared/package-test-bridge';
 import { createCodexTestBridge } from '../../shared/codex-test-bridge';
 import { createUserPageSource } from '@webrad/language';
@@ -359,11 +361,18 @@ function createBridgeHarness(seed: ProjectSession): BridgeHarness {
       subscribe: vi.fn(() => () => undefined),
     },
     styles: { compile: compileStyles },
-    commands: { subscribe },
+    commands: {
+      subscribe,
+      loadShortcuts: async () => defaultShortcuts,
+      loadFonts: async () => defaultFonts,
+      saveFonts: vi.fn(async () => undefined),
+      saveShortcuts: vi.fn(async () => undefined),
+    },
     lifecycle: { setDirty, setPreviewMode: vi.fn(async () => undefined) },
     links: { open: vi.fn().mockResolvedValue(undefined) },
     chrome: {
-      popupMenu: vi.fn(async () => undefined),
+      menuItems: vi.fn(async () => []),
+      activateMenuItem: vi.fn(async () => undefined),
       setTheme: vi.fn(async () => undefined),
       onFocusMenu: vi.fn(() => () => undefined),
     },
@@ -1291,7 +1300,7 @@ describe('App MVP integration', () => {
     await act(async () => harness.invokeCommand('file.openProject'));
     fireEvent.keyDown(window, { key: 'F5' });
     await waitFor(() => expect(harness.bridge.debugger.start).toHaveBeenCalledTimes(1));
-    await screen.findByRole('region', { name: 'Code debugger' });
+    await screen.findByRole('dialog', { name: 'Debug preview' });
     expect(screen.queryByRole('toolbar', { name: 'Main toolbar' })).toBeNull();
     fireEvent.keyDown(window, { key: 'F5', shiftKey: true });
     await waitFor(() => expect(harness.bridge.debugger.command).toHaveBeenCalledWith('stop'));
@@ -1311,7 +1320,7 @@ describe('App MVP integration', () => {
     await act(async () => harness.invokeCommand('file.openProject'));
     fireEvent.keyDown(window, { key: 'F5' });
     await waitFor(() => expect(harness.bridge.debugger.start).toHaveBeenCalled());
-    expect(screen.getByRole('region', { name: 'Code debugger' })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'Debug preview' })).toBeDefined();
     expect(harness.save).toHaveBeenCalled();
     const frame = {
       id: 'frame',
@@ -1337,6 +1346,7 @@ describe('App MVP integration', () => {
     await waitFor(() =>
       expect(screen.getByTestId('mock-monaco').getAttribute('data-navigation-line')).toBe('7'),
     );
+    expect(screen.getByRole('region', { name: 'Code debugger' })).toBeDefined();
     expect(document.querySelector('.wr-debug-status-paused')).not.toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: 'New watch expression' }), {
       target: { value: 'this.name' },
@@ -1403,7 +1413,7 @@ describe('App MVP integration', () => {
     const source = (editor as HTMLTextAreaElement).value + '\n// Keep authored edits across F12';
     fireEvent.change(editor, { target: { value: source } });
     const inspectorTabs = within(screen.getByRole('tablist', { name: 'Inspector view' }));
-    const nonvisualTab = inspectorTabs.getByRole('tab', { name: 'Nonvisual Components' });
+    const nonvisualTab = screen.getByRole('tab', { name: 'Nonvisual Components' });
     await user.click(nonvisualTab);
     expect(nonvisualTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('textbox', { name: 'Mock Monaco editor' })).toBe(editor);
@@ -1773,9 +1783,9 @@ describe('App MVP integration', () => {
     expect(harness.open).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'Build and run (F9)' }));
     const preview = await screen.findByTitle('WebRAD application preview');
-    expect(preview.getAttribute('src')).toBe('http://127.0.0.1:49152/integration/index.html');
-    expect(preview.hasAttribute('sandbox')).toBe(false);
-    expect(preview.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect((screen.getByRole('textbox', { name: 'Preview URL' }) as HTMLInputElement).value).toBe('/index');
+    expect(preview.closest('dialog')?.open).toBe(true);
+    expect(preview.querySelector('iframe')).toBeNull();
     expect(harness.build).toHaveBeenCalledOnce();
     const buildRequest = harness.build.mock.calls[0]?.[0] as BuildRequest | undefined;
     expect(buildRequest?.userSources['pages/index.ts']).toContain('// integration edit');
@@ -2591,7 +2601,7 @@ describe('App MVP integration', () => {
     await act(async () => harness.invokeCommand('file.openProject'));
     await user.click(screen.getByRole('button', { name: 'Project Explorer' }));
     await screen.findByRole('tree', { name: 'MvpProject project' });
-    await user.click(screen.getByTitle('Open Project Settings'));
+    await user.click(screen.getByRole('button', { name: 'Project Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings for MvpProject' });
     expect(within(dialog).getByRole('tab', { name: 'Environment variables' })).toBeDefined();
     expect(within(dialog).queryByRole('tab', { name: 'RestGo integration' })).toBeNull();
@@ -2607,7 +2617,7 @@ describe('App MVP integration', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Settings for MvpProject' })).toBeNull();
     });
-    await user.click(screen.getByTitle('Open Project Settings'));
+    await user.click(screen.getByRole('button', { name: 'Project Settings' }));
     const reopenedDialog = await screen.findByRole('dialog', {
       name: 'Settings for MvpProject',
     });

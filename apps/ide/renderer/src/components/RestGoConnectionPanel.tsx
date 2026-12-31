@@ -11,6 +11,7 @@ import type { RestGoAdminCatalog, RestGoAdminStatus } from '../../../shared/rest
 import type { RestGoEndpointGroup } from './restgo-workspace-model';
 import type { RestGoSection } from './RestGoSidebar';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import { RestGoSettingsSection } from './RestGoSettingsSection';
 import { RestGoDevelopmentLogin } from './RestGoDevelopmentLogin';
 import { RestGoPanelHeader, RestGoPanelTabs } from './RestGoPanelNavigation';
@@ -70,6 +71,7 @@ export function RestGoConnectionPanel({
   setRemember,
   baseUrl,
 }: Props): ReactElement {
+  const shortcuts = useShortcuts();
   const id = useId();
   const [tab, setTab] = useState<(typeof connectionTabs)[number]['id']>('application');
   const urlDirty = normalizedBaseUrl(draftSettings.baseUrl) !== baseUrl;
@@ -150,7 +152,7 @@ export function RestGoConnectionPanel({
                 Apply configuration
               </button>
             </div>
-            <small>Save the project (Ctrl+S) to keep applied changes.</small>
+            <small>{shortcuts.title('Save the project', 'file.save')} to keep applied changes.</small>
           </footer>
         </form>
         <div className="wr-restgo-panel-scroll" hidden={tab !== 'administration'}>

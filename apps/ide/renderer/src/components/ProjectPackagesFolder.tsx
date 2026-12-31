@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import type { PackageAction, PackageStatus } from '../../../shared/package-contracts';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import { ProjectExplorerFolder } from './project-explorer-tree';
 
 export function ProjectPackagesFolder({
@@ -23,6 +24,7 @@ export function ProjectPackagesFolder({
   readonly onManage?: (name?: string) => void;
   readonly onRun?: (action: PackageAction, name?: string) => void;
 }): ReactElement | null {
+  const shortcuts = useShortcuts();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; name?: string } | null>(
     null,
   );
@@ -113,7 +115,7 @@ export function ProjectPackagesFolder({
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') onManage?.(entry.name);
-              if (event.key === 'Delete' && !disabled) onRun?.('remove', entry.name);
+              if (shortcuts.match(event.nativeEvent) === 'edit.delete' && !disabled) onRun?.('remove', entry.name);
             }}
           >
             <Icon name="download-cloud" className="wr-page-icon" />

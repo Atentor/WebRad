@@ -1121,8 +1121,13 @@ function createUserDocumentSource(
   options: Pick<GeneratePageOptions, 'generatedSuffix'> = {},
 ): string {
   const page = parseGeneratedDocument(documentInput, kind);
-  const className = generatedClassName(page, options.generatedSuffix ?? 'Generated');
-  const lines = [
+  return documentTemplateLines(page, options.generatedSuffix).join('\n');
+}
+
+/** The IDE can recognize unchanged scaffolding without parsing the whole design again. */
+export function documentTemplateLines(page: PageModel, suffix = 'Generated'): readonly string[] {
+  const className = generatedClassName(page, suffix);
+  return [
     `import { ${className} } from './${page.name}.generated';`,
     '',
     `export class ${pageClassName(page.name)} extends ${className} {`,
@@ -1136,7 +1141,6 @@ function createUserDocumentSource(
     '}',
     '',
   ];
-  return lines.join('\n');
 }
 
 export function createUserPageSource(

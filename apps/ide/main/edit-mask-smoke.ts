@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { confirmInspectorDrafts } from './smoke-inspector-drafts';
 import type { BrowserWindow, WebFrameMain } from 'electron';
 import { loadProjectFiles } from './project-files';
@@ -123,10 +124,10 @@ export async function runEditMaskSmoke(
     `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true }))`,
   );
   await ready(
-    `Boolean(document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src'))`,
+    `Boolean(document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url'))`,
   );
   const url = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]').getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').getAttribute('data-preview-url')`,
   );
   if (typeof url !== 'string') throw new Error('Edit mask Preview has no URL.');
   const selector = `[data-webrad-id=${JSON.stringify(id)}]`;
@@ -135,7 +136,7 @@ export async function runEditMaskSmoke(
   let loaded = false;
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
-    frame = findFrame(window.webContents.mainFrame, url);
+    frame = findFrame(previewContents(window).mainFrame, url);
     if (
       frame &&
       (await frame.executeJavaScript(
@@ -177,54 +178,24 @@ export async function runEditMaskSmoke(
   })()`,
     true,
   );
-  window.webContents.debugger.attach('1.3');
-  let frameSession: string | undefined;
+  const target = previewContents(window);
+  target.focus();
+  target.debugger.attach('1.3');
   try {
-    if (frame.processId !== window.webContents.mainFrame.processId) {
-      const targets = (await window.webContents.debugger.sendCommand('Target.getTargets', {
-        filter: [{ type: 'iframe' }, { exclude: true }],
-      })) as { targetInfos: { targetId: string; url: string }[] };
-      const target = targets.targetInfos.find((candidate) => candidate.url === frame.url);
-      if (!target) throw new Error('Edit Preview has no matching debugger target.');
-      const attached = (await window.webContents.debugger.sendCommand('Target.attachToTarget', {
-        targetId: target.targetId,
-        flatten: true,
-      })) as { sessionId: string };
-      frameSession = attached.sessionId;
-    }
-    await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
-      enabled: true,
-    });
-    if (frameSession)
-      await window.webContents.debugger.sendCommand(
-        'Emulation.setFocusEmulationEnabled',
-        { enabled: true },
-        frameSession,
-      );
-    const offset = await evaluate(
-      `(() => { const r = document.querySelector('iframe[title="WebRAD application preview"]').getBoundingClientRect(); return { x: r.left, y: r.top }; })()`,
-    );
+    await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     const iconGeometry: unknown = await frame.executeJavaScript(
       `(() => { const button = document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-edit-icon-action'); const r = button.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, color: getComputedStyle(button.querySelector('.wr-edit-icon')).color, background: getComputedStyle(button).backgroundColor }; })()`,
       true,
     );
-    if (
-      typeof offset !== 'object' ||
-      offset === null ||
-      typeof iconGeometry !== 'object' ||
-      iconGeometry === null
-    )
+    if (typeof iconGeometry !== 'object' || iconGeometry === null)
       throw new Error('Edit icon geometry is unavailable.');
-    const x = Number(Reflect.get(offset, 'x')) + Number(Reflect.get(iconGeometry, 'x'));
-    const y = Number(Reflect.get(offset, 'y')) + Number(Reflect.get(iconGeometry, 'y'));
     const mousePosition = {
-      x: frameSession ? Number(Reflect.get(iconGeometry, 'x')) : x,
-      y: frameSession ? Number(Reflect.get(iconGeometry, 'y')) : y,
+      x: Number(Reflect.get(iconGeometry, 'x')),
+      y: Number(Reflect.get(iconGeometry, 'y')),
     };
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchMouseEvent',
       { type: 'mouseMoved', ...mousePosition },
-      frameSession,
     );
     await frame.executeJavaScript(
       `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
@@ -241,17 +212,15 @@ export async function runEditMaskSmoke(
       Reflect.get(hovered, 'background') !== Reflect.get(iconGeometry, 'background')
     )
       throw new Error(
-        `Edit icon hover must change only the icon color: ${JSON.stringify({ offset, iconGeometry, hovered })}`,
+        `Edit icon hover must change only the icon color: ${JSON.stringify({ mousePosition, iconGeometry, hovered })}`,
       );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchMouseEvent',
       { type: 'mousePressed', ...mousePosition, button: 'left', clickCount: 1 },
-      frameSession,
     );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchMouseEvent',
       { type: 'mouseReleased', ...mousePosition, button: 'left', clickCount: 1 },
-      frameSession,
     );
     if (
       (await frame.executeJavaScript(
@@ -264,7 +233,7 @@ export async function runEditMaskSmoke(
       `(() => { document.querySelector(${JSON.stringify(inputSelector)}).value = ''; document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-edit-icon-action').focus(); })()`,
       true,
     );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchKeyEvent',
       {
         type: 'keyDown',
@@ -274,12 +243,10 @@ export async function runEditMaskSmoke(
         text: '\r',
         unmodifiedText: '\r',
       },
-      frameSession,
     );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchKeyEvent',
       { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
-      frameSession,
     );
     if (
       (await frame.executeJavaScript(
@@ -292,10 +259,9 @@ export async function runEditMaskSmoke(
       `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); e.focus(); e.select(); })()`,
       true,
     );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.insertText',
       { text: 'cdef' },
-      frameSession,
     );
     if (
       (await frame.executeJavaScript(
@@ -308,7 +274,7 @@ export async function runEditMaskSmoke(
       `document.querySelector(${JSON.stringify(inputSelector)}).setSelectionRange(3, 3)`,
       true,
     );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchKeyEvent',
       {
         type: 'keyDown',
@@ -316,9 +282,8 @@ export async function runEditMaskSmoke(
         code: 'Backspace',
         windowsVirtualKeyCode: 8,
       },
-      frameSession,
     );
-    await window.webContents.debugger.sendCommand(
+    await target.debugger.sendCommand(
       'Input.dispatchKeyEvent',
       {
         type: 'keyUp',
@@ -326,7 +291,6 @@ export async function runEditMaskSmoke(
         code: 'Backspace',
         windowsVirtualKeyCode: 8,
       },
-      frameSession,
     );
     if (
       (await frame.executeJavaScript(
@@ -337,21 +301,9 @@ export async function runEditMaskSmoke(
       throw new Error('Edit separator deletion, caret or change delivery failed.');
   } finally {
     try {
-      if (frameSession) {
-        await window.webContents.debugger.sendCommand(
-          'Emulation.setFocusEmulationEnabled',
-          { enabled: false },
-          frameSession,
-        );
-        await window.webContents.debugger.sendCommand('Target.detachFromTarget', {
-          sessionId: frameSession,
-        });
-      }
-      await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {
-        enabled: false,
-      });
+      await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
     } finally {
-      window.webContents.debugger.detach();
+      target.debugger.detach();
     }
   }
   await stopPreviewSmoke(window);

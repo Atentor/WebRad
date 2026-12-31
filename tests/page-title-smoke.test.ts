@@ -2,6 +2,9 @@
 import type { BrowserWindow } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
 import { assertPreviewTitle } from '../apps/ide/main/page-title-smoke';
+import { previewContents } from '../apps/ide/main/preview-run';
+
+vi.mock('../apps/ide/main/preview-run', () => ({ previewContents: vi.fn() }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -37,6 +40,7 @@ it('checks the completed F9 frame after compilation blocks the next polling turn
         : { title: 'Expected title', mounted: true },
     ),
   };
+  vi.mocked(previewContents).mockReturnValue({ mainFrame: preview } as unknown as Electron.WebContents);
   const onKey = vi.fn((event: KeyboardEvent) => event.preventDefault());
   const run = document.querySelector<HTMLButtonElement>('button')!;
   run.disabled = true;
@@ -46,7 +50,7 @@ it('checks the completed F9 frame after compilation blocks the next polling turn
   window.addEventListener('keydown', onKey);
   const browser = {
     webContents: {
-      mainFrame: { url: 'https://ide.test/', frames: [preview] },
+      mainFrame: { url: 'https://ide.test/', frames: [] },
       executeJavaScript: async (expression: string) => {
         const result: unknown = globalThis.eval(expression);
         if (expression.includes('url.length > 0')) {
@@ -56,10 +60,10 @@ it('checks the completed F9 frame after compilation blocks the next polling turn
             // the Preview exists, but the previously sampled predicate was false.
             setTimeout(() => {
               elapsed = 20_001;
-              const iframe = document.createElement('iframe');
-              iframe.title = 'WebRAD application preview';
-              iframe.src = preview.url;
-              document.body.append(iframe);
+              const viewport = document.createElement('div');
+              viewport.className = 'wr-preview-viewport';
+              viewport.dataset.previewUrl = preview.url;
+              document.body.append(viewport);
             }, 0);
           }
         }

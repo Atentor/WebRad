@@ -6,13 +6,16 @@ export const APPLICATION_MENU_LABELS = [
   'Project',
   'Run',
   'Tools',
+  'Preferences',
   'Help',
 ] as const;
 
 export type ApplicationMenuLabel = (typeof APPLICATION_MENU_LABELS)[number];
 
-export interface ApplicationMenuRequest {
-  label: ApplicationMenuLabel;
-  x: number;
-  y: number;
+export interface ApplicationMenuEntry {
+  index: number;
+  label: string;
+  shortcut: string;
+  separator: boolean;
+  enabled: boolean;
 }

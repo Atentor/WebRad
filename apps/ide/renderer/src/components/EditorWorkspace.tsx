@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { applicationIconUrl } from '../application-assets';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 
 export type ViewMode = 'design' | 'code';
 
@@ -35,6 +36,7 @@ export function EditorWorkspace({
   onOpenProject,
   children,
 }: EditorWorkspaceProps): ReactElement {
+  const shortcuts = useShortcuts();
   const activeDocument = documents.find((document) => document.id === activeDocumentId);
   const stylesDocumentActive =
     activeDocument?.kind === 'styles' ||
@@ -65,8 +67,8 @@ export function EditorWorkspace({
               type="button"
               role="tab"
               aria-label={label}
-              title={`${label} (F12)`}
-              aria-keyshortcuts="F12"
+              title={shortcuts.title(label, 'view.toggleEditor')}
+              aria-keyshortcuts={shortcuts.aria('view.toggleEditor')}
               aria-controls="wr-document-view-panel"
               aria-selected={activeView === view}
               tabIndex={activeView === view ? 0 : -1}
@@ -131,7 +133,7 @@ export function EditorWorkspace({
               <Icon name="add" />
               New Project
             </button>
-            <kbd>Ctrl N</kbd>
+            <kbd>{shortcuts.key('file.newProject')}</kbd>
             <button
               type="button"
               className="wr-welcome-action"
@@ -141,7 +143,7 @@ export function EditorWorkspace({
               <Icon name="folder-open" />
               Open Project
             </button>
-            <kbd>Ctrl O</kbd>
+            <kbd>{shortcuts.key('file.openProject')}</kbd>
           </div>
         </div>
       )}

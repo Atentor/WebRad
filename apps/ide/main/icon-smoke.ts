@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { confirmInspectorDrafts } from './smoke-inspector-drafts';
 import { capturePresentedSmokePage } from './smoke-capture';
 import { promises as fs } from 'node:fs';
@@ -159,7 +160,7 @@ export async function runIconSmoke(
     })()`,
   );
   const previousUrl: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src') ?? ''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url') ?? ''`,
     true,
   );
   const dispatched: unknown = await window.webContents.executeJavaScript(
@@ -169,10 +170,10 @@ export async function runIconSmoke(
   if (dispatched !== false) throw new Error('Icons smoke F9 was not handled.');
   await ready(
     window,
-    `(() => { const src = document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src'); return Boolean(src && src !== ${JSON.stringify(previousUrl)}); })()`,
+    `(() => { const src = document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url'); return Boolean(src && src !== ${JSON.stringify(previousUrl)}); })()`,
   );
   const url: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]').getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').getAttribute('data-preview-url')`,
     true,
   );
   if (typeof url !== 'string') throw new Error('Icons F9 has no Preview URL.');
@@ -180,7 +181,7 @@ export async function runIconSmoke(
   const deadline = Date.now() + 10_000;
   let frame: WebFrameMain | undefined;
   while (Date.now() < deadline) {
-    frame = findFrame(window.webContents.mainFrame, url);
+    frame = findFrame(previewContents(window).mainFrame, url);
     if (
       frame &&
       (await frame.executeJavaScript(
@@ -192,11 +193,7 @@ export async function runIconSmoke(
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   if (!frame) throw new Error('Icons F9 frame did not mount.');
-  window.webContents.focus();
-  await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]').focus()`,
-    true,
-  );
+  previewContents(window).focus();
   const paintExpression = `(() => { const e = document.querySelector(${JSON.stringify(selector)}), s = getComputedStyle(e); return JSON.stringify([s.color, s.backgroundColor, s.border, s.boxShadow, s.outlineStyle, s.transform]); })()`;
   const idlePaint: unknown = await frame.executeJavaScript(paintExpression, true);
   const evidence: unknown = await frame.executeJavaScript(
@@ -209,22 +206,21 @@ export async function runIconSmoke(
     true,
   );
   if (focused !== true) throw new Error('Icons F9 native button did not receive focus.');
-  // Electron sendInputEvent does not route keys to a cross-site iframe in an
-  // offscreen window. Chromium's native input API targets the focused frame.
-  window.webContents.debugger.attach('1.3');
+  // Route keyboard input to the native application target.
+  previewContents(window).debugger.attach('1.3');
   try {
     for (const [key, code, virtualKey] of [
       ['Enter', 'Enter', 13],
       [' ', 'Space', 32],
     ] as const) {
-      await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+      await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
         type: 'keyDown',
         key,
         code,
         windowsVirtualKeyCode: virtualKey,
         ...(key === 'Enter' ? { text: '\r', unmodifiedText: '\r' } : {}),
       });
-      await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+      await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
         type: 'keyUp',
         key,
         code,
@@ -232,7 +228,7 @@ export async function runIconSmoke(
       });
     }
   } finally {
-    window.webContents.debugger.detach();
+    previewContents(window).debugger.detach();
   }
   const activations: unknown = await frame.executeJavaScript(
     `document.querySelector(${JSON.stringify(selector)}).dataset.activations`,
@@ -382,7 +378,7 @@ export async function runLineSmoke(
     })()`,
   );
   const previousUrl: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src') ?? ''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url') ?? ''`,
     true,
   );
   const dispatched: unknown = await window.webContents.executeJavaScript(
@@ -392,10 +388,10 @@ export async function runLineSmoke(
   if (dispatched !== false) throw new Error('Line smoke F9 was not handled.');
   await ready(
     window,
-    `(() => { const src = document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src'); return Boolean(src && src !== ${JSON.stringify(previousUrl)}); })()`,
+    `(() => { const src = document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url'); return Boolean(src && src !== ${JSON.stringify(previousUrl)}); })()`,
   );
   const url: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector('iframe[title="WebRAD application preview"]').getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').getAttribute('data-preview-url')`,
     true,
   );
   if (typeof url !== 'string') throw new Error('Line F9 has no Preview URL.');
@@ -403,7 +399,7 @@ export async function runLineSmoke(
   const deadline = Date.now() + 10_000;
   let matched = false;
   while (Date.now() < deadline) {
-    const frame = findFrame(window.webContents.mainFrame, url);
+    const frame = findFrame(previewContents(window).mainFrame, url);
     if (frame && (await frame.executeJavaScript(projection(previewSelector), true)) === true) {
       matched = true;
       break;

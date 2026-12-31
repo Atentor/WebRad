@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { promises as fs } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { BrowserWindow, Menu, type KeyboardInputEvent, type WebFrameMain } from 
 import type { ProjectSession } from '../shared/contracts';
 import type { DebugEvaluation, DebugStartResponse, DebugState } from '../shared/debugger-contracts';
 import { compileProject } from './compiler-service';
-import { getDebugPreviewWindow } from './debugger-ipc';
+import { getDebugPreviewView } from './debugger-ipc';
 import { loadProjectFiles, saveProjectFiles } from './project-files';
 import { projectExplorerRowExpression } from './project-explorer-smoke';
 import { stopPreviewSmoke } from './preview-workspace-smoke';
@@ -614,16 +615,16 @@ export async function runPackagesSmoke(
       );
     await click('button[aria-label="Build and run (F9)"]');
     await ready(
-      `document.querySelector('iframe[title="WebRAD application preview"]')?.src?.startsWith('http') === true`,
+      `document.querySelector('.wr-preview-viewport[data-preview-url]')?.dataset.previewUrl?.startsWith('http') === true`,
       'F9 Preview',
     );
     const previewUrl = await evaluate<string>(
-      `document.querySelector('iframe[title="WebRAD application preview"]').src`,
+      `document.querySelector('.wr-preview-viewport[data-preview-url]').dataset.previewUrl`,
     );
     const deadline = Date.now() + 20_000;
     let previewPassed = false;
     while (Date.now() < deadline) {
-      const frame = findFrame(window.webContents.mainFrame, previewUrl);
+      const frame = findFrame(previewContents(window).mainFrame, previewUrl);
       if (
         frame &&
         (await frame.executeJavaScript(
@@ -637,6 +638,10 @@ export async function runPackagesSmoke(
     }
     if (!previewPassed)
       throw new Error('F9 did not execute the dayjs Unit in the browser runtime.');
+    const projectSession = previewContents(window).session;
+    await previewContents(window).executeJavaScript(
+      "localStorage.setItem('webrad-package-smoke', 'F9')",
+    );
     await stopPreviewSmoke(window);
     log(
       'renderer Packages Preview passed: installed package imported by Unit and Page, browser result 2024-02-03',
@@ -649,8 +654,10 @@ export async function runPackagesSmoke(
     if (!started.build.success)
       throw new Error(`Package Debug build failed: ${JSON.stringify(started.build.diagnostics)}`);
     try {
-      const preview = getDebugPreviewWindow(window.webContents.id);
-      if (!preview) throw new Error('Package Debug Preview window missing.');
+      const preview = getDebugPreviewView(window.webContents.id);
+      if (!preview) throw new Error('Package Debug Preview view missing.');
+      if (preview.webContents.session !== projectSession || projectSession === window.webContents.session)
+        throw new Error('F9 and F5 must share the isolated project partition.');
       const button = saved.project.pages
         .flatMap((page) => page.components)
         .find((component) => component.name === 'BTNMostrar');
@@ -664,7 +671,9 @@ export async function runPackagesSmoke(
       )
         await new Promise((resolve) => setTimeout(resolve, 50));
       await preview.webContents.executeJavaScript(
-        `document.body.dataset.npmDebugTrigger = 'yes'; setTimeout(() => document.querySelector(${JSON.stringify(`[data-webrad-id="${button.id}"]`)}).click(),0); true`,
+        `if (localStorage.getItem('webrad-package-smoke') !== 'F9') throw new Error('F5 lost F9 storage.');
+         localStorage.removeItem('webrad-package-smoke');
+         document.body.dataset.npmDebugTrigger = 'yes'; setTimeout(() => document.querySelector(${JSON.stringify(`[data-webrad-id="${button.id}"]`)}).click(),0); true`,
       );
       const debugDeadline = Date.now() + 20_000;
       let state: DebugState = started.state;
@@ -705,7 +714,7 @@ export async function runPackagesSmoke(
       }
     }
     log(
-      'renderer Packages Debug passed: authored Unit breakpoint, source map and dayjs value inspection',
+      'renderer Packages Debug passed: shared F9 storage, authored Unit breakpoint, source map and dayjs value inspection',
     );
 
     const deployed = await compileProject(
@@ -908,16 +917,16 @@ export class index extends indexGenerated {
     await save();
     await click('button[aria-label="Build and run (F9)"]');
     await ready(
-      `document.querySelector('iframe[title="WebRAD application preview"]')?.src?.startsWith('http') === true`,
+      `document.querySelector('.wr-preview-viewport[data-preview-url]')?.dataset.previewUrl?.startsWith('http') === true`,
       'component package F9 Preview',
     );
     const ratingUrl = await evaluate<string>(
-      `document.querySelector('iframe[title="WebRAD application preview"]').src`,
+      `document.querySelector('.wr-preview-viewport[data-preview-url]').dataset.previewUrl`,
     );
     const ratingDeadline = Date.now() + 20_000;
     let ratingPassed = false;
     while (Date.now() < ratingDeadline) {
-      const frame = findFrame(window.webContents.mainFrame, ratingUrl);
+      const frame = findFrame(previewContents(window).mainFrame, ratingUrl);
       if (
         frame &&
         (await frame.executeJavaScript(

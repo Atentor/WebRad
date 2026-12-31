@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { type BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import type { ProjectAsset } from '@webrad/project-model';
 import type { BuildResponse } from '../shared/contracts';
@@ -10,10 +10,12 @@ import type {
   DebugState,
 } from '../shared/debugger-contracts';
 import { publishPreviewHtml, revokePreview } from './preview-server';
+import type { PreviewRestGoSessionOptions } from './preview-restgo-session';
 import { DebugSession } from './debugger-session';
-import { applicationWindowIconPath } from './application-icon';
+import { PreviewSurface, debugViewportSchema } from './preview-surface';
+import { positionRunPreview } from './preview-run';
+import { previewPageAddress } from '../shared/preview-route';
 import { createDebugPausePresenter } from './debugger-presentation';
-import { installReportPreviewWindows } from './report-preview-windows';
 import { DebugSourceMap, portableDebugPath } from './debugger-source-map';
 
 const pathSchema = z
@@ -72,8 +74,10 @@ export interface DebugCompilation {
   readonly build: BuildResponse;
   readonly sourceMap?: string;
   readonly scriptUrl?: string;
+  readonly partition: string;
   readonly previewHtml?: string;
   readonly assets?: readonly ProjectAsset[];
+  readonly restGoSession?: PreviewRestGoSessionOptions;
 }
 
 interface DebugOwner {
@@ -83,7 +87,10 @@ interface DebugOwner {
   compilation?: DebugCompilation;
   initializing: boolean;
   session?: DebugSession;
-  preview?: BrowserWindow;
+  preview?: PreviewSurface;
+  previewPath?: string;
+  positioned?: boolean;
+  startNavigation?: () => void;
   previewOwnerId?: number;
   messageHandler?: (event: Electron.Event, method: string, parameters: unknown) => void;
   detachHandler?: (event: Electron.Event, reason: string) => void;
@@ -94,15 +101,30 @@ const owners = new Map<number, DebugOwner>();
 const stoppedStates = new Map<number, DebugState>();
 const idleState: DebugState = { sessionId: null, status: 'idle', frames: [], breakpoints: [] };
 
+function withPreview(state: DebugState, previewPath: string): DebugState {
+  return { ...state, previewPath, previewBoundsVersion: 2 };
+}
+
 function sendEvent(owner: DebugOwner, event: DebugEvent): void {
-  if (!owner.owner.isDestroyed() && !owner.owner.webContents.isDestroyed()) {
-    if (event.type === 'state') owner.presentPause(event.state);
+  if (
+    !owner.owner.isDestroyed() &&
+    !owner.owner.webContents.isDestroyed() &&
+    !owner.owner.webContents.isCrashed()
+  ) {
+    if (event.type === 'state') {
+      if (event.state.status !== 'running') owner.preview?.position(null);
+      owner.presentPause(event.state);
+      if (owner.previewPath && event.state.status === 'running')
+        event = { type: 'state', state: withPreview(event.state, owner.previewPath) };
+    }
     owner.owner.webContents.send('webrad:debug:event', event);
   }
 }
 
 export function getDebugState(ownerId: number): DebugState {
   const owner = owners.get(ownerId);
+  if (owner?.session && owner.previewPath)
+    return withPreview(owner.session.getState(), owner.previewPath);
   return (
     owner?.session?.getState() ??
     (owner === undefined
@@ -116,8 +138,8 @@ export function getDebugState(ownerId: number): DebugState {
 }
 
 /** Main-process smoke hook; never exposed through IPC or the preload bridge. */
-export function getDebugPreviewWindow(ownerId: number): BrowserWindow | undefined {
-  return owners.get(ownerId)?.preview;
+export function getDebugPreviewView(ownerId: number): Electron.WebContentsView | undefined {
+  return owners.get(ownerId)?.preview?.view;
 }
 
 /** Called on build, project release/switch, and IDE shutdown as well as Stop. */
@@ -135,15 +157,15 @@ export function stopDebuggerForOwner(ownerId: number, message?: string, error = 
   stoppedStates.set(ownerId, state);
   if (owner.session === undefined) sendEvent(owner, { type: 'state', state });
   if (owner.previewOwnerId !== undefined) revokePreview(owner.previewOwnerId);
-  if (owner.preview !== undefined && !owner.preview.isDestroyed()) {
+  if (owner.preview !== undefined && !owner.preview.webContents.isDestroyed()) {
     const debuggerApi = owner.preview.webContents.debugger;
     if (owner.messageHandler !== undefined)
       debuggerApi.removeListener('message', owner.messageHandler);
     if (owner.detachHandler !== undefined)
       debuggerApi.removeListener('detach', owner.detachHandler);
     if (debuggerApi.isAttached()) debuggerApi.detach();
-    owner.preview.destroy();
   }
+  owner.preview?.dispose();
   return state;
 }
 
@@ -203,46 +225,28 @@ async function startDebug(
       const state = stopDebuggerForOwner(ownerId, 'Debug compilation failed.', true);
       return { build: result.build, state };
     }
-    const preview = new BrowserWindow({
-      icon: applicationWindowIconPath(),
-      title: `${request.project.name} — Debug Preview`,
-      width: 1100,
-      height: 760,
-      show: true,
-      autoHideMenuBar: true,
-      backgroundColor: '#ffffff',
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-        webSecurity: true,
-        partition: `webrad-debug-${ownerId}-${Date.now()}`,
-      },
-    });
+    const preview = new PreviewSurface(window, result.partition, true);
     owner.preview = preview;
     owner.previewOwnerId = preview.webContents.id;
     // Electron may defer protocol command replies until the target has navigated once.
     // Establish a blank document before attaching, then arm breakpoints before user code loads.
-    await preview.loadURL('about:blank');
+    await preview.webContents.loadURL('about:blank');
     ensureCurrent(ownerId, owner);
     const previewUrl = await publishPreviewHtml(
       preview.webContents.id,
       result.previewHtml,
       result.assets,
+      { restGoSession: result.restGoSession, externalLinks: true },
     );
     ensureCurrent(ownerId, owner);
-    preview.removeMenu();
-    installReportPreviewWindows(preview.webContents);
-    preview.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-      callback(false),
-    );
-    preview.webContents.session.setPermissionCheckHandler(() => false);
-    preview.webContents.session.setDevicePermissionHandler(() => false);
-    preview.webContents.on('will-navigate', (navigation, url) => {
-      if (url !== previewUrl) navigation.preventDefault();
+    owner.previewPath = previewPageAddress(previewUrl);
+    preview.bindPublication(previewUrl, (path) => {
+      if (owners.get(ownerId) !== owner || path === owner.previewPath) return;
+      owner.previewPath = path;
+      if (owner.session?.getState().status === 'running')
+        sendEvent(owner, { type: 'state', state: getDebugState(ownerId) });
     });
-    preview.webContents.on('will-redirect', (navigation) => navigation.preventDefault());
-    preview.on('closed', () => {
+    preview.webContents.once('destroyed', () => {
       if (owners.get(ownerId) === owner) stopDebuggerForOwner(ownerId, 'Debug Preview was closed.');
     });
     preview.webContents.on('render-process-gone', (_event, details) => {
@@ -285,16 +289,20 @@ async function startDebug(
     }
     owner.initializing = false;
     ensureCurrent(ownerId, owner);
-    // loadURL waits for execution. A startup breakpoint must never block the IDE's start IPC.
-    void preview.loadURL(previewUrl).catch((error: unknown) => {
-      if (owners.get(ownerId) === owner)
-        stopDebuggerForOwner(
-          ownerId,
-          error instanceof Error ? error.message : 'Unable to open Debug Preview.',
-          true,
-        );
-    });
-    return { build: { ...result.build, previewUrl }, state: session.getState() };
+    // Start at the modal's actual width. A startup breakpoint must never block the start IPC.
+    owner.startNavigation = () => {
+      owner.startNavigation = undefined;
+      void preview.webContents.loadURL(previewUrl).catch((error: unknown) => {
+        if (owners.get(ownerId) === owner)
+          stopDebuggerForOwner(
+            ownerId,
+            error instanceof Error ? error.message : 'Unable to open Debug Preview.',
+            true,
+          );
+      });
+    };
+    if (owner.positioned) owner.startNavigation();
+    return { build: { ...result.build, previewUrl }, state: getDebugState(ownerId) };
   } catch (error) {
     if (owners.get(ownerId) === owner)
       stopDebuggerForOwner(
@@ -330,6 +338,17 @@ export function registerDebuggerIpc(options: RegisterDebuggerIpcOptions): void {
     if (input.length > 0) throw new Error('Debug state does not accept arguments.');
     return getDebugState(id);
   });
+  ipcMain.handle('webrad:debug:viewport', (event, ...input: unknown[]) => {
+    const window = options.requireTrustedSender(event);
+    const { sessionId, bounds, release } = debugViewportSchema.parse(singleInput(input));
+    if (positionRunPreview(window, sessionId, bounds, release === true) || release) return;
+    const owner = owners.get(window.webContents.id);
+    if (!owner?.preview || owner.session?.id !== sessionId) return;
+    if (bounds && owner.session.getState().status !== 'running') return;
+    owner.preview.position(bounds);
+    owner.positioned = bounds !== null;
+    if (bounds) owner.startNavigation?.();
+  });
   ipcMain.handle('webrad:debug:command', async (event, ...input: unknown[]) => {
     const id = trusted(event);
     const action = actionSchema.parse(singleInput(input));
@@ -339,7 +358,8 @@ export function registerDebuggerIpc(options: RegisterDebuggerIpcOptions): void {
       if (owner === undefined) throw new Error('No debug session to restart.');
       return (await startDebug(event, owner.request, options, owner.compilation)).state;
     }
-    return current(id).command(action);
+    await current(id).command(action);
+    return getDebugState(id);
   });
   ipcMain.handle('webrad:debug:breakpoints', async (event, ...input: unknown[]) => {
     const id = trusted(event);
@@ -352,7 +372,8 @@ export function registerDebuggerIpc(options: RegisterDebuggerIpcOptions): void {
     owner.request = { ...owner.request, breakpoints };
     if (owner.initializing) return getDebugState(id);
     const session = current(id);
-    return session.setBreakpoints(breakpoints);
+    await session.setBreakpoints(breakpoints);
+    return getDebugState(id);
   });
   ipcMain.handle('webrad:debug:exceptions', async (event, ...input: unknown[]) => {
     const id = trusted(event);

@@ -64,8 +64,9 @@ are disabled because the component owns its layout.
 
 By default a Menu overlays the page. Enable **Configure Menu > Reserve page space
 (content follows the menu)**, or assign `reserveSpace = true` in TypeScript, to
-keep the page clear of it. The page root is offset and shrunk by the Menu's
-effective size plus its margins, so stretched and anchored content grows when the
+keep content clear of it. The canvas and page background stay in place at full
+size. The Menu reserves its size plus margins inside the page, in addition to
+authored padding. Stretched and anchored content grows when the
 Menu collapses and shrinks when it expands. Content with fixed widths moves but
 keeps its size.
 

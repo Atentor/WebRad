@@ -52,6 +52,9 @@ import type {
   CodexUsage,
 } from '../shared/codex-contracts';
 
+import type { ShortcutMap } from '../shared/shortcuts';
+import type { FontPreferences } from '../shared/font-preferences';
+
 const bridge: WebRadBridge = {
   codex: {
     readHistory: () => ipcRenderer.invoke('webrad:codex:history-read') as Promise<CodexHistory>,
@@ -164,6 +167,16 @@ const bridge: WebRadBridge = {
     },
   },
   debugger: {
+    subscribePreview: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, event: Parameters<typeof listener>[0]): void =>
+        listener(event);
+      ipcRenderer.on('webrad:preview:event', handler);
+      return () => ipcRenderer.removeListener('webrad:preview:event', handler);
+    },
+    setPreviewBounds: (sessionId, bounds, release) =>
+      ipcRenderer.invoke('webrad:debug:viewport', {
+        sessionId, bounds, ...(release ? { release: true } : {}),
+      }) as Promise<void>,
     start: (request) =>
       ipcRenderer.invoke('webrad:debug:start', request) as Promise<DebugStartResponse>,
     command: (action) => ipcRenderer.invoke('webrad:debug:command', action) as Promise<DebugState>,
@@ -276,6 +289,11 @@ const bridge: WebRadBridge = {
       ipcRenderer.invoke('webrad:styles:compile', request) as Promise<CompileStylesResponse>,
   },
   commands: {
+    loadFonts: () => ipcRenderer.invoke('webrad:fonts:load') as Promise<FontPreferences>,
+    saveFonts: (fonts) => ipcRenderer.invoke('webrad:fonts:save', fonts) as Promise<void>,
+    loadShortcuts: () => ipcRenderer.invoke('webrad:shortcuts:load') as Promise<ShortcutMap>,
+    saveShortcuts: (shortcuts) =>
+      ipcRenderer.invoke('webrad:shortcuts:save', shortcuts) as Promise<void>,
     subscribe: (listener: (command: IdeCommand) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, command: IdeCommand): void =>
         listener(command);
@@ -291,8 +309,9 @@ const bridge: WebRadBridge = {
       ipcRenderer.invoke('webrad:lifecycle:set-preview-mode', active) as Promise<void>,
   },
   chrome: {
-    popupMenu: (request) =>
-      ipcRenderer.invoke('webrad:chrome:popup-menu', request) as Promise<void>,
+    menuItems: (label) => ipcRenderer.invoke('webrad:chrome:menu-items', label),
+    activateMenuItem: (label, index) =>
+      ipcRenderer.invoke('webrad:chrome:activate-menu-item', label, index) as Promise<void>,
     setTheme: (theme) => ipcRenderer.invoke('webrad:chrome:set-theme', theme) as Promise<void>,
     onFocusMenu: (listener) => {
       const handler = (): void => listener();

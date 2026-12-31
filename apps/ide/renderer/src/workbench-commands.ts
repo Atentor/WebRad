@@ -1,4 +1,5 @@
 import type { IdeCommand } from '../../shared/contracts';
+import { shortcutForKey, type ShortcutMap } from '../../shared/shortcuts';
 
 export type DesignerEditCommand =
   'edit.delete' | 'edit.copy' | 'edit.cut' | 'edit.paste' | 'edit.undo' | 'edit.redo';
@@ -16,23 +17,14 @@ export function isEditorEditCommand(command: unknown): command is DesignerEditCo
   return typeof command === 'string' && Object.hasOwn(EDITOR_COMMAND_ACTIONS, command);
 }
 
-export function designerEditCommandFromKey({
-  key,
-  ctrlKey,
-  metaKey,
-  shiftKey,
-}: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey'>):
-  DesignerEditCommand | undefined {
-  if (key === 'Delete') return 'edit.delete';
-  if (!ctrlKey && !metaKey) return undefined;
-  const editKeys: Readonly<Record<string, DesignerEditCommand>> = {
-    c: 'edit.copy',
-    x: 'edit.cut',
-    v: 'edit.paste',
-    z: shiftKey ? 'edit.redo' : 'edit.undo',
-    y: 'edit.redo',
-  };
-  return editKeys[key.toLocaleLowerCase()];
+export function designerEditCommandFromKey(
+  event: KeyboardEvent,
+  shortcuts: ShortcutMap,
+): DesignerEditCommand | undefined {
+  if (event.isComposing || event.getModifierState('AltGraph')) return undefined;
+  const command = shortcutForKey(shortcuts, event);
+  if (command === 'edit.redoAlternate') return 'edit.redo';
+  return isEditorEditCommand(command) ? command : undefined;
 }
 
 export function isTextEditingElement(element: Element | null): boolean {

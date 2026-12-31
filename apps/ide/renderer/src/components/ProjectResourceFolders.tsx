@@ -1,6 +1,7 @@
 import type { WebRadProject } from '@webrad/project-model';
 import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import { ProjectExplorerFolder } from './project-explorer-tree';
 import { projectResourceGroups } from './project-explorer-resources';
 
@@ -28,6 +29,7 @@ export function ProjectResourceFolders({
   packagesFolder?: ReactNode;
 }): ReactElement {
   const groups = projectResourceGroups(project);
+  const shortcuts = useShortcuts();
   return (
     <>
       {groups.map(({ label, entries }) => {
@@ -65,7 +67,7 @@ export function ProjectResourceFolders({
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') onOpen?.(entry.id);
-                    if (event.key === 'Delete') {
+                    if (shortcuts.match(event.nativeEvent) === 'edit.delete') {
                       event.preventDefault();
                       event.stopPropagation();
                       onDelete?.(entry.id);

@@ -47,7 +47,8 @@ function projectSession(name: string): ProjectSession {
 function fakeBridge(session: ProjectSession): WebRadBridge {
   return {
     chrome: {
-      popupMenu: vi.fn(async () => undefined),
+      menuItems: vi.fn(async () => []),
+      activateMenuItem: vi.fn(async () => undefined),
       setTheme: vi.fn(async () => undefined),
       onFocusMenu: vi.fn(() => () => undefined),
     },
@@ -114,7 +115,13 @@ function fakeBridge(session: ProjectSession): WebRadBridge {
       subscribe: vi.fn(() => () => undefined),
     },
     styles: { compile: vi.fn(async () => ({ css: '' })) },
-    commands: { subscribe: vi.fn(() => () => undefined) },
+    commands: {
+      subscribe: vi.fn(() => () => undefined),
+      loadShortcuts: vi.fn(),
+      loadFonts: vi.fn(),
+      saveFonts: vi.fn(),
+      saveShortcuts: vi.fn(),
+    },
     lifecycle: { setDirty: vi.fn(), setPreviewMode: vi.fn(async () => undefined) },
     links: { open: vi.fn().mockResolvedValue(undefined) },
     platform: 'win32',

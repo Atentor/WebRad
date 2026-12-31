@@ -1,4 +1,5 @@
 import type { ComponentPropertyDefinition } from '@webrad/component-registry';
+import { sidebarMatches } from './sidebar-filter';
 
 const SECTION_ORDER = [
   'Identity',
@@ -31,18 +32,6 @@ export interface InspectorPropertySection {
   readonly groups: readonly InspectorPropertyGroup[];
 }
 
-export function inspectorPropertyMatches(
-  property: ComponentPropertyDefinition,
-  query: string,
-): boolean {
-  const keywords = [property.name, property.label, property.category, property.inspectorGroup];
-  return query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => keywords.some((value) => value?.toLowerCase().includes(word)));
-}
-
 /** Uses Registry metadata for every component, including mixed selections. */
 export function buildInspectorSections(
   properties: readonly ComponentPropertyDefinition[],
@@ -50,8 +39,9 @@ export function buildInspectorSections(
 ): readonly InspectorPropertySection[] {
   const sections = new Map<string, Map<string, ComponentPropertyDefinition[]>>();
   for (const property of properties) {
-    if (!inspectorPropertyMatches(property, query)) continue;
     const category = property.category?.trim() || 'General';
+    if (!sidebarMatches(query, property.name, property.label, category, property.inspectorGroup))
+      continue;
     const groups = sections.get(category) ?? new Map<string, ComponentPropertyDefinition[]>();
     const groupName = property.inspectorGroup?.trim() ?? '';
     const items = groups.get(groupName) ?? [];

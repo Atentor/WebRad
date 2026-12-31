@@ -858,17 +858,35 @@ export function setRuntimeLayoutProjection(
     applyRuntimeLayout(element, binding.node, binding.parent, binding.options);
     return true;
   }
+  updateProjectedStyles(
+    element,
+    binding,
+    previous,
+    projector ?? undefined,
+    effectiveParent(element, binding.parent),
+  );
+  return true;
+}
+
+function updateProjectedStyles(
+  element: HTMLElement,
+  binding: RuntimeLayoutBinding,
+  previous: RuntimeLayoutNodeProjector | undefined,
+  projector: RuntimeLayoutNodeProjector | undefined,
+  previousParent: RuntimeContainerLayout | undefined,
+): void {
   const styles = (
+    parent: RuntimeContainerLayout | undefined,
     project: RuntimeLayoutNodeProjector | undefined,
   ): Readonly<Record<string, string>> => {
     let node = project?.(binding.node) ?? binding.node;
     const ratio = aspectRatioOverrides.get(element);
     if (ratio !== undefined) node = { ...node, props: { ...node.props, aspectRatio: ratio } };
-    const layout = projectRuntimeLayout(node, binding.parent);
+    const layout = projectRuntimeLayout(node, parent);
     return { ...layout.container, ...layout.item };
   };
-  const before = styles(previous);
-  const after = styles(projector ?? undefined);
+  const before = styles(previousParent, previous);
+  const after = styles(effectiveParent(element, binding.parent), projector);
   // Content updates must not reset instance-owned position or other dimensions.
   for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (before[name] === after[name]) continue;
@@ -878,7 +896,6 @@ export function setRuntimeLayoutProjection(
       element.style.setProperty(name, 'none', 'important');
     else element.style.setProperty(name, value, 'important');
   }
-  return true;
 }
 
 const aspectRatioOverrides = new WeakMap<HTMLElement, WebAspectRatio>();
@@ -908,7 +925,7 @@ export function setRuntimeLayoutAspectRatio(element: HTMLElement, ratio: WebAspe
           (value === undefined
             ? binding.node
             : { ...binding.node, props: { ...binding.node.props, aspectRatio: value } }),
-        binding.parent,
+        effectiveParent(element, binding.parent),
       ).item;
     const before = projectRatio(previousRatio);
     const after = projectRatio(ratio);
@@ -1288,28 +1305,47 @@ export function applyRuntimeContainerLayout(
   return projection;
 }
 
-/** Offset and shrink a page root; its flow, anchored and fixed children follow it. */
-function reservedRootStyles(
-  styles: Readonly<Record<string, string>>,
+function withMenuSpace(
+  container: RuntimeContainerLayout,
   space: RuntimeReservedSpace,
-): Readonly<Record<string, string>> {
-  const shrink = (size: string | undefined, amount: number): string | undefined =>
-    size === undefined || amount === 0 || size === INTRINSIC_CONTENT_SIZE
-      ? size
-      : `calc(${size} - ${pixels(amount)})`;
-  const result: Record<string, string> = {
-    ...styles,
-    left: pixels(space.left),
-    top: pixels(space.top),
+): RuntimeContainerLayout {
+  return {
+    ...container,
+    paddingLeft: container.paddingLeft + space.left,
+    paddingRight: container.paddingRight + space.right,
+    paddingTop: container.paddingTop + space.top,
+    paddingBottom: container.paddingBottom + space.bottom,
   };
-  const width = shrink(styles.width, space.left + space.right);
-  if (width !== undefined) result.width = width;
-  for (const property of ['height', 'min-height']) {
-    const value = styles[property];
-    const next = value === '0px' ? value : shrink(value, space.top + space.bottom);
-    if (next !== undefined) result[property] = next;
+}
+
+function effectiveParent(element: HTMLElement, parent?: RuntimeContainerLayout) {
+  const space = element.parentElement && reservedSpaces.get(element.parentElement);
+  return parent && space ? withMenuSpace(parent, space) : parent;
+}
+
+export function applyMenuSpace(root: HTMLElement, space: RuntimeReservedSpace): void {
+  const previous = reservedSpaces.get(root);
+  reservedSpaces.set(root, space);
+  const page = layoutBindings.get(root);
+  if (!page) return;
+  applyRuntimeLayout(root, page.node, page.parent, page.options);
+  // Absolute children use the padding box as their containing block. Update
+  // only the affected anchors so instance-owned styles survive a menu toggle.
+  for (const child of Array.from(root.children)) {
+    const element = child as HTMLElement;
+    const binding = layoutBindings.get(element);
+    const parent = binding?.parent;
+    if (!binding || !parent || (parent.mode !== 'fixed' && parent.mode !== 'align-to-parent'))
+      continue;
+    const projector = layoutProjectors.get(element);
+    updateProjectedStyles(
+      element,
+      binding,
+      projector,
+      projector,
+      previous ? withMenuSpace(parent, previous) : parent,
+    );
   }
-  return result;
 }
 
 /**
@@ -1329,7 +1365,7 @@ export function applyRuntimeLayout(
   const ratio = aspectRatioOverrides.get(element);
   const projection = projectRuntimeLayout(
     ratio === undefined ? node : { ...node, props: { ...node.props, aspectRatio: ratio } },
-    parentContainer,
+    effectiveParent(element, parentContainer),
   );
   const item = normalizeItem(node.layout);
   const rootStyles = options.isPageRoot
@@ -1376,11 +1412,14 @@ export function applyRuntimeLayout(
           ...(options.reusableRootFitContent?.hasMaxHeight ? { 'max-height': '100%' } : {}),
         }
       : projection.item;
-  const styles = { ...projection.container, ...rootStyles };
   const reserved = options.isPageRoot ? reservedSpaces.get(element) : undefined;
-  setImportantStyles(
-    element,
-    reserved === undefined ? styles : reservedRootStyles(styles, reserved),
-  );
+  const container = reserved
+    ? projectContainer(node, withMenuSpace(resolveRuntimeContainerLayout(node.layout), reserved))
+    : projection.container;
+  setImportantStyles(element, {
+    ...container,
+    ...rootStyles,
+    ...(reserved ? { 'box-sizing': 'border-box' } : {}),
+  });
   return projection;
 }

@@ -1,6 +1,8 @@
 import { PROJECT_TEMPLATE_IDS } from '@webrad/component-registry';
 import { cancelCodexForOwner, registerCodexIpc } from './codex-ipc';
-import { popupApplicationMenu, setPreviewMenuMode } from './menu';
+import { installApplicationMenu, activateMenuItem, applicationMenuEntries, setPreviewMenuMode } from './menu';
+import { currentShortcuts, saveShortcutPreferences } from './shortcut-preferences';
+import { loadFontPreferences, saveFontPreferences } from './font-preferences';
 import { APPLICATION_MENU_LABELS } from '../shared/window-chrome';
 import {
   cancelPackagesForOwner,
@@ -20,7 +22,12 @@ import path from 'node:path';
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, shell } from 'electron';
 import { compileProject, compileTailwindStyles } from './compiler-service';
 import type { CompilerProcessMetrics } from './compiler-process-contracts';
-import { parseComponentStyle, parseProject, PROJECT_THEME_PRESET_IDS } from '@webrad/project-model';
+import {
+  parseComponentStyle,
+  parseProject,
+  PROJECT_THEME_PRESET_IDS,
+  type WebRadProject,
+} from '@webrad/project-model';
 import { z } from 'zod';
 import type {
   BuildRequest,
@@ -42,7 +49,10 @@ import {
   resolveInsideProjectSecure,
   saveProjectFiles,
 } from './project-files';
-import { publishPreviewHtml, revokePreview } from './preview-server';
+import { publishPreviewHtml } from './preview-server';
+import { closeRunPreview, preparePreview } from './preview-run';
+import { previewPartition } from './preview-surface';
+import type { PreviewRestGoSessionOptions } from './preview-restgo-session';
 import { LastProjectStore } from './last-project';
 import { registerRestGoAdminIpc } from './restgo-admin-ipc';
 import {
@@ -257,7 +267,7 @@ async function releaseProjectHandler(event: IpcMainInvokeEvent, input: unknown):
     cancelPackagesForOwner(window.webContents.id);
     cancelNativeBuildForOwner(window.webContents.id);
     activeProjectRoots.delete(window.webContents.id);
-    revokePreview(window.webContents.id);
+    closeRunPreview(window.webContents.id);
     stopDebuggerForOwner(window.webContents.id);
   }
 }
@@ -281,6 +291,18 @@ async function writeFileHandler(event: IpcMainInvokeEvent, input: WriteFileReque
   await fs.writeFile(target, request.content, 'utf8');
 }
 
+/** F9 and F5 use the same project scope, with a fresh capability for each publication. */
+function previewSessionOptions(
+  project: WebRadProject,
+  rootPath: string,
+  userDataPath: string | undefined,
+): PreviewRestGoSessionOptions | undefined {
+  const { enabled, persistSession, sessionStorage, baseUrl, storageKey } = project.settings.restGo;
+  if (userDataPath === undefined || !enabled || !persistSession || sessionStorage !== 'local')
+    return undefined;
+  return { rootPath, projectId: project.id, userDataPath, baseUrl, storageKey };
+}
+
 async function buildHandler(
   event: IpcMainInvokeEvent,
   input: BuildRequest,
@@ -291,7 +313,8 @@ async function buildHandler(
   requireGrantedRoot(event, request.rootPath);
   if (isPackageRootBusy(request.rootPath))
     throw new Error("Wait for this project's package operation to finish before building.");
-  return withCompilation(event.sender.id, async () => {
+  const ownerId = event.sender.id;
+  return withCompilation(ownerId, async () => {
     const started = performance.now();
     let lastPhase = 'start';
     let phaseStarted = started;
@@ -317,7 +340,7 @@ async function buildHandler(
       phaseStarted = now;
     };
     stopDebuggerForOwner(event.sender.id);
-    revokePreview(event.sender.id);
+    closeRunPreview(event.sender.id);
     const project = parseProject(request.project);
     progress('save');
     await saveProjectFiles({
@@ -336,25 +359,22 @@ async function buildHandler(
       ...(log === undefined ? {} : { onProgress: progress }),
     });
     progress('publish-preview');
-    const previewUrl =
-      result.success && result.previewHtml
-        ? await publishPreviewHtml(event.sender.id, result.previewHtml, project.assets ?? [], {
-            externalLinks: true,
-            restGoSession:
-              userDataPath !== undefined &&
-              project.settings.restGo.enabled &&
-              project.settings.restGo.persistSession &&
-              project.settings.restGo.sessionStorage === 'local'
-                ? {
-                    rootPath: request.rootPath,
-                    projectId: project.id,
-                    userDataPath,
-                    baseUrl: project.settings.restGo.baseUrl,
-                    storageKey: project.settings.restGo.storageKey,
-                  }
-                : undefined,
-          })
-        : undefined;
+    let previewUrl: string | undefined;
+    if (result.success && result.previewHtml) {
+      requireGrantedRoot(event, request.rootPath);
+      const partition = previewPartition(request.rootPath, project.id);
+      previewUrl = await publishPreviewHtml(ownerId, result.previewHtml, project.assets ?? [], {
+        externalLinks: true,
+        restGoSession: previewSessionOptions(project, request.rootPath, userDataPath),
+      });
+      try {
+        requireGrantedRoot(event, request.rootPath);
+        preparePreview(ownerId, previewUrl, partition);
+      } catch (error) {
+        closeRunPreview(ownerId);
+        throw error;
+      }
+    }
     progress(result.success ? 'finished' : 'failed');
     return {
       success: result.success,
@@ -530,11 +550,13 @@ async function deployHandler(
 async function debugCompileHandler(
   event: IpcMainInvokeEvent,
   request: DebugStartRequest,
+  userDataPath: string | undefined,
 ): Promise<DebugCompilation> {
   requireGrantedRoot(event, request.rootPath);
   if (isPackageRootBusy(request.rootPath))
     throw new Error("Wait for this project's package operation to finish before debugging.");
   return withCompilation(event.sender.id, async () => {
+    closeRunPreview(event.sender.id);
     const project = parseProject(request.project);
     await saveProjectFiles({
       rootPath: request.rootPath,
@@ -558,6 +580,8 @@ async function debugCompileHandler(
       scriptUrl: result.debug?.scriptUrl,
       previewHtml: result.previewHtml,
       assets: project.assets ?? [],
+      partition: previewPartition(request.rootPath, project.id),
+      restGoSession: previewSessionOptions(project, request.rootPath, userDataPath),
     };
   });
 }
@@ -628,7 +652,7 @@ export function installDirtyGuard(window: BrowserWindow, trustedRendererUrl: str
     cancelCodexForOwner(id, true);
     cancelPackagesForOwner(id);
     cancelNativeBuildForOwner(id);
-    revokePreview(id);
+    closeRunPreview(id);
     forgetDebuggerOwner(id);
     allowedRoots.delete(id);
     activeProjectRoots.delete(id);
@@ -699,10 +723,14 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
           );
       }
       stopDebuggerForOwner(event.sender.id);
-      revokePreview(event.sender.id);
+      closeRunPreview(event.sender.id);
     },
   });
-  registerDebuggerIpc({ requireTrustedSender, requireGrantedRoot, compile: debugCompileHandler });
+  registerDebuggerIpc({
+    requireTrustedSender,
+    requireGrantedRoot,
+    compile: (event, request) => debugCompileHandler(event, request, options.userDataPath),
+  });
   registerNativeBuildIpc({
     inspectionLog: options.nativeInspectionLog,
     userDataPath: options.userDataPath,
@@ -757,7 +785,7 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
     cancelNativeBuildForOwner(id);
     cancelPackagesForOwner(id);
     stopDebuggerForOwner(id);
-    revokePreview(id);
+    closeRunPreview(id);
     grantRoot(event, session.rootPath, session.project.id);
     if (remember) await rememberSession(event, session);
     return projectSelectionRevisions.get(id) === revision ? session : null;
@@ -832,18 +860,38 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
     return deployHandler(event, deployRequestSchema.parse(input[0]), deployGrants);
   });
   ipcMain.handle('webrad:styles:compile', compileStylesHandler);
-  ipcMain.handle('webrad:chrome:popup-menu', (event, ...input: unknown[]) => {
+  ipcMain.handle('webrad:fonts:load', (event, ...input: unknown[]) => {
+    requireTrustedSender(event);
+    if (input.length !== 0) throw new Error('Loading fonts takes no arguments.');
+    return loadFontPreferences(options.userDataPath);
+  });
+  ipcMain.handle('webrad:fonts:save', (event, ...input: unknown[]) => {
+    requireTrustedSender(event);
+    if (!options.userDataPath || input.length !== 1)
+      throw new Error('Saving fonts requires a profile and one font configuration.');
+    return saveFontPreferences(options.userDataPath, input[0]);
+  });
+  ipcMain.handle('webrad:shortcuts:load', (event, ...input: unknown[]) => {
+    requireTrustedSender(event);
+    if (input.length !== 0) throw new Error('Loading shortcuts takes no arguments.');
+    return currentShortcuts();
+  });
+  ipcMain.handle('webrad:shortcuts:save', async (event, ...input: unknown[]) => {
     const window = requireTrustedSender(event);
-    if (input.length !== 1) throw new Error('Application menu requires one request.');
-    const request = z
-      .object({
-        label: z.enum(APPLICATION_MENU_LABELS),
-        x: z.number().finite(),
-        y: z.number().finite(),
-      })
-      .strict()
-      .parse(input[0]);
-    return popupApplicationMenu(window, request);
+    if (!options.userDataPath || input.length !== 1)
+      throw new Error('Saving shortcuts requires a profile and one shortcut map.');
+    await saveShortcutPreferences(options.userDataPath, input[0]);
+    if (!window.isDestroyed()) installApplicationMenu(window);
+  });
+  ipcMain.handle('webrad:chrome:menu-items', (event, ...input: unknown[]) => {
+    const window = requireTrustedSender(event);
+    const [label] = z.tuple([z.enum(APPLICATION_MENU_LABELS)]).parse(input);
+    return applicationMenuEntries(window, label);
+  });
+  ipcMain.handle('webrad:chrome:activate-menu-item', (event, ...input: unknown[]) => {
+    const window = requireTrustedSender(event);
+    const [label, index] = z.tuple([z.enum(APPLICATION_MENU_LABELS), z.number().int().nonnegative()]).parse(input);
+    activateMenuItem(window, label, index);
   });
   ipcMain.handle('webrad:chrome:set-theme', (event, ...input: unknown[]) => {
     const window = requireTrustedSender(event);

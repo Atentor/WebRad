@@ -1,4 +1,5 @@
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import {
   useEffect,
   useLayoutEffect,
@@ -295,6 +296,7 @@ export function DebuggerPanel({
   onSelectFrame,
   onNavigateLocation,
 }: DebuggerPanelProps): ReactElement {
+  const shortcuts = useShortcuts();
   const paused = state.status === 'paused';
   const active = paused || state.status === 'running' || state.status === 'starting';
   const frame = state.frames.find((item) => item.id === selectedFrameId) ?? state.frames[0];
@@ -434,7 +436,7 @@ export function DebuggerPanel({
             type="button"
             disabled={busy || state.status === 'starting'}
             onClick={() => onAction(paused ? 'resume' : 'pause')}
-            title={paused ? 'Continue (F5)' : 'Pause'}
+            title={paused ? shortcuts.title('Continue', 'debug.start') : shortcuts.title('Pause', 'debug.pause')}
           >
             <Icon name={paused ? 'play' : 'pause'} />
             {paused ? 'Continue' : 'Pause'}
@@ -444,7 +446,7 @@ export function DebuggerPanel({
             type="button"
             disabled={busy || !canStart}
             onClick={onStart}
-            title="Start debugging (F5)"
+            title={shortcuts.title('Start debugging', 'debug.start')}
           >
             <Icon name="play" /> Start
           </button>
@@ -453,7 +455,7 @@ export function DebuggerPanel({
           type="button"
           disabled={!paused || busy}
           onClick={() => onAction('stepOver')}
-          title="Step over (F10)"
+          title={shortcuts.title('Step over', 'debug.stepOver')}
         >
           Step over
         </button>
@@ -461,7 +463,7 @@ export function DebuggerPanel({
           type="button"
           disabled={!paused || busy}
           onClick={() => onAction('stepInto')}
-          title="Step into (F11)"
+          title={shortcuts.title('Step into', 'debug.stepInto')}
         >
           Step into
         </button>
@@ -469,7 +471,7 @@ export function DebuggerPanel({
           type="button"
           disabled={!paused || busy}
           onClick={() => onAction('stepOut')}
-          title="Step out (Shift+F11)"
+          title={shortcuts.title('Step out', 'debug.stepOut')}
         >
           Step out
         </button>
@@ -477,7 +479,7 @@ export function DebuggerPanel({
           type="button"
           disabled={!active || busy}
           onClick={() => onAction('restart')}
-          title="Restart (Ctrl+Shift+F5)"
+          title={shortcuts.title('Restart', 'debug.restart')}
         >
           <Icon name="refresh-cw" /> Restart
         </button>
@@ -485,7 +487,7 @@ export function DebuggerPanel({
           type="button"
           disabled={!(active || busy)}
           onClick={() => onAction('stop')}
-          title="Stop (Shift+F5)"
+          title={shortcuts.title('Stop', 'debug.stop')}
         >
           <Icon name="square" /> Stop
         </button>
@@ -619,7 +621,9 @@ export function DebuggerPanel({
             </button>
           </div>
           {breakpoints.length === 0 ? (
-            <p className="wr-debug-empty">Click the editor gutter or press Ctrl+F9.</p>
+            <p className="wr-debug-empty">
+              Click the editor gutter{shortcuts.map['code.breakpoint'] && ` or press ${shortcuts.key('code.breakpoint')}`}.
+            </p>
           ) : (
             <ul className="wr-debug-breakpoints">
               {breakpoints.map((breakpoint) => (

@@ -5,6 +5,7 @@ import { projectResourceGroups } from './project-explorer-resources';
 import type { WebRadProject } from '@webrad/project-model';
 import { useRef, useState, type DragEvent, type ReactElement } from 'react';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import { Panel } from './Panel';
 import { WEBRAD_REUSABLE_ELEMENT_DRAG_TYPE } from './ToolPalette';
 import { hideNativeDesignerDragImage, setDesignerDragPayload } from './designer-drag-data';
@@ -67,6 +68,7 @@ export function ProjectExplorer({
   onManagePackages,
   onPackageOperation,
 }: ProjectExplorerProps): ReactElement {
+  const shortcuts = useShortcuts();
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -369,7 +371,7 @@ export function ProjectExplorer({
             type="button"
             title={
               canRename && selectedName
-                ? `Rename ${selectedName} (F2)`
+                ? shortcuts.title(`Rename ${selectedName}`, 'edit.rename')
                 : 'Select a page, reusable component or menu to rename'
             }
             aria-label="Rename selected project item"
@@ -506,9 +508,10 @@ export function ProjectExplorer({
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
                     if (event.key === 'Enter') onOpenPage(page.id);
-                    if (event.key === 'F2') beginRename(page.id, page.name);
+                    const command = shortcuts.match(event.nativeEvent);
+                    if (command === 'edit.rename') beginRename(page.id, page.name);
                     if (
-                      event.key === 'Delete' &&
+                      command === 'edit.delete' &&
                       page.id !== project.entryPage &&
                       page.name !== '404'
                     )
@@ -571,8 +574,9 @@ export function ProjectExplorer({
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
                     if (event.key === 'Enter') onOpenReusableElement?.(reusableElement.id);
-                    if (event.key === 'F2') beginRename(reusableElement.id, reusableElement.name);
-                    if (event.key === 'Delete') onDeleteReusableElement?.(reusableElement.id);
+                    const command = shortcuts.match(event.nativeEvent);
+                    if (command === 'edit.rename') beginRename(reusableElement.id, reusableElement.name);
+                    if (command === 'edit.delete') onDeleteReusableElement?.(reusableElement.id);
                   }}
                   tabIndex={rovingKey === reusableElement.id ? 0 : -1}
                   title="Drag onto a page to insert an instance"
@@ -618,8 +622,9 @@ export function ProjectExplorer({
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
                     if (event.key === 'Enter') onOpenMenu?.(menu.id);
-                    if (event.key === 'F2') beginRename(menu.id, menu.name);
-                    if (event.key === 'Delete') onDeleteMenu?.(menu.id);
+                    const command = shortcuts.match(event.nativeEvent);
+                    if (command === 'edit.rename') beginRename(menu.id, menu.name);
+                    if (command === 'edit.delete') onDeleteMenu?.(menu.id);
                   }}
                 >
                   <Icon name="menu" className="wr-page-icon" />

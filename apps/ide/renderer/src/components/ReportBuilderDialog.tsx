@@ -9,6 +9,7 @@ import {
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import { ReportCanvas, REPORT_COMPONENT_DRAG_TYPE } from './ReportCanvas';
 import { ReportElementInspector } from './ReportElementInspector';
 import { ReportPageSetup } from './ReportPageSetup';
@@ -72,6 +73,7 @@ export function ReportBuilderDialog({
   onClose,
   onSave,
 }: ReportBuilderDialogProps): ReactElement {
+  const shortcuts = useShortcuts();
   const titleId = useId();
   const [initial] = useState(() => initialTemplate(component.props.reportTemplate));
   const [history, setHistory] = useState<ReportHistory>(() => ({
@@ -292,17 +294,17 @@ export function ReportBuilderDialog({
           target instanceof HTMLElement &&
           (target.matches('input,textarea,select') || target.isContentEditable);
         if (editing) return;
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        const command = shortcuts.match(event.nativeEvent);
+        if (command === 'edit.undo') {
           event.preventDefault();
-          if (event.shiftKey) redo();
-          else undo();
-        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+          undo();
+        } else if (command === 'edit.redo' || command === 'edit.redoAlternate') {
           event.preventDefault();
           redo();
-        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        } else if (command === 'edit.delete' || command === 'edit.reportDelete') {
           event.preventDefault();
           remove();
-        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
+        } else if (command === 'edit.duplicate') {
           event.preventDefault();
           duplicate();
         }
@@ -385,7 +387,7 @@ export function ReportBuilderDialog({
             <button
               type="button"
               aria-label="Undo report edit"
-              title="Undo (Ctrl+Z)"
+              title={shortcuts.title('Undo', 'edit.undo')}
               disabled={history.past.length === 0}
               onClick={undo}
             >
@@ -394,7 +396,7 @@ export function ReportBuilderDialog({
             <button
               type="button"
               aria-label="Redo report edit"
-              title="Redo (Ctrl+Shift+Z)"
+              title={shortcuts.title('Redo', shortcuts.map['edit.redoAlternate'] ? 'edit.redoAlternate' : 'edit.redo')}
               disabled={history.future.length === 0}
               onClick={redo}
             >
@@ -403,12 +405,12 @@ export function ReportBuilderDialog({
             <button
               type="button"
               disabled={element === undefined}
-              title="Duplicate (Ctrl+D)"
+              title={shortcuts.title('Duplicate', 'edit.duplicate')}
               onClick={duplicate}
             >
               Duplicate
             </button>
-            <button type="button" disabled={element === undefined} title="Delete" onClick={remove}>
+            <button type="button" disabled={element === undefined} title={shortcuts.title('Delete', 'edit.delete')} onClick={remove}>
               Delete
             </button>
             <span className="wr-report-toolbar-spacer" />

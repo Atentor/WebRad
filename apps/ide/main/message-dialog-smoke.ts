@@ -61,7 +61,7 @@ export async function runMessageDialogInspectorSmoke(
   const id = await evaluate(`${selection}?.getAttribute('title')`);
   if (typeof id !== 'string') throw new Error('Message Dialog has no stable component ID.');
   const tray = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(id)}]`;
-  await click('#wr-inspector-tab-nonvisual');
+  await click('#wr-sidebar-tab-nonvisual');
   await click(tray);
   await ready(`(() => {
     const item = document.querySelector(${JSON.stringify(tray)});
@@ -110,6 +110,7 @@ export async function runMessageDialogInspectorSmoke(
   await click('.wr-delete-components-dialog[open] .wr-confirm-component-delete');
   await ready(`document.querySelector(${JSON.stringify(tray)}) === null`);
   await click('#wr-view-tab-design');
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(root);
   await click('button[role="tab"][aria-label="Properties"]');
   await save();

@@ -1,14 +1,17 @@
 import { shell, type WebContents } from 'electron';
 import { PREVIEW_EXTERNAL_LINK_PATH } from '../shared/preview-external-links';
-import { publishedPreviewUrl } from './preview-server';
+import { isPublishedPreviewUrl } from './preview-server';
 
-export function installPreviewExternalLinks(contents: WebContents, rendererOrigin: string): void {
+export function installPreviewExternalLinks(
+  contents: WebContents,
+  rendererOrigin: string,
+  publicationUrl: string,
+): void {
   contents.on('will-frame-navigate', (event) => {
-    const publicationUrl = publishedPreviewUrl(contents.id);
     const frame = event.frame;
     if (
-      publicationUrl === undefined ||
-      event.isMainFrame ||
+      !event.isMainFrame ||
+      !isPublishedPreviewUrl(publicationUrl) ||
       frame === null ||
       event.initiator !== frame
     ) {
@@ -36,6 +39,10 @@ export function installPreviewExternalLinks(contents: WebContents, rendererOrigi
       target.origin === marker.origin ||
       target.origin === rendererOrigin
     ) {
+      return;
+    }
+    if (request.searchParams.get('download') === '1') {
+      contents.downloadURL(target.href);
       return;
     }
     void shell.openExternal(target.href).catch((error: unknown) => {

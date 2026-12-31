@@ -1,3 +1,4 @@
+import { AssetPicker } from './AssetPicker';
 import { SettingsField } from './SettingsField';
 import {
   getDefaultNativeBundleFormat,
@@ -9,7 +10,7 @@ import {
   type NativeTargetPlatform,
   type ProjectApplicationIcon,
 } from '@webrad/project-model';
-import { useId, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Icon } from './Icon';
 import './native-settings.css';
 
@@ -76,7 +77,6 @@ function NativeImage({
   readonly value: ProjectApplicationIcon | null;
   readonly onChange: (value: ProjectApplicationIcon | null) => void;
 }): ReactElement {
-  const id = useId();
   const [error, setError] = useState<string | null>(null);
   const select = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
@@ -123,22 +123,16 @@ function NativeImage({
           </span>
           <small>SVG or PNG, up to 1 MB. Platform sizes are generated automatically.</small>
           <div className="wr-native-image-actions">
-            <input
-              id={id}
-              type="file"
-              accept="image/png,image/svg+xml,.png,.svg"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                void select(file);
-              }}
-              aria-label={label}
-              className="wr-native-image-input"
-            />
-            <label className="wr-native-image-choose" htmlFor={id}>
+            <AssetPicker
+              formats={['image/png', 'image/svg+xml']}
+              onFile={(file) => void select(file)}
+              fileLabel={label}
+            >
+              <button type="button" className="wr-native-image-choose" aria-label={`Choose ${label}`}>
               <Icon name="upload-cloud" />
               Choose image
-            </label>
+              </button>
+            </AssetPicker>
             {value !== null && (
               <button type="button" aria-label={`Remove ${label}`} onClick={() => onChange(null)}>
                 Remove

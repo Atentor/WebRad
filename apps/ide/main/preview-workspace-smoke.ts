@@ -12,6 +12,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { isPreviewMenuMode } from './menu';
+import { hasRunPreview, previewContents } from './preview-run';
 import { loadProjectFiles } from './project-files';
 
 async function waitForPreviewState(window: BrowserWindow, expression: string): Promise<void> {
@@ -53,13 +54,13 @@ export async function assertPreviewBuildErrorSmoke(
     })()`,
     );
   };
-  await clickPreviewControlSmoke(window, 'button[aria-label="Project Explorer"]');
+  await usePreviewControlSmoke(window, 'button[aria-label="Project Explorer"]');
   const pagesCollapsed = (await window.webContents.executeJavaScript(
     `document.querySelector('.wr-project-tree button[aria-label="Expand Pages"]') !== null`,
     true,
   )) as boolean;
   if (pagesCollapsed)
-    await clickPreviewControlSmoke(window, '.wr-project-tree button[aria-label="Expand Pages"]');
+    await usePreviewControlSmoke(window, '.wr-project-tree button[aria-label="Expand Pages"]');
   await assertDocumentIndicators(null);
   const focusEditor = async (): Promise<void> => {
     await window.webContents.executeJavaScript(
@@ -81,10 +82,10 @@ export async function assertPreviewBuildErrorSmoke(
     "[...document.querySelectorAll('.monaco-editor .view-line')].some(line => line.textContent?.includes('uxPreviewFailure'))",
   );
   await assertDocumentIndicators(entry.id);
-  await clickPreviewControlSmoke(window, 'button[aria-label="Build and run (F9)"]');
+  await usePreviewControlSmoke(window, 'button[aria-label="Build and run (F9)"]');
   await waitForPreviewState(
     window,
-    "document.querySelector('.wr-preview-state')?.textContent?.includes('Preview build failed') === true && document.querySelector('.wr-preview-diagnostics code')?.textContent?.includes('index.ts') === true",
+    "document.querySelector('.wr-preview-state')?.textContent?.includes('Preview build failed') === true && document.querySelector('.wr-preview-diagnostics button code')?.textContent?.includes('index.ts') === true",
   );
   await stopPreviewSmoke(window);
   await waitForPreviewState(
@@ -122,14 +123,16 @@ function nativeMenuMatchesPreviewMode(window: BrowserWindow, preview: boolean): 
   return !window.isMenuBarVisible();
 }
 
-async function clickPreviewControlSmoke(
+async function usePreviewControlSmoke(
   window: BrowserWindow,
   selector: string,
+  drag?: { dx: number; dy: number },
 ): Promise<{ x: number; y: number }> {
   const position: unknown = await window.webContents.executeJavaScript(
     `(() => {
       const button = document.querySelector(${JSON.stringify(selector)});
-      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing Preview control: ' + ${JSON.stringify(selector)});
+      if (!(button instanceof ${drag ? 'HTMLDivElement' : 'HTMLButtonElement'}))
+        throw new Error('Missing Preview control: ' + ${JSON.stringify(selector)});
       const rect = button.getBoundingClientRect();
       const x = Math.round(rect.left + rect.width / 2);
       const y = Math.round(rect.top + rect.height / 2);
@@ -155,9 +158,17 @@ async function clickPreviewControlSmoke(
     button: 'left',
     clickCount: 1,
   });
+  const end = drag ? { x: coordinates.x + drag.dx, y: coordinates.y + drag.dy } : coordinates;
+  if (drag)
+    window.webContents.sendInputEvent({
+      type: 'mouseMove',
+      ...end,
+      button: 'left',
+      modifiers: ['leftbuttondown'],
+    });
   window.webContents.sendInputEvent({
     type: 'mouseUp',
-    ...coordinates,
+    ...end,
     button: 'left',
     clickCount: 1,
   });
@@ -175,19 +186,44 @@ export async function assertPreviewViewportsSmoke(
     value: document.querySelector('[data-webrad-name="EDTNome"] input')?.value
   })`;
   const initialState: unknown = await frame.executeJavaScript(stateExpression, true);
-  const desktopWidth: unknown = await window.webContents.executeJavaScript('innerWidth', true);
+  const desktopWidth: unknown = await window.webContents.executeJavaScript(
+    "document.querySelector('.wr-preview-viewport')?.clientWidth",
+    true,
+  );
   if (typeof initialState !== 'string' || typeof desktopWidth !== 'number')
     throw new Error('Missing initial Preview viewport state.');
   const deadline = Date.now() + 10000;
-  for (const [label, name, width] of [
-    ['Tablet', 'tablet', 768],
-    ['Mobile', 'mobile', 390],
-    ['Desktop', 'desktop', desktopWidth],
+  for (const [label, name, width, height] of [
+    ['Tablet', 'tablet', 768, null],
+    ['Mobile', 'mobile', 390, null],
+    ['Custom', 'custom', 520, 420],
+    ['Drag', 'custom', 620, 380],
+    ['Swap', 'custom', 380, 620],
+    ['Desktop', 'desktop', desktopWidth, null],
   ] as const) {
-    await clickPreviewControlSmoke(
-      window,
-      '.wr-preview-viewports button[aria-label="' + label + '"]',
-    );
+    if (label === 'Custom') {
+      for (const [axis, value] of [['width', width], ['height', height]] as const) {
+        await window.webContents.executeJavaScript(
+          `document.querySelector('input[aria-label="Preview ${axis} in pixels"]').focus()`,
+          true,
+        );
+        await window.webContents.insertText(String(value));
+        window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+        window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+      }
+    } else if (label === 'Drag') {
+      await usePreviewControlSmoke(window, '.wr-preview-handle[data-edge="bottom-right"]', {
+        dx: 50,
+        dy: -40,
+      });
+    } else if (label === 'Swap') {
+      await usePreviewControlSmoke(window, 'button[aria-label="Swap preview width and height"]');
+    } else {
+      await usePreviewControlSmoke(
+        window,
+        '.wr-preview-viewports button[aria-label="' + label + '"]',
+      );
+    }
     let geometry: unknown;
     let application: unknown;
     for (;;) {
@@ -195,19 +231,24 @@ export async function assertPreviewViewportsSmoke(
         `(() => {
           const content = document.querySelector('.wr-preview-content');
           const viewport = document.querySelector('.wr-preview-viewport');
-          const frame = viewport?.querySelector('iframe');
+          const frame = viewport?.matches('[data-preview-url]') ? viewport : null;
           const selected = [...document.querySelectorAll('.wr-preview-viewports [aria-pressed="true"]')];
           if (!(content instanceof HTMLElement) || !(viewport instanceof HTMLElement) || !frame) return false;
           const rect = frame.getBoundingClientRect();
           return viewport.dataset.viewport === ${JSON.stringify(name)} &&
-            selected.length === 1 && selected[0].getAttribute('aria-label') === ${JSON.stringify(label)} &&
+            document.querySelector('.wr-preview-size input')?.value === String(${width}) &&
+            document.querySelector('input[aria-label="Preview height in pixels"]')?.value === String(Math.round(rect.height)) &&
+            document.querySelector('button[aria-label="Copy preview route"]') !== null &&
+            (${name === 'custom'} ? selected.length === 0 :
+              selected.length === 1 && selected[0].getAttribute('aria-label') === ${JSON.stringify(label)}) &&
             Math.abs(rect.width - ${width}) <= 1 &&
-            Math.abs(rect.left - content.getBoundingClientRect().left - Math.max(0, (content.clientWidth - ${width}) / 2)) <= 1;
+            Math.abs(rect.left - content.getBoundingClientRect().left - Math.max(14, (content.clientWidth - ${width}) / 2)) <= 1;
         })()`,
         true,
       );
       application = await frame.executeJavaScript(
         `innerWidth === ${width} &&
+          ${height === null ? 'true' : `innerHeight === ${height}`} &&
           matchMedia('(max-width: 600px)').matches === ${width <= 600} &&
           (${stateExpression}) === ${JSON.stringify(initialState)}`,
         true,
@@ -216,7 +257,7 @@ export async function assertPreviewViewportsSmoke(
       if (Date.now() >= deadline)
         throw new Error(
           'Preview viewport did not preserve geometry, media queries or application state: ' +
-            JSON.stringify({ name, width, geometry, application }),
+            JSON.stringify({ label, width, height, geometry, application }),
         );
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -333,9 +374,9 @@ export async function assertPreviewBrowserActionsSmoke(
   window: BrowserWindow,
   frame: WebFrameMain,
 ): Promise<void> {
-  const contents = window.webContents;
+  const contents = previewContents(window);
   const initialUrl = frame.url;
-  const ideUrl = contents.getURL();
+  const ideUrl = window.webContents.getURL();
   const blobContent = 'Blob downloaded from the compiled WebRAD Preview.\n';
   await assertPreviewDownloadSmoke(
     contents,
@@ -380,7 +421,7 @@ export async function assertPreviewBrowserActionsSmoke(
       server.closeAllConnections();
     });
   }
-  if (frame.url !== initialUrl || contents.getURL() !== ideUrl) {
+  if (frame.url !== initialUrl || window.webContents.getURL() !== ideUrl) {
     throw new Error('Preview download changed the active page.');
   }
 
@@ -419,7 +460,7 @@ export async function assertPreviewBrowserActionsSmoke(
         opened.length !== index + 1 ||
         opened[index] !== url ||
         frame.url !== initialUrl ||
-        contents.getURL() !== ideUrl
+        window.webContents.getURL() !== ideUrl
       ) {
         throw new Error(
           `Preview navigation changed the active page or opened an unexpected destination: ${JSON.stringify(opened)}`,
@@ -431,9 +472,9 @@ export async function assertPreviewBrowserActionsSmoke(
   }
 }
 
-/** Stop through the visible control, including when focus belongs to the application iframe. */
+/** Stop through the visible control, including when the native application owns focus. */
 export async function stopPreviewSmoke(window: BrowserWindow): Promise<void> {
-  const coordinates = await clickPreviewControlSmoke(window, 'button[aria-label="Stop preview"]');
+  const coordinates = await usePreviewControlSmoke(window, 'button[aria-label="Stop preview"]');
   const deadline = Date.now() + 15000;
   for (;;) {
     if (
@@ -443,11 +484,11 @@ export async function stopPreviewSmoke(window: BrowserWindow): Promise<void> {
           return host instanceof HTMLElement && getComputedStyle(host).visibility === 'visible' && !host.inert &&
             host.getBoundingClientRect().width > 0 &&
             document.querySelector('.wr-preview-workspace') === null &&
-            document.querySelector('iframe[title="WebRAD application preview"]') === null;
+            document.querySelector('[data-preview-url]') === null;
         })()`,
         true,
       )) === true &&
-      nativeMenuMatchesPreviewMode(window, false)
+      nativeMenuMatchesPreviewMode(window, false) && !hasRunPreview(window)
     )
       return;
     if (Date.now() >= deadline) {
@@ -461,7 +502,7 @@ export async function stopPreviewSmoke(window: BrowserWindow): Promise<void> {
               width: host.getBoundingClientRect().width
             } : null,
             preview: document.querySelector('.wr-preview-workspace') !== null,
-            frame: document.querySelector('iframe[title="WebRAD application preview"]') !== null,
+            frame: document.querySelector('[data-preview-url]') !== null,
             focus: document.activeElement?.outerHTML?.slice(0, 500),
             stop: stop?.getBoundingClientRect().toJSON(),
             viewport: { width: innerWidth, height: innerHeight }
@@ -485,7 +526,7 @@ export async function stopPreviewSmoke(window: BrowserWindow): Promise<void> {
   }
 }
 
-export async function assertExclusivePreviewSmoke(window: BrowserWindow): Promise<void> {
+export async function assertModalPreviewSmoke(window: BrowserWindow): Promise<void> {
   if (!nativeMenuMatchesPreviewMode(window, true))
     throw new Error('The native IDE menu is visible during Preview.');
   const before: unknown = await window.webContents.executeJavaScript(
@@ -498,27 +539,35 @@ export async function assertExclusivePreviewSmoke(window: BrowserWindow): Promis
     `(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F12', bubbles: true, cancelable: true }));
       const host = document.querySelector('.wr-ide-modal-host');
-      const frame = document.querySelector('iframe[title="WebRAD application preview"]');
+      const frame = document.querySelector('.wr-preview-viewport[data-preview-url]');
       const stop = document.querySelector('button[aria-label="Stop preview"]');
       const address = document.querySelector('input[aria-label="Preview URL"]');
       const titlebar = document.querySelector('.wr-window-titlebar');
-      if (!(host instanceof HTMLElement) || !(frame instanceof HTMLIFrameElement) ||
+      if (!(host instanceof HTMLElement) || !(frame instanceof HTMLElement) || frame.querySelector('iframe') ||
           !(stop instanceof HTMLButtonElement) || !(address instanceof HTMLInputElement)) return false;
       const rect = frame.getBoundingClientRect();
-      return getComputedStyle(host).visibility === 'hidden' && host.inert && host.getAttribute('aria-hidden') === 'true' &&
+      const dialog = frame.closest('dialog.wr-preview-workspace[open][data-mode="preview"]');
+      const modal = dialog?.getBoundingClientRect();
+      const toolbar = dialog?.querySelector('.wr-preview-toolbar')?.getBoundingClientRect();
+      return dialog?.matches(':modal') && modal && toolbar &&
+        getComputedStyle(host).visibility === 'visible' && host.inert && host.getAttribute('aria-hidden') === 'true' &&
         host.getBoundingClientRect().width > 0 &&
-        Math.abs(rect.left) <= 1 && Math.abs(rect.width - innerWidth) <= 1 &&
-        Math.abs(rect.bottom - innerHeight) <= 1 && Math.abs(rect.top - 74) <= 1 &&
+        modal.left > 0 && modal.top > 32 && modal.right < innerWidth && modal.bottom < innerHeight &&
+        Math.abs(modal.left + modal.right - innerWidth) <= 1 &&
+        Math.abs(modal.top + modal.bottom - innerHeight - 32) <= 1 &&
+        Math.abs(rect.left - modal.left - 15) <= 1 && Math.abs(rect.width - dialog.clientWidth + 28) <= 1 &&
+        Math.abs(rect.bottom - modal.bottom + 15) <= 1 && Math.abs(rect.top - toolbar.bottom) <= 1 &&
+        toolbar.height === 42 &&
         titlebar instanceof HTMLElement && titlebar.getBoundingClientRect().height === 32 &&
         titlebar.querySelector('.wr-window-menu') === null &&
         stop.getBoundingClientRect().width > 0 &&
         address.readOnly && address.value === '/index' && address.title === '/index' &&
         address.getBoundingClientRect().width > 0 &&
-        document.querySelector('[role="dialog"]') === null &&
+        document.querySelectorAll('dialog:modal').length === 1 &&
         document.querySelector('.wr-view-tabs [aria-selected="true"]')?.getAttribute('aria-label') === ${JSON.stringify(before)};
     })()`,
     true,
   );
   if (evidence !== true)
-    throw new Error('Preview is not exclusive, does not fill the window, or allows IDE commands.');
+    throw new Error('Preview did not open in a centered modal or allowed background IDE commands.');
 }

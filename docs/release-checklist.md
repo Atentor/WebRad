@@ -1,5 +1,39 @@
 # Release checklist for agents and maintainers
 
+## Monaco Find and Replace
+
+Both Electron runners require `renderer Monaco Find tooltip passed: visible above the editor, aligned replacement controls`.
+Hover the Replace toggle, expand the second row and check the field edges
+and alignment of both action columns before dismissing Find.
+
+## Find in Project
+
+Both Electron runners require `renderer project search passed: regex, Designer selection, event and Monaco range, single menu and user content, centered dialog`.
+Open the single native Search command. Match the HelloWebRad button with a
+regular expression that also includes a registry type, an event key and a
+property key. Only the component name should appear. Press Enter and check the selection in the tree, canvas
+and Inspector. Reopen with Ctrl+Shift+F (Command+Shift+F on macOS), confirm
+the query is restored, find its click handler in Handlers and Code, then open
+the TypeScript result and check the focused Monaco selection.
+
+## IDE font preferences
+
+Both Electron runners require `renderer font preferences passed: bundled Roboto Variable, preview, separate IDE and Monaco sizes, title bar menu fonts where supported, profile and reset`.
+After checking the original bundled typeface and TypeScript highlighting,
+open Preferences > Fonts. Keep the workbench unchanged while editing the
+samples. Save Inter at 14 px and Monaco at 16 px, check both rendered sizes
+and read the isolated profile. Restore defaults before continuing with
+the existing editor interactions.
+
+## Keyboard shortcuts
+
+Both Electron runners require `renderer keyboard shortcuts passed: conflict, rebind, reopen and reset`.
+The title bar ends with Tools, Preferences and Help. Keep the Help submenu click
+and dismissal checks. Open Preferences > Keyboard Shortcuts through the
+title bar dropdown (native menu on macOS), record F9 to reveal the Preview conflict, then use F7 to
+reopen the saved dialog. Reset the assignment and save before continuing.
+Use the isolated smoke profile for this workflow.
+
 ## Compact Styles workspace
 
 Both standard Electron runners require `renderer Styles compact layout passed:`.
@@ -33,11 +67,19 @@ Aurora Data page to move through records inside a group and return to the first.
 The IDE icon audit also checks the custom record navigator SVG's metadata,
 shape, and stroke. Other component glyphs use the existing Lucide checks.
 
+## Project asset picker
+
+Both Electron runners require `renderer project asset picker passed:`. Click Logo
+image in the Menu editor, search for an absent image and close the picker.
+The Menu editor must remain open. Reopen the picker and confirm that editing
+the source leaves the logo unchanged until Apply.
+
 ## Menu reserved page space
 
 Both standard Electron runners require `renderer Menu reserved page space passed:`.
-The Menu smoke enables the option in the configurator and checks the Designer
-page offset and the compiled F9 offset while expanded, collapsed and restored.
+The Menu smoke enables the option in the configurator and checks that the page stays
+in place at full width in the Designer and compiled F9. The content inset follows
+the expanded, collapsed and restored Menu.
 
 ## Floating Menu
 
@@ -137,6 +179,48 @@ separate Tablet horizontal scrolling and Designer tree selection evidence.
 Use Electron's `leftbuttondown` modifier for the drag movement. The mixed-case
 spelling caused TS2820 on all six targets after `v0.0.43`.
 [First failed release verification](https://github.com/Atentor/WebRad/actions/runs/45915873527)
+
+## Preview toolbar
+
+F9 and F5 use a native project browser partition. This replaces the earlier
+outer iframe and child-target focus procedure for compiled applications.
+Both runners require `renderer Preview isolation passed: native project partition,`
+and `renderer Packages Debug passed: shared F9 storage,`. Keep the F9 localStorage
+handoff to F5, separate IDE session, native application keyboard and pointer
+events, focus emulation and view disposal on Stop. Nested HTML component frames
+and the standalone RestGO iframe CORS fixture retain their own coverage.
+
+Both runners require `renderer modal Preview and Stop passed:`. Verify one
+centered dialog, a visible inert workbench behind it, the 42 px toolbar,
+blocked editing commands, native Stop and restoration of Code. Desktop fills
+the available space between the resize handles. The development debugger workflow requires
+`renderer debugger menu and controls passed: shared Preview modal and breakpoint handoff`.
+It exercises the embedded debugger target, the modal Stop button while running
+and the Debug panel after a breakpoint. Keep source navigation, restart,
+publication revocation and package debugger coverage.
+
+Both runners require `renderer Preview viewports passed: live dimensions, corner drag and rotation,`.
+Switch from Tablet to Mobile, enter 520 × 420, drag the lower right corner
+to 620 × 380, swap dimensions to 380 × 620 and return to Desktop.
+Check the dimensions against the frame, the active preset, the route copy control,
+media queries and preservation of application state. Build failures expose
+selectable diagnostics. Keep the Stop recovery and source restoration checks.
+
+## Builder and Responsive navigation
+
+Both runners require `renderer Builder sidebar passed:`. Use the horizontal
+divider's Down and Enter keys to resize the tree and restore an even split.
+The canvas must stay in place. Collapse the tree, search for `weblabel LBLNome`
+and require one match plus the parent path. Clear the search and check that
+the tree is still folded. Repeat with collapsed palette categories and
+`containers webpanel`. Enter focuses the Panel result without inserting it.
+After selecting LBLNome, collapse the tree and locate the selection again.
+The reparent interaction below uses **Insert Group** to create the empty Group.
+
+The existing `renderer responsive viewport passed:` evidence covers keyboard
+navigation between Builder and Responsive, the marked preset and widths,
+fixed page sizing after a window resize and **Edit page layout** moving from
+Interaction to the root's **Container layout** field in Visual.
 
 ## Element Tree reordering
 
@@ -720,7 +804,7 @@ indicator assertions remain. This updated interaction has not been executed.
 The Electron shell smoke requires `renderer compact title bar passed: 32px, native
 controls clearance, menu and keyboard access` in both runners. It checks the single
 title row, drag/no-drag regions, clearance for native controls, Alt/heading keyboard
-navigation and native submenu opening/dismissal from a real renderer click.
+navigation and styled submenu opening/dismissal from a real renderer click.
 Preview evidence requires the 32px caption above its existing 42px toolbar, hidden
 IDE menu headings, and the application frame filling the remaining height. The
 existing full-window screenshot evidence includes the caption. These updated
@@ -734,20 +818,26 @@ and the selected tab's background and bottom border matching the editor surface.
 Both runners now require the navigation evidence marker. These checks have not
 been run; rendered appearance remains unverified.
 
-Pages and reusable definitions include **Nonvisual Components** beside **Visual**
-and **Interaction** in the right Inspector. The navigation smoke uses End to open
-the list and Home to return to Visual. It verifies that Design stays selected
+Both runners require `renderer document view navigation passed: Nonvisual in the left sidebar`.
+Pages and reusable definitions include **Nonvisual** beside **Builder** and
+**Responsive**. From Builder, End opens the list and Home returns to Builder.
+Project Explorer opens from the activity bar. The smoke checks that Design stays selected
 and the canvas keeps its bounds. The document header displays Design and Code
 with matching dirty indicators. The Output dock smoke checks that the canvas
 fills the editor above the dock. The File Download smoke drops a component into
-the right tab, opens Interaction, and returns to the list to select it. The
+the left tab, opens Interaction, and returns to the list to select it. The
 delete icon, Edit menu, and Delete key open the same
-confirmation. The smoke verifies aligned content, buttons at least 34 px high,
+confirmation. Return to Builder to select the page, then reopen
+Nonvisual Components before deleting the unselected File Download. The smoke
+verifies aligned content, buttons at least 34 px high,
 a shadow-free modal, Cancel focus, focus restoration, cancellation with both
 Cancel and Escape, and removal after confirmation. The API Client smoke renames
 the GraphQL Client to verify sorting by instance name. It checks case-insensitive
-search, the empty state, and clearing the field, alongside its icon and tester
-checks. The Popup smoke checks that its selected list entry
+name search, combined type and name search, the result count, Enter to focus
+and select the match, the empty state and clearing the field. The row's
+properties action must select the GraphQL
+Client and focus the Properties tab. Keep the icon and tester checks.
+The Popup smoke checks that its selected list entry
 and floating editor are visible together. The existing markers remain required.
 These interactions have not been run.
 
@@ -1317,10 +1407,15 @@ request, settings and response sections, readable controls and bounded layout at
 desktop and notebook widths, and captures the populated response fields. This
 updated UX evidence has not been executed for the API Client polish.
 
-Both runners require `renderer Inspector visual polish passed:`. The existing
-keyboard Interaction flow checks the shared Visual and Interaction typography,
-28 px editors and horizontal layout before creating the typed handler. This
-evidence has not been executed for the Inspector polish.
+Both runners require `renderer Inspector visual polish passed: readable rows, bounded layout, paired dimensions, sections, descriptions, search and handler actions`.
+Keep the shared Visual and Interaction typography, 28 px editors and horizontal
+containment checks. Name and Style share a section. Width and Height share a
+line at 330 px and above. Collapse all, search for Width, clear the search and
+verify that the section is collapsed again. Expand all and toggle descriptions.
+In Interaction, filter to OnKeyDown and clear the search. Create the typed
+handler with its row action and check that it changes to Open. The empty handler
+cleanup flow still uses double-click and checks that Bound shows the working
+event after Save. The updated interactions await execution.
 
 Both runners require `renderer API Client authorization passed:`,
 `renderer API Client response refresh passed:` and
@@ -2035,7 +2130,7 @@ and `:focus-within`, as in Icons smoke. A stored activeElement is insufficient.
 Record document/pseudoclass focus, inner/outer outlines, viewport, and before/after
 rectangles. Preserve the 2 px outer ring, zero inner outline, 0.5 px tolerance,
 and blur cleanup. Both runners require
-`renderer Menu search focus passed: focused Preview iframe,`.
+`renderer Menu search focus passed: focused native Preview,`.
 Serialize error message/stack inside the frame before crossing Electron, including
 non-Error thrown values. Hosted confirmation of the local correction remains
 pending; do not change CSS merely to accommodate an unfocused smoke.

@@ -50,6 +50,9 @@ export type DebugAction =
   'pause' | 'resume' | 'stepOver' | 'stepInto' | 'stepOut' | 'stop' | 'restart';
 
 export interface DebugState {
+  readonly previewPath?: string;
+  /** Older Electron processes only understand horizontal clipping. */
+  readonly previewBoundsVersion?: 2;
   readonly sessionId: string | null;
   readonly status: 'idle' | 'starting' | 'running' | 'paused' | 'stopped' | 'error';
   readonly frames: readonly DebugFrame[];
@@ -78,7 +81,33 @@ export interface DebugEvaluation {
   readonly error?: string;
 }
 
+/** Original viewport protocol. The visible height is the application height. */
+export interface DebugPreviewBoundsV1 {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scrollLeft: number;
+  readonly viewportWidth: number;
+}
+
+/** Visible portion of the application and its offset within the full viewport, in CSS pixels. */
+export interface DebugPreviewBounds extends DebugPreviewBoundsV1 {
+  readonly scrollTop: number;
+  readonly viewportHeight: number;
+}
+
+export type PreviewEvent =
+  | { readonly sessionId: string; readonly path: string }
+  | { readonly sessionId: string; readonly error: string };
+
 export interface DebugBridge {
+  subscribePreview(listener: (event: PreviewEvent) => void): () => void;
+  setPreviewBounds(
+    sessionId: string,
+    bounds: DebugPreviewBoundsV1 | DebugPreviewBounds | null,
+    release?: boolean,
+  ): Promise<void>;
   start(request: DebugStartRequest): Promise<DebugStartResponse>;
   command(action: DebugAction): Promise<DebugState>;
   getState(): Promise<DebugState>;

@@ -80,20 +80,25 @@ password and `auth.confirmPasswordReset({ token, password })`.
 
 ### Preview session persistence
 
-With **Persist session** enabled and storage set to **local**, F9 Preview keeps
-the application login across IDE restarts even though its loopback HTTP port and
-publication token change. The main process stores only SDK credential metadata,
+With **Persist session** enabled and storage set to **local**, F9 Preview and
+F5 Debug share the application login for the same project. After signing in,
+stop the current mode and start the other to restore the session. Restarting
+Debug also restores the latest saved session. With secure OS storage the login
+survives IDE restarts even when the loopback HTTP port and publication token
+change. The main process stores only SDK credential metadata,
 encrypted with the operating system's secure storage, under the WebRAD user
 profile. Entries are isolated by canonical project directory, project ID, RestGO
 server and storage key. They are never written to `.wrproj`, project files or
 exported application assets, and are separate from IDE administrative credentials.
 
-The Preview receives a temporary capability for its own session through its
-existing loopback server. The browser SDK uses a storage adapter; no Electron,
-Node.js or general IDE API is exposed to the generated application. Stop, a new
-publication or closing the IDE revokes that capability while keeping the saved
-session. Successful logout removes the saved credentials, and SDK restoration
-still validates them with RestGO before trusting an identity.
+Each publication receives a temporary capability for the project's session
+through the existing loopback server. The browser SDK uses a storage adapter.
+The generated application has no Electron, Node.js or general IDE API access.
+Switching modes revokes the previous capability and keeps the saved session.
+Successful logout in either mode removes the shared credentials. The SDK
+validates restored sessions with RestGO before trusting an identity. Preview
+and Debug also share the project's in-memory browser partition while WebRAD
+is open. Session storage and page variables start fresh on each launch.
 
 Storage **session**, **memory**, or disabled persistence retains its existing
 behavior. If secure OS encryption is unavailable (including Linux `basic_text`),

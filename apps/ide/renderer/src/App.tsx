@@ -3,6 +3,15 @@ import { useUpdates } from './use-updates';
 import { UpdateIndicator, UpdateInstallingDialog } from './components/UpdateIndicator';
 import { ProjectAssetPreview } from './components/ProjectAssetPreview';
 import { AboutDialog } from './components/AboutDialog';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { ProjectSearchDialog, type ProjectSearchState } from './components/ProjectSearchDialog';
+import { sourceKey } from './project-documents';
+import type { SearchMatch } from './project-search';
+import { FontsDialog } from './components/FontsDialog';
+import { EditorFontContext, useFontPreferences } from './font-preferences';
+import { defaultFonts, type FontPreferences } from '../../shared/font-preferences';
+import { ShortcutContext } from './shortcuts';
+import { defaultShortcuts, isEditShortcut, shortcutForKey } from '../../shared/shortcuts';
 import { DeployDialog } from './components/DeployDialog';
 import { useDeploy } from './use-deploy';
 import { useProjectPackages } from './use-project-packages';
@@ -16,7 +25,7 @@ import { CodexPanel } from './components/CodexPanel';
 import { CodexProposalPreview } from './components/CodexProposalPreview';
 import type { CodexProposal } from '../../shared/codex-contracts';
 import { useCodex } from './state/useCodex';
-import { DesignerSidebar, type DesignerSidebarMode } from './components/DesignerSidebar';
+import { DesignerSidebar, NONVISUAL_TAB_ID, type DesignerSidebarMode } from './components/DesignerSidebar';
 import { ElementTree } from './components/ElementTree';
 import {
   AddComponentCommand,
@@ -156,7 +165,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { IdeShell } from './components/IdeShell';
 import { WindowTitleBar } from './components/WindowTitleBar';
 import { NewProjectDialog } from './components/NewProjectDialog';
-import { NONVISUAL_INSPECTOR_TAB_ID, ObjectInspector } from './components/ObjectInspector';
+import { ObjectInspector, type InspectorTarget } from './components/ObjectInspector';
 import { PreviewWorkspace } from './components/PreviewWorkspace';
 import { ProjectExplorer } from './components/ProjectExplorer';
 import { normalizeHistoryDocument } from './state/project-history';
@@ -196,11 +205,6 @@ const STYLES_DOCUMENT_ID = 'webrad:project-styles';
 const RESTGO_DOCUMENT_ID = 'webrad:restgo';
 
 type ActiveWorkspace = 'page' | 'styles' | 'restgo';
-
-function sourceKey(page: PageModel, kind: 'page' | 'reusable' | 'menu'): string {
-  if (kind === 'menu') return menuSourcePath(page);
-  return kind === 'reusable' ? `reusables/${page.name}.ts` : `pages/${page.name}.ts`;
-}
 
 function createUserSource(page: PageModel, kind: 'page' | 'reusable' | 'menu'): string {
   if (kind === 'menu') return createUserMenuSource(page);
@@ -285,7 +289,7 @@ function graphQLBinding(component: ComponentNode):
   return undefined;
 }
 
-export function App(): ReactElement {
+export function App({ initialFonts = defaultFonts }: { initialFonts?: FontPreferences }): ReactElement {
   const projectController = useMemo(() => new ProjectController(window.webrad), []);
   const updates = useUpdates(projectController);
   const checkForUpdates = updates.check;
@@ -319,7 +323,8 @@ export function App(): ReactElement {
 
   const [activeWorkspace, setActiveWorkspace] = useState<ActiveWorkspace>('page');
   const [activeView, setActiveView] = useState<ViewMode>('design');
-  const [nonvisualPanelPageId, setNonvisualPanelPageId] = useState<string | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<InspectorTarget | null>(null);
+  const [pageLayoutTarget, setPageLayoutTarget] = useState<string | null>(null);
   const [componentDeletion, setComponentDeletion] = useState<{
     readonly pageId: string;
     readonly components: readonly Pick<ComponentNode, 'id' | 'name'>[];
@@ -347,6 +352,27 @@ export function App(): ReactElement {
   const [compiledStylesCss, setCompiledStylesCss] = useState('');
   const [building, setBuilding] = useState(false);
   const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [previousSearch, setPreviousSearch] = useState<ProjectSearchState>();
+  const [fontsOpen, setFontsOpen] = useState(false);
+  const { fonts, setFonts } = useFontPreferences(initialFonts);
+  const [shortcuts, setShortcuts] = useState(defaultShortcuts);
+
+  useEffect(() => {
+    let active = true;
+    void window.webrad.commands
+      .loadShortcuts()
+      .then((saved) => {
+        if (active) setShortcuts(saved);
+      })
+      .catch((error: unknown) => {
+        console.error('[IDE] Could not load keyboard shortcuts.', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [newProjectDialogOpen, setNewProjectDialogOpen] = useState(false);
   const [addDocumentDialogKind, setAddDocumentDialogKind] = useState<AddDocumentKind | null>(null);
   const [menuPlacementTarget, setMenuPlacementTarget] = useState<{
@@ -622,12 +648,6 @@ export function App(): ReactElement {
     [addOutput],
   );
 
-  useEffect(() => {
-    void window.webrad.lifecycle.setPreviewMode(previewActive).catch((error: unknown) => {
-      reportError(error, 'IPC');
-    });
-  }, [previewActive, reportError]);
-
   const activateProjectSession = useCallback(
     (session: ProjectSession): void => {
       const initialTheme = session.project.settings.themes.initialMode;
@@ -643,6 +663,8 @@ export function App(): ReactElement {
       setSelectedPaletteType(null);
       releaseMonacoWorkspace();
       const initialPageId = session.project.entryPage || session.project.pages[0]?.id || null;
+      setSearchOpen(false);
+      setPreviousSearch(undefined);
       setOpenPageIds(initialPageId ? [initialPageId] : []);
       setActivePageId(initialPageId);
       setStylesOpen(false);
@@ -652,7 +674,6 @@ export function App(): ReactElement {
 
       setActiveWorkspace('page');
       setActiveView('design');
-      setNonvisualPanelPageId(null);
       selectionManager.clear();
       designerController.clear();
       setPreviewUrl(null);
@@ -772,7 +793,7 @@ export function App(): ReactElement {
       setActivePageId(pageId);
       setActiveWorkspace('page');
       setActiveView(project?.sourceFiles?.some((file) => file.id === pageId) ? 'code' : 'design');
-      setNonvisualPanelPageId(null);
+      setSidebarMode((mode) => mode === 'nonvisual' ? 'builder' : mode);
       setSelectedPaletteType(null);
       selectionManager.clear();
     },
@@ -872,10 +893,12 @@ export function App(): ReactElement {
         setSelectedPaletteType(null);
         selectionManager.selectSingle(node.id);
         if (openInDesigner) setActiveView('design');
-        setNonvisualPanelPageId(!appearsOnCanvas && !openInDesigner ? activePage.id : null);
         if (!appearsOnCanvas && !openInDesigner) {
+          setSidebarMode('nonvisual');
           setVisiblePanels((current) => ({ ...current, inspector: true }));
           setCodexOpen(false);
+        } else {
+          setSidebarMode((mode) => mode === 'nonvisual' ? 'builder' : mode);
         }
         addOutput('DESIGNER', `Added ${node.name}.`);
       } catch (error) {
@@ -1104,7 +1127,7 @@ export function App(): ReactElement {
     deleteReturnFocusRef.current = null;
     window.requestAnimationFrame(() => {
       if (returnFocus?.isConnected && returnFocus !== document.body) returnFocus.focus();
-      else document.getElementById(NONVISUAL_INSPECTOR_TAB_ID)?.focus();
+      else document.getElementById(NONVISUAL_TAB_ID)?.focus();
     });
   };
 
@@ -2135,6 +2158,8 @@ export function App(): ReactElement {
     try {
       if (!(await prepareToReplaceProject())) return;
       projectController.close();
+      setSearchOpen(false);
+      setPreviousSearch(undefined);
       setMenuConfiguratorComponentId(null);
       setLoginConfiguratorComponentId(null);
       releaseMonacoWorkspace();
@@ -2443,9 +2468,13 @@ export function App(): ReactElement {
     setVisiblePanels((current) => ({ ...current, output: true }));
     setBottomPanelTab('debug');
   }, []);
+  const [reviewDebugFailure, setReviewDebugFailure] = useState(false);
   const acceptDebugDiagnostics = useCallback((diagnostics: readonly BuildDiagnostic[]): void => {
     setBuildDiagnostics(diagnostics);
-    if (diagnostics.some((item) => item.category === 'error')) setBottomPanelTab('problems');
+    if (diagnostics.some((item) => item.category === 'error')) {
+      setBottomPanelTab('problems');
+      setReviewDebugFailure(true);
+    }
   }, []);
   const debuggerSession = useDebugger({
     controller: projectController,
@@ -2545,6 +2574,9 @@ export function App(): ReactElement {
     updates.state.status === 'installing' ||
     componentDeletion !== null ||
     aboutDialogOpen ||
+    searchOpen ||
+    shortcutsOpen ||
+    fontsOpen ||
     parametersPage !== null ||
     newProjectDialogOpen ||
     addDocumentDialogKind !== null ||
@@ -2565,6 +2597,35 @@ export function App(): ReactElement {
     comboBoxConfiguratorComponent !== null ||
     chartsConfiguratorComponent !== null ||
     codexPreview !== null;
+
+  const debugPreview = !previewActive && (debugActive || debugBusy || reviewDebugFailure);
+  const previewVisible =
+    !modalOpen && (previewActive || (debugPreview && debugState.status !== 'paused'));
+  const previewError = useCallback(
+    (error: unknown) => {
+      reportError(error, 'IPC');
+      if (previewActiveRef.current) setPreviewUrl(null);
+      else void debugCommand('stop');
+    },
+    [debugCommand, reportError],
+  );
+  useEffect(() => {
+    void window.webrad.lifecycle.setPreviewMode(previewVisible).catch((error: unknown) => {
+      reportError(error, 'IPC');
+    });
+  }, [previewVisible, reportError]);
+
+  const releasePreview = useCallback((url: string) => {
+    const id = new URL(url).pathname.split('/')[1];
+    if (!id) return;
+    void window.webrad.debugger.setPreviewBounds(id, null, true).catch((error: unknown) => {
+      reportError(error, 'IPC');
+    });
+  }, [reportError]);
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => releasePreview(previewUrl);
+  }, [previewUrl, releasePreview]);
 
   const stopPreview = useCallback((): void => {
     previewActiveRef.current = false;
@@ -2634,11 +2695,14 @@ export function App(): ReactElement {
         latest.rootPath !== buildRootPath ||
         latest.revision !== buildRevision
       ) {
+        if (result.previewUrl) releasePreview(result.previewUrl);
         addOutput('COMPILER', 'Ignored an outdated build result after the project changed.');
         return;
       }
       setBuildDiagnostics(result.diagnostics);
       if (result.success && result.previewUrl) {
+        if (!window.webrad.debugger.subscribePreview)
+          throw new Error('Restart WebRAD to load the native Preview.');
         setPreviewUrl(result.previewUrl);
         addOutput('COMPILER', `Build completed in ${result.outputDirectory ?? 'dist'}.`);
       } else {
@@ -2668,6 +2732,7 @@ export function App(): ReactElement {
   }, [
     addOutput,
     projectController,
+    releasePreview,
     reportError,
     building,
     debugBusy,
@@ -2679,8 +2744,8 @@ export function App(): ReactElement {
   const executeCommand = useCallback(
     (command: IdeCommand, target?: 'designer'): void => {
       if (command === 'file.reviewPendingChanges') {
-        if (previewActiveRef.current) {
-          document.querySelector<HTMLButtonElement>('button[aria-label="Stop preview"]')?.focus();
+        if (previewVisible || previewActiveRef.current) {
+          document.querySelector<HTMLButtonElement>('.wr-preview-stop')?.focus();
           return;
         }
         const pendingField = document.querySelector<HTMLElement>(
@@ -2703,8 +2768,18 @@ export function App(): ReactElement {
         else openRestGo();
         return;
       }
-      // Native menu commands must not reach the hidden authoring workspace.
+      // Native accelerators can bypass the modal's inert authoring surface.
       if (previewActiveRef.current && command !== 'run.stop' && command !== 'file.exit') return;
+      if (debugPreview && previewVisible && command !== 'file.exit') {
+        if (command === 'debug.stop' || command === 'run.stop') {
+          setReviewDebugFailure(false);
+          if (debugActive || debugBusy) void debugCommand('stop');
+        } else if (debugState.status === 'running') {
+          if (command === 'debug.pause') void debugCommand('pause');
+          if (command === 'debug.restart') void debugCommand('restart');
+        }
+        return;
+      }
       if (document.querySelector('[data-package-definition-dialog]') !== null) return;
       // Native menu accelerators bypass the inert workbench and DOM event propagation.
       if (
@@ -2724,7 +2799,7 @@ export function App(): ReactElement {
       if (target !== 'designer' && command.startsWith('edit.')) {
         const focusedElement = document.activeElement;
         const nonvisualFocused = Boolean(
-          focusedElement?.closest(`.wr-inspector-nonvisual, #${NONVISUAL_INSPECTOR_TAB_ID}`),
+          focusedElement?.closest(`.wr-nonvisual-components, #${NONVISUAL_TAB_ID}`),
         );
         const editTarget = editCommandTarget(
           codeEditorVisible && !nonvisualFocused,
@@ -2743,6 +2818,40 @@ export function App(): ReactElement {
         }
       }
       switch (command) {
+        case 'preferences.shortcuts':
+          setShortcutsOpen(true);
+          break;
+        case 'preferences.fonts':
+          setFontsOpen(true);
+          break;
+        case 'view.toggleEditor':
+          if (activeWorkspace === 'page' && activePage && !activeSourceFile && !activeAsset) {
+            setActiveView(activeView === 'design' ? 'code' : 'design');
+            if (activeView !== 'design') setSidebarMode('builder');
+          }
+          break;
+        case 'view.styles':
+          openStyles();
+          break;
+        case 'view.restGo':
+          openRestGo();
+          break;
+        case 'view.codex':
+          setCodexOpen((current) => !current);
+          break;
+        case 'project.settings':
+          if (project) {
+            setProjectSettingsInitialSection('general');
+            setProjectSettingsDialogOpen(true);
+          }
+          break;
+        case 'code.suggest':
+        case 'code.nextProblem':
+        case 'code.format':
+        case 'code.breakpoint':
+          if (codeEditorVisible)
+            window.dispatchEvent(new CustomEvent('webrad:editor-command', { detail: command }));
+          break;
         case 'help.checkUpdates':
           void checkForUpdates();
           break;
@@ -2783,10 +2892,21 @@ export function App(): ReactElement {
           else deleteSelection();
           break;
         case 'search.find':
-          window.dispatchEvent(new Event('webrad:find'));
+        case 'search.project':
+          if (command === 'search.find' && codeEditorVisible) {
+            window.dispatchEvent(new Event('webrad:find'));
+          } else if (
+            project &&
+            window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true }))
+          ) {
+            setSearchOpen(true);
+          }
           break;
         case 'view.design':
-          if (activeWorkspace === 'page' && activePage !== null) setActiveView('design');
+          if (activeWorkspace === 'page' && activePage && !activeSourceFile && !activeAsset) {
+            setActiveView('design');
+            setSidebarMode('builder');
+          }
           break;
         case 'view.code':
           if (activeWorkspace === 'page') setActiveView('code');
@@ -2795,7 +2915,12 @@ export function App(): ReactElement {
           void runProject();
           break;
         case 'view.projectExplorer':
-          setVisiblePanels((current) => ({ ...current, explorer: !current.explorer }));
+          setActiveWorkspace('page');
+          setVisiblePanels((current) => ({
+            ...current,
+            explorer: activeWorkspace !== 'page' || sidebarMode !== 'project' || !current.explorer,
+          }));
+          setSidebarMode('project');
           break;
         case 'view.objectInspector':
           setVisiblePanels((current) => ({ ...current, inspector: !current.inspector }));
@@ -2889,6 +3014,10 @@ export function App(): ReactElement {
       showPackages,
       activeWorkspace,
       activePage,
+      activeAsset,
+      activeSourceFile,
+      sidebarMode,
+      openStyles,
       activeView,
       codeEditorVisible,
       modalOpen,
@@ -2921,6 +3050,9 @@ export function App(): ReactElement {
       debugStart,
       debugCommand,
       debugActive,
+      debugBusy,
+      debugPreview,
+      previewVisible,
       debugState.status,
       building,
       project,
@@ -2930,82 +3062,78 @@ export function App(): ReactElement {
   useEffect(() => window.webrad.commands.subscribe(executeCommand), [executeCommand]);
 
   useEffect(() => {
-    const keyHandler = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || modalOpen) return;
+    // Capture before Monaco, leaving component edits to their focused Designer surface.
+    const handleShortcut = (event: KeyboardEvent): void => {
       if (
-        event.key === 'Delete' &&
-        (activeView === 'design' || document.activeElement?.id === NONVISUAL_INSPECTOR_TAB_ID) &&
-        hasSelectedNonvisualComponent &&
-        activeWorkspace === 'page' &&
-        activePage !== null &&
+        event.defaultPrevented || event.isComposing || event.repeat || modalOpen ||
+        event.getModifierState('AltGraph')
+      ) return;
+      const command = shortcutForKey(shortcuts, event);
+      const focused = event.target instanceof Element ? event.target : document.activeElement;
+      const inCode = codeEditorVisible && focused?.closest('.wr-code-workspace .monaco-editor');
+      const original = inCode || isTextEditingElement(focused)
+        ? shortcutForKey(defaultShortcuts, event)
+        : undefined;
+      // Text fields and Monaco retain their own native clipboard and history bindings.
+      if (
+        original && isEditShortcut(original) &&
+        original !== 'edit.rename' && original !== 'edit.duplicate'
+      ) return;
+      if (!command || isEditShortcut(command)) {
+        if (inCode && (original?.startsWith('code.') || original === 'search.find')) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+      if (
+        document.querySelector('[data-package-definition-dialog], dialog[open]:not(.wr-preview-workspace)')
+      )
+        return;
+      if (command === 'view.toggleEditor' && (
+        activeWorkspace !== 'page' || !activePage || activeSourceFile || activeAsset
+      )) return;
+      if (previewVisible || previewActiveRef.current) {
+        if (debugPreview
+          ? !['debug.pause', 'debug.stop', 'debug.restart', 'run.stop'].includes(command)
+          : command !== 'run.stop') return;
+      }
+      if (command.startsWith('code.') && !inCode) return;
+      if ((command === 'run.stop' && !previewVisible && !previewActiveRef.current) ||
+          (command === 'debug.pause' && !debugPreview)) return;
+      if (command === 'search.find' && !codeEditorVisible && focused?.closest('.monaco-editor')) return;
+      // Keep native Monaco context conditions for its unchanged built-in actions.
+      if (
+        inCode && original === command &&
+        ['code.suggest', 'code.nextProblem', 'search.find'].includes(command)
+      ) return;
+      event.preventDefault();
+      event.stopPropagation();
+      executeCommand(command);
+    };
+    const handleNonvisualDelete = (event: KeyboardEvent): void => {
+      if (
+        !event.defaultPrevented && !event.isComposing && !event.repeat && !modalOpen && !previewVisible &&
+        !event.getModifierState('AltGraph') &&
+        shortcutForKey(shortcuts, event) === 'edit.delete' &&
+        (activeView === 'design' || document.activeElement?.id === NONVISUAL_TAB_ID) &&
+        hasSelectedNonvisualComponent && activeWorkspace === 'page' && activePage !== null &&
         !isTextEditingElement(document.activeElement) &&
         !document.activeElement?.closest('.wr-project-tree')
       ) {
         event.preventDefault();
         executeCommand('edit.delete');
-      } else if (event.key === 'F5') {
-        event.preventDefault();
-        executeCommand(
-          event.shiftKey
-            ? event.ctrlKey || event.metaKey
-              ? 'debug.restart'
-              : 'debug.stop'
-            : 'debug.start',
-        );
-      } else if (event.key === 'F10' || event.key === 'F11') {
-        event.preventDefault();
-        executeCommand(
-          event.key === 'F10'
-            ? 'debug.stepOver'
-            : event.shiftKey
-              ? 'debug.stepOut'
-              : 'debug.stepInto',
-        );
-      } else if (event.key === 'F9' && !event.ctrlKey && !event.metaKey) {
-        event.preventDefault();
-        executeCommand('run.run');
       }
     };
-    // Capture F12 before Monaco consumes it for definition navigation.
-    const viewKeyHandler = (event: KeyboardEvent): void => {
-      if (
-        event.key !== 'F12' ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.shiftKey ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.repeat ||
-        modalOpen ||
-        document.querySelector('[data-package-definition-dialog]') !== null ||
-        previewActiveRef.current ||
-        activeWorkspace !== 'page' ||
-        activePage === null ||
-        activeSourceFile ||
-        activeAsset
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      setActiveView((current) => (current === 'design' ? 'code' : 'design'));
-      if (activeView !== 'design') setSidebarMode('builder');
-    };
-    window.addEventListener('keydown', keyHandler);
-    window.addEventListener('keydown', viewKeyHandler, true);
+    window.addEventListener('keydown', handleShortcut, true);
+    window.addEventListener('keydown', handleNonvisualDelete);
     return () => {
-      window.removeEventListener('keydown', keyHandler);
-      window.removeEventListener('keydown', viewKeyHandler, true);
+      window.removeEventListener('keydown', handleShortcut, true);
+      window.removeEventListener('keydown', handleNonvisualDelete);
     };
   }, [
-    activeView,
-    activeWorkspace,
-    activePage,
-    activeSourceFile,
-    activeAsset,
-    executeCommand,
-    hasSelectedNonvisualComponent,
-    modalOpen,
+    activeView, activeWorkspace, activePage, activeSourceFile, activeAsset, codeEditorVisible,
+    executeCommand, hasSelectedNonvisualComponent, modalOpen, previewVisible, debugPreview, shortcuts,
   ]);
 
   const documents: readonly DocumentTab[] = useMemo(() => {
@@ -3329,29 +3457,66 @@ export function App(): ReactElement {
     }
   };
 
+  const closeProjectSearch = (state: ProjectSearchState, match?: SearchMatch): void => {
+    setPreviousSearch(state);
+    setSearchOpen(false);
+    if (!match || !project) return;
+    if (match.field !== 'Code' || activeWorkspace !== 'page' || activePageId !== match.documentId)
+      openPage(match.documentId);
+    if (match.field === 'Code') {
+      setActiveView('code');
+      setNavigateTo({
+        resource: sourceUri(projectState.rootPath, project.id, match.path),
+        line: match.line,
+        column: match.column,
+        endColumn: match.column + match.length,
+        requestId: ++navigationRequestRef.current,
+      });
+    } else if (match.componentId) {
+      const page = [...project.pages, ...project.reusableElements, ...(project.menus ?? [])]
+        .find(document => document.id === match.documentId);
+      const node = page?.components.find(component => component.id === match.componentId);
+      if (!node) return;
+      const definition = componentRegistry.get(node.type);
+      const tray = definition && resolveComponentDesignerPresentation(definition) === 'tray';
+      selectionManager.selectSingle(node.id);
+      setSidebarMode(tray ? 'nonvisual' : 'builder');
+      setTreeRevealSelection(current => current + 1);
+      setCodexOpen(false);
+      setVisiblePanels(current => ({ ...current, explorer: true, inspector: true }));
+      setInspectTarget({ id: node.id, member: match.member, event: match.field === 'Events' });
+      if (!tray) window.requestAnimationFrame(() => {
+        document.querySelector('.wr-designer-scroll .wr-design-hit.selected')
+          ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      });
+    }
+  };
+
   const nonvisualPanel =
     activePage !== null && activeDocumentKind !== 'menu'
-      ? {
-          active: nonvisualPanelPageId === activePage.id,
-          onActiveChange: (active: boolean) =>
-            setNonvisualPanelPageId(active ? activePage.id : null),
-          content: (
-            <ErrorBoundary area="Nonvisual Components">
-              <NonvisualComponents
-                page={activePage}
-                selectedIds={selection.ids}
-                onSelect={selectDesignerComponents}
-                onActivate={activateComponent}
-                onDelete={(id) => requestComponentDeletion([id])}
-                onInsert={(type) =>
-                  addComponentAt(type, { x: 0, y: 0 }, activePage.rootComponentId)
-                }
-                onCancelInsertion={cancelPaletteInsertion}
-                onEditCommand={(command) => executeCommand(command, 'designer')}
-              />
-            </ErrorBoundary>
-          ),
-        }
+      ? (
+          <ErrorBoundary area="Nonvisual Components">
+            <NonvisualComponents
+              page={activePage}
+              selectedIds={selection.ids}
+              revealSelection={treeRevealSelection}
+              onSelect={(ids, primaryId) => selectionManager.set(ids, primaryId)}
+              onActivate={activateComponent}
+              onInspect={(id) => {
+                selectionManager.selectSingle(id);
+                setCodexOpen(false);
+                setVisiblePanels((current) => ({ ...current, inspector: true }));
+                setInspectTarget({ id });
+              }}
+              onDelete={(id) => requestComponentDeletion([id])}
+              onInsert={(type) =>
+                addComponentAt(type, { x: 0, y: 0 }, activePage.rootComponentId)
+              }
+              onCancelInsertion={cancelPaletteInsertion}
+              onEditCommand={(command) => executeCommand(command, 'designer')}
+            />
+          </ErrorBoundary>
+        )
       : undefined;
 
   const pageEditorContent = stylesActive ? (
@@ -3431,10 +3596,7 @@ export function App(): ReactElement {
         selectedPaletteType={selectedPaletteType}
         onCancelInsertion={cancelPaletteInsertion}
         zoom={zoom}
-        onSelect={(ids, primaryId) => {
-          setNonvisualPanelPageId(null);
-          selectDesignerComponents(ids, primaryId);
-        }}
+        onSelect={selectDesignerComponents}
         onAddComponent={addComponentAt}
         onAddReusableElement={addReusableElementAt}
         onMoveComponents={moveComponents}
@@ -3497,7 +3659,7 @@ export function App(): ReactElement {
   );
 
   const editorContent = (
-    <>
+    <EditorFontContext.Provider value={fonts.editor}>
       {project !== null && restGoVisited && (
         <div hidden={!restGoActive} style={{ height: '100%', minHeight: 0 }}>
           <ErrorBoundary area="RestGo integration">
@@ -3518,10 +3680,11 @@ export function App(): ReactElement {
         </div>
       )}
       {!restGoActive && pageEditorContent}
-    </>
+    </EditorFontContext.Provider>
   );
 
   return (
+    <ShortcutContext.Provider value={shortcuts}>
     <ProjectVisualResources
       styles={project?.styles ?? []}
       themes={project?.settings.themes}
@@ -3533,12 +3696,10 @@ export function App(): ReactElement {
           layered: true,
         })}
       </style>
-      <WindowTitleBar preview={previewActive} disabled={modalOpen} theme={theme} />
+      <WindowTitleBar preview={previewVisible} disabled={modalOpen} theme={theme} />
       <div className="wr-window-content">
         <div
-          className={
-            previewActive ? 'wr-ide-modal-host wr-ide-preview-suspended' : 'wr-ide-modal-host'
-          }
+          className="wr-ide-modal-host"
           data-project-save-state={
             projectState.saving
               ? 'Saving...'
@@ -3551,8 +3712,8 @@ export function App(): ReactElement {
                     : 'No project'
           }
           data-project-issue-count={problemCounts.total}
-          inert={modalOpen || previewActive ? true : undefined}
-          aria-hidden={modalOpen || previewActive ? true : undefined}
+          inert={modalOpen || previewVisible ? true : undefined}
+          aria-hidden={modalOpen || previewVisible ? true : undefined}
         >
           <IdeShell
             explorer={
@@ -3573,7 +3734,8 @@ export function App(): ReactElement {
                 <DesignerSidebar
                   previewTheme={projectPreviewTheme}
                   onPreviewThemeChange={setProjectPreviewTheme}
-                  mode={sidebarMode}
+                  nonvisual={nonvisualPanel}
+                  mode={sidebarMode === 'nonvisual' && !nonvisualPanel ? 'builder' : sidebarMode}
                   onModeChange={setSidebarMode}
                   page={activePage}
                   viewport={viewportName}
@@ -3582,11 +3744,12 @@ export function App(): ReactElement {
                     if (!stylesActive) setActiveView('design');
                   }}
                   onInspectPage={() => {
-                    if (activePage)
-                      selectionManager.set(
-                        [activePage.rootComponentId],
-                        activePage.rootComponentId,
-                      );
+                    if (!activePage) return;
+                    setCodexOpen(false);
+                    setVisiblePanels((current) => ({ ...current, inspector: true }));
+                    setSelectedPaletteType(null);
+                    selectionManager.set([activePage.rootComponentId], activePage.rootComponentId);
+                    setPageLayoutTarget(activePage.rootComponentId);
                   }}
                   tree={
                     visiblePanels.explorer ? (
@@ -3681,6 +3844,7 @@ export function App(): ReactElement {
                 <ErrorBoundary area="Tool Palette">
                   <ToolPalette
                     compact
+                    canInsert={activePage !== null}
                     selectedType={selectedPaletteType}
                     onSelect={setSelectedPaletteType}
                     onInsert={(type) => {
@@ -3805,7 +3969,11 @@ export function App(): ReactElement {
                 !activeAsset ? (
                 <ErrorBoundary area="Object Inspector">
                   <ObjectInspector
-                    nonvisualPanel={nonvisualPanel}
+                    pageLayoutTarget={pageLayoutTarget}
+                    onPageLayoutOpened={() => setPageLayoutTarget(null)}
+                    inspectTarget={inspectTarget}
+                    onTargetInspected={() => setInspectTarget(null)}
+                    primaryId={selection.primaryId}
                     selection={selectedComponents.map(
                       (node) =>
                         designerPage?.components.find((entry) => entry.id === node.id) ?? node,
@@ -3901,21 +4069,40 @@ export function App(): ReactElement {
               onViewed={codex.markPreviewViewed}
             />
           )}
-        {previewActive && (
+        {(previewActive || debugPreview) && (
           <PreviewWorkspace
+            key={debugPreview ? 'debug' : 'preview'}
+            visible={previewVisible}
+            debug={
+              debugPreview
+                ? {
+                    sessionId: debugState.status === 'running' ? debugState.sessionId : null,
+                    path: debugState.previewPath,
+                    boundsVersion: debugState.previewBoundsVersion,
+                    onAction: (action) => void debugCommand(action),
+                  }
+                : undefined
+            }
+            onError={previewError}
             projectName={project?.name ?? 'Application'}
-            url={previewUrl}
-            building={building}
+            url={debugPreview ? null : previewUrl}
+            building={debugPreview ? debugBusy || debugState.status === 'starting' : building}
             diagnostics={buildDiagnostics}
-            onStop={() => {
-              stopPreview();
+            onStop={(diagnostic) => {
+              if (debugPreview) {
+                setReviewDebugFailure(false);
+                if (debugActive || debugBusy) {
+                  void debugCommand('stop');
+                  return;
+                }
+              } else stopPreview();
               const errors = buildProblems.filter((problem) => problem.category === 'error');
               if (errors.length > 0) {
                 setVisiblePanels((current) => ({ ...current, output: true }));
                 setBottomPanelTab('problems');
-                const target = errors.find(
-                  (problem) => problem.range !== undefined || problem.path !== undefined,
-                );
+                const target = diagnostic
+                  ? buildProblems[buildDiagnostics.indexOf(diagnostic)]
+                  : errors.find((problem) => problem.range !== undefined || problem.path !== undefined);
                 if (target) window.requestAnimationFrame(() => activateProblem(target));
               }
             }}
@@ -3923,6 +4110,36 @@ export function App(): ReactElement {
         )}
         {updates.state.status === 'installing' && <UpdateInstallingDialog />}
         {aboutDialogOpen && <AboutDialog onClose={() => setAboutDialogOpen(false)} />}
+        {searchOpen && project && (
+          <ProjectSearchDialog
+            project={project}
+            sources={projectState.userSources}
+            currentId={activeWorkspace === 'page' ? activePageId : null}
+            openIds={openPageIds}
+            previous={previousSearch}
+            onClose={closeProjectSearch}
+          />
+        )}
+        {fontsOpen && (
+          <FontsDialog
+            fonts={fonts}
+            theme={theme}
+            onClose={() => setFontsOpen(false)}
+            onSaved={(saved) => {
+              setFonts(saved);
+              setFontsOpen(false);
+            }}
+          />
+        )}
+        {shortcutsOpen && (
+          <ShortcutsDialog
+            onClose={() => setShortcutsOpen(false)}
+            onSaved={(saved) => {
+              setShortcuts(saved);
+              setShortcutsOpen(false);
+            }}
+          />
+        )}
         {componentDeletion !== null && (
           <DeleteComponentsDialog
             names={componentDeletion.components.map(({ name }) => name)}
@@ -4176,5 +4393,6 @@ export function App(): ReactElement {
         )}
       </div>
     </ProjectVisualResources>
+    </ShortcutContext.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { AssetPicker } from './AssetPicker';
 import {
   useEffect,
   useContext,
@@ -18,7 +19,6 @@ import {
 import './MenuConfigurationDialog.css';
 import './settings-dialog-ux.css';
 import {
-  projectAssetPath,
   type ComponentNode,
   type PageModel,
   type ProjectAsset,
@@ -43,6 +43,7 @@ import {
 } from '@webrad/runtime/menu-model';
 import { LUCIDE_ICON_NAMES } from '@webrad/runtime/icon';
 import { Icon } from './Icon';
+import { useShortcuts } from '../shortcuts';
 import { IconPickerDialog } from './IconPickerDialog';
 import { ColorInput } from './ColorInput';
 import { ProjectThemeContext } from '../project-theme';
@@ -354,6 +355,7 @@ export function MenuConfigurationDialog({
   readonly loadPrivileges?: LoadMenuPrivileges;
 }): ReactElement {
   const { mode } = useContext(ProjectThemeContext);
+  const shortcuts = useShortcuts();
   const floating = component.type === 'WebFloatingMenu';
   const title = floating ? 'Floating Menu' : 'Menu';
   const brandSection = floating ? 'Brand' : 'Brand & user';
@@ -365,7 +367,6 @@ export function MenuConfigurationDialog({
       : undefined,
   );
   const titleId = useId();
-  const assetsId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const newItemIds = useRef(new Set<string>());
   const returnFocus = useRef(
@@ -550,9 +551,7 @@ export function MenuConfigurationDialog({
     if (pickIcon) return;
     const target = event.target;
     if (
-      (event.ctrlKey || event.metaKey) &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === 'z' &&
+      shortcuts.match(event.nativeEvent) === 'edit.undo' &&
       target instanceof HTMLElement &&
       !target.closest('input, textarea, select, [contenteditable="true"]') &&
       removedItems.length > 0
@@ -804,6 +803,9 @@ export function MenuConfigurationDialog({
                           </select>
                         </Field>
                         <Field label="Link">
+                          <AssetPicker allFiles assets={assets} value={item.href ?? ''}
+                            disabled={item.kind !== undefined && item.kind !== 'item'}
+                            onChange={(href) => changeItem({ href, page: '' })}>
                           <input
                             value={item.href ?? ''}
                             disabled={item.kind !== undefined && item.kind !== 'item'}
@@ -812,6 +814,7 @@ export function MenuConfigurationDialog({
                               changeItem({ href: event.currentTarget.value, page: '' })
                             }
                           />
+                          </AssetPicker>
                         </Field>
                         <Field label="Link target">
                           <select
@@ -910,12 +913,19 @@ export function MenuConfigurationDialog({
                         }
                         key={key}
                       >
+                        <AssetPicker
+                          assets={assets}
+                          disabled={key !== 'logo' && key !== 'href'}
+                          allFiles={key === 'href'}
+                          value={draft.brand[key]}
+                          onChange={(source) => set('brand', {
+                            ...draft.brand,
+                            [key]: source,
+                            ...(key === 'href' ? { page: '' } : {}),
+                          })}
+                        >
                         <input
                           value={draft.brand[key]}
-                          list={key === 'logo' ? assetsId : undefined}
-                          placeholder={
-                            key === 'logo' ? 'assets/images/logo.png or HTTPS image' : undefined
-                          }
                           onChange={(event) =>
                             set('brand', {
                               ...draft.brand,
@@ -924,6 +934,7 @@ export function MenuConfigurationDialog({
                             })
                           }
                         />
+                        </AssetPicker>
                       </Field>
                     ))}
                     <Field label="Logo size">
@@ -1057,14 +1068,20 @@ export function MenuConfigurationDialog({
                             }
                             key={key}
                           >
-                            <input
+                            <AssetPicker
+                              assets={assets}
+                              disabled={key !== 'avatar' || draft.user.bindToCurrentUser === true}
                               value={draft.user[key]}
-                              disabled={draft.user.bindToCurrentUser === true}
-                              list={key === 'avatar' ? assetsId : undefined}
-                              onChange={(event) =>
-                                set('user', { ...draft.user, [key]: event.currentTarget.value })
-                              }
-                            />
+                              onChange={(avatar) => set('user', { ...draft.user, avatar })}
+                            >
+                              <input
+                                value={draft.user[key]}
+                                disabled={draft.user.bindToCurrentUser === true}
+                                onChange={(event) =>
+                                  set('user', { ...draft.user, [key]: event.currentTarget.value })
+                                }
+                              />
+                            </AssetPicker>
                           </Field>
                         ))}
                         <Field label="Status">
@@ -1307,13 +1324,6 @@ export function MenuConfigurationDialog({
               )}
             </aside>
           </div>
-          <datalist id={assetsId}>
-            {assets
-              .filter((asset) => asset.mediaType.startsWith('image/'))
-              .map((asset) => (
-                <option key={asset.id} value={projectAssetPath(asset)} />
-              ))}
-          </datalist>
           {error && (
             <p className="wr-menu-editor-error" role="alert">
               {error}
@@ -1327,7 +1337,8 @@ export function MenuConfigurationDialog({
                   ? ' and its child items.'
                   : '.'}
               </span>
-              <button type="button" onClick={undoRemoval} aria-label="Undo menu item removal">
+              <button type="button" onClick={undoRemoval} aria-label="Undo menu item removal"
+                title={shortcuts.title('Undo removal', 'edit.undo')}>
                 <Icon name="undo" /> Undo removal
               </button>
             </div>

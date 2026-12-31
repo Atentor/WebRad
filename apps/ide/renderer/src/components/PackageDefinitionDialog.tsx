@@ -2,6 +2,8 @@ import * as monacoApi from 'monaco-editor/editor';
 import { useEffect, useId, useRef, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { configureMonaco, webradMonacoTheme } from '../monaco-setup';
+import { useEditorFont } from '../font-preferences';
+import { observeMonacoFontMetrics } from '../monaco-font-metrics';
 import { Icon } from './Icon';
 import './PackageDefinitionDialog.css';
 
@@ -23,6 +25,7 @@ export function PackageDefinitionDialog({
   readonly onEditorMount: (editor: monacoApi.editor.IStandaloneCodeEditor | null) => void;
 }): ReactElement {
   const titleId = useId();
+  const font = useEditorFont();
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!host.current) return;
@@ -36,8 +39,7 @@ export function PackageDefinitionDialog({
       domReadOnly: true,
       automaticLayout: true,
       theme: webradMonacoTheme(theme),
-      fontSize: 13,
-      fontFamily: "'JetBrains Mono', monospace",
+      ...font,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       contextmenu: true,
@@ -53,14 +55,16 @@ export function PackageDefinitionDialog({
         editor.revealPositionInCenter(target.selection);
       }
     }
+    const metrics = observeMonacoFontMetrics(editor);
     onEditorMount(editor);
     editor.focus();
     return () => {
+      metrics.dispose();
       onEditorMount(null);
       editor.dispose();
       if (!existing && !model.isDisposed()) model.dispose();
     };
-  }, [target, theme, onEditorMount]);
+  }, [target, theme, onEditorMount, font]);
   return createPortal(
     <div
       className="wr-modal-backdrop"

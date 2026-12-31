@@ -231,10 +231,12 @@ describe('ApiClientTesterDialog', () => {
     await user.click(screen.getByRole('tab', { name: 'Body' }));
     await user.selectOptions(screen.getByLabelText('Body type'), 'form-data');
     await user.type(screen.getByLabelText('Request body'), 'name=Ada&tag=one&tag=two');
+    await user.click(screen.getByRole('button', { name: 'Choose files' }));
     await user.upload(
       screen.getByLabelText('Test files'),
       new File(['hello'], 'hello.txt', { type: 'text/plain' }),
     );
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
     await user.click(screen.getByRole('button', { name: 'Send test request' }));
     await screen.findByText('204');
     const [url, init] = fetcher.mock.calls[0] as [string, RequestInit];

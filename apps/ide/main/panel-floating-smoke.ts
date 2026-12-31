@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import type { BrowserWindow, WebFrameMain } from 'electron';
 import { stopPreviewSmoke } from './preview-workspace-smoke';
 import { loadProjectFiles } from './project-files';
@@ -134,7 +135,7 @@ export async function runPanelFloatingSmoke(
   )
     throw new Error('Panel floating placement was not saved');
   const previous: unknown = await execute(
-    `document.querySelector('iframe[title="WebRAD application preview"]')?.src ?? ''`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]')?.dataset.previewUrl ?? ''`,
   );
   await ready(
     window,
@@ -145,16 +146,16 @@ export async function runPanelFloatingSmoke(
   );
   await ready(
     window,
-    `(() => { const f=document.querySelector('iframe[title="WebRAD application preview"]'); return f instanceof HTMLIFrameElement && f.src !== ${JSON.stringify(previous)}; })()`,
+    `(() => { const f=document.querySelector('.wr-preview-viewport[data-preview-url]'); return f instanceof HTMLElement && f.dataset.previewUrl !== ${JSON.stringify(previous)}; })()`,
   );
   const url: unknown = await execute(
-    `document.querySelector('iframe[title="WebRAD application preview"]').src`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').dataset.previewUrl`,
   );
   const frameDeadline = Date.now() + 20_000;
-  let frame = typeof url === 'string' ? findFrame(window.webContents.mainFrame, url) : undefined;
+  let frame = typeof url === 'string' ? findFrame(previewContents(window).mainFrame, url) : undefined;
   while (frame === undefined && Date.now() < frameDeadline && typeof url === 'string') {
     await new Promise((resolve) => setTimeout(resolve, 50));
-    frame = findFrame(window.webContents.mainFrame, url);
+    frame = findFrame(previewContents(window).mainFrame, url);
   }
   if (!frame) throw new Error('Missing Panel F9 frame');
   const evidence: unknown = await frame.executeJavaScript(

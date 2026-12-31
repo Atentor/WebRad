@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { projectExplorerRowExpression } from './project-explorer-smoke';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -146,6 +147,7 @@ async function runDesignerEditingSmoke(
       true,
     );
   };
+  await click(window, 'button[role="tab"][aria-label="Builder"]');
   await click(window, root);
   const originalBackground: unknown = await window.webContents.executeJavaScript(
     `${inspectorField('Background Color')}?.value`,
@@ -783,7 +785,7 @@ async function runDesignerEditingSmoke(
   await insertFromPalette('WebPopup');
   await ready(
     window,
-    `document.querySelector('#wr-inspector-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
+    `document.querySelector('#wr-sidebar-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
       document.querySelector('.wr-nonvisual-item[aria-label$=", Popup"][aria-pressed="true"]') !== null &&
       document.querySelector('.wr-popup-designer-editor [data-component-type="WebPopup"]') !== null`,
   );
@@ -792,6 +794,7 @@ async function runDesignerEditingSmoke(
     true,
   );
   if (typeof popupId !== 'string') throw new Error('Popup editor has no component ID.');
+  await click(window, 'button[role="tab"][aria-label="Builder"]');
   const popupRow = `[role="treeitem"][data-component-id=${JSON.stringify(popupId)}]`;
   const popupHit = `.wr-design-hit.selected[data-component-id=${JSON.stringify(popupId)}]`;
   const popupGeometry = `(() => {
@@ -1151,41 +1154,23 @@ export async function runHtmlSmoke(
     `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true }))`,
     true,
   );
-  const previewSelector = 'iframe[title="WebRAD application preview"]';
+  const previewSelector = '.wr-preview-viewport[data-preview-url]';
   await ready(
     window,
-    `Boolean(document.querySelector(${JSON.stringify(previewSelector)})?.getAttribute('src'))`,
+    `Boolean(document.querySelector(${JSON.stringify(previewSelector)})?.getAttribute('data-preview-url'))`,
   );
   const url: unknown = await window.webContents.executeJavaScript(
-    `document.querySelector(${JSON.stringify(previewSelector)}).getAttribute('src')`,
+    `document.querySelector(${JSON.stringify(previewSelector)}).getAttribute('data-preview-url')`,
     true,
   );
   if (typeof url !== 'string') throw new Error('HTML F9 has no Preview URL.');
-  await ready(
-    window,
-    `(() => {
-      const frame = document.querySelector(${JSON.stringify(previewSelector)});
-
-      if (!(frame instanceof HTMLIFrameElement)) return false;
-
-      const permissions = (frame.getAttribute('allow') ?? '')
-        .split(';')
-        .map(permission => permission.trim());
-
-      return frame.allowFullscreen === true
-        && [
-          'autoplay',
-          'encrypted-media',
-          'fullscreen',
-          'picture-in-picture',
-          'clipboard-write',
-        ].every(permission => permissions.includes(permission));
-    })()`,
-  );
+  const contents = previewContents(window);
+  if (contents.session === window.webContents.session)
+    throw new Error('HTML F9 did not use the isolated project session.');
   const deadline = Date.now() + 10_000;
   let preview: WebFrameMain | undefined;
   for (;;) {
-    preview = findFrame(window.webContents.mainFrame, url);
+    preview = findFrame(previewContents(window).mainFrame, url);
     if (preview !== undefined && preview.frames.some((frame) => frame.url === 'about:srcdoc'))
       break;
     if (Date.now() >= deadline) throw new Error('HTML compiled Preview did not mount.');

@@ -28,12 +28,46 @@ The renderer projects a 32px title bar above the workbench and Preview. Electron
 uses a hidden native title bar with native Window Controls Overlay on Windows and
 Linux; CSS reserves the overlay geometry. macOS reserves the traffic lights and
 retains the system menu. Only the title bar background is draggable; application
-menu buttons opt out. The existing main-process application menu remains the source
-for native submenus and accelerators, with its separate Windows/Linux row hidden.
+menu buttons opt out. The main process owns the menu commands. Windows and Linux
+render dropdowns with the IDE font and theme. The isolated bridge lists entries
+by menu label and activates a validated, visible, enabled item by index.
+The native row stays hidden on these platforms. The shared shortcut catalog provides
+menu hints, renderer dispatch and the Preferences editor. Configurable
+commands use renderer capture or focused control handlers to avoid double
+dispatch and allow recording. The isolated Preview surface forwards only
+the applicable stop, pause and restart commands to its owning IDE.
+
+The main process reads `shortcuts.json` from the Electron user data directory.
+Version 1 stores a numeric `version` and an `overrides` object keyed by command
+ID. An empty string disables an assignment. Missing keys inherit defaults.
+The typed commands bridge accepts only trusted renderer requests. The main
+process checks command IDs, combinations and uniqueness before atomically
+replacing the profile file and refreshing the menu. Invalid profile data
+falls back to defaults. Project files and generated applications are unchanged.
+
 The typed chrome bridge validates the trusted main frame, menu label, finite popup
 coordinates within the content bounds and the theme enum. It exposes no arbitrary
 window operation. Preview removes menu headings; the native window controls remain
 available. Window chrome and theme are IDE state, outside the Project Model.
+
+## IDE font preferences
+
+The trusted commands bridge loads and saves `fonts.json` under Electron's
+user data directory. Version 1 contains `version` and a `fonts` object with
+`general` and `editor` entries. Each stores a family, a numeric weight and a
+nullable pixel size. The editor also stores a ligatures flag. A null size
+keeps the theme or editor default. The main process validates the profile
+and replaces it atomically. Missing or invalid profiles use the defaults.
+
+Before mounting the workbench, the renderer reads the profile once and loads
+the selected UI and editor faces in parallel. The initial React state uses
+that profile, and a layout effect sets the workbench CSS variables before
+the first paint. Default and explicit Roboto use the bundled `Roboto Variable`
+face. The Designer later registers `Roboto` for project content in the same
+document, so the shell must keep its separate family name. A renderer-only
+PostCSS plugin offsets pixel font sizes from the 12 px interface baseline.
+The editor context supplies Monaco options independently. Project styles,
+runtime output and the Project Model have no dependency on the IDE profile.
 
 ## Codex authoring
 
@@ -264,7 +298,9 @@ owns its claimed secret, password confirmation, inline feedback and cancellation
 completion never authenticates. Recovery settings/texts are additive model data,
 while tokens remain outside serialization, DOM attributes, storage and events.
 
-Preview authentication persistence is owned by the main process. A publication
+The main process owns RestGO authentication persistence for Preview and Debug.
+F9 and F5 derive the same session scope from the parsed project. Debug restarts
+reuse the scope settings and issue a fresh publication capability. A publication
 may inject a browser-only RestGO storage adapter backed by an OS-encrypted file
 in the WebRAD profile, scoped to canonical project root, project ID, server and
 storage key. It uses a short-lived capability on the existing ephemeral loopback
@@ -351,10 +387,9 @@ the native close and update guards consider both states without treating a
 project save as a remote endpoint save. Draft state remains temporary and does
 not change the persistent project format. See [IDE workflows](ide-workflows.md).
 
-In-memory Preview publications add a route-only message reporter. Its handshake
-uses the exact parent origin, and the renderer verifies the current iframe,
-publication origin and payload. This instrumentation does not enter compiled
-exports or expose the preload bridge to application code.
+The native Preview surface tracks main-frame navigations within its own
+publication. It sends the application route to the IDE with the active
+session identifier. The application has no access to the preload bridge.
 
 Native shared Menu definitions are Project Model documents in `menus`, separate
 from reusable visual compositions. A definition has a WebMenu root; placements
@@ -459,8 +494,8 @@ The registered [HTML component](html.md) renders authored markup in an opaque-or
 instead becomes the component's direct browser frame, preserving the remote
 origin and referrer needed by embedded players. Only these external documents
 receive sandbox script, same-origin and presentation tokens; inline markup stays
-script-disabled. Designer and Preview CSP allow HTTPS frames; Preview delegates
-media permissions through its outer iframe. The Designer keeps HTML frames inert
+script-disabled. Designer and Preview CSP allow HTTPS frames. The native
+Preview hosts the application directly. The Designer keeps HTML frames inert
 for canvas gestures. IPC still accepts only the trusted IDE main frame at its
 exact renderer URL.
 
@@ -470,9 +505,9 @@ The RestGo activity opens a project-scoped administration workspace with connect
 
 The browser window uses context isolation, sandboxing, and no Node integration. The preload exposes capability-shaped methods such as `project.open`, `project.save`, `files.read`, and `styles.compile`; it never exposes raw `ipcRenderer`. The style capability accepts only validated project style records and returns CSS for live design-time projection; Tailwind and PostCSS run in the owned compiler process. The main process validates every payload, binds filesystem capabilities to the originating main frame and exact renderer URL, rejects path traversal through links, and revokes roots when a project or window closes. Top-level navigation, redirects, browser-window popups, webviews, and web/device permission requests are denied by default. This does not prevent a generated application from using its own in-document native `<dialog>` through `WebPopup`.
 
-Preview content is served in memory from a dedicated loopback HTTP server on `127.0.0.1` with an ephemeral port, unguessable publication tokens, GET/HEAD-only routes, Host validation, and its own restrictive CSP. Publishing a replacement or closing the owning project/window revokes the previous URL. The iframe retains its HTTP origin for CORS, browser session storage and Web Locks. Its port differs from the IDE renderer's port, so generated code cannot read the parent or access its preload bridge. HTML iframe sandboxing is omitted because it blocks native PDF viewers; Electron's process sandbox, context isolation and disabled Node integration remain enabled. Main-process navigation guards prevent Preview frames from entering the privileged renderer origin, and IPC accepts only the registered IDE main frame at its exact trusted URL. Report popups are limited to Blob URLs from a currently published Preview origin, receive no preload, and cannot create further windows. Electron web security stays enabled. API requests use browser `fetch` directly; there is no main-process request proxy.
+Preview content is served from memory on a dedicated loopback HTTP server with an ephemeral port, unguessable publication tokens, Host validation and a restrictive CSP. Both modes use a sandboxed WebContentsView without a preload or Node integration. The main process accepts IDE IPC only from the trusted IDE main frame. Applications use browser fetch directly. The application origin supports CORS, Web Locks and browser storage.
 
-In F9, activated external HTTP and HTTPS links and `Navigate(url, { newWindow: true })` open in the system browser. The Preview sends a same-origin navigation request that the main process intercepts before it reaches the server. The main process checks the initiating frame, the owning window's live publication, and the destination URL. F9 lets native download links follow HTTP and HTTPS redirects inside the iframe and keeps Electron's save dialog for Blob files and attachment responses.
+Both modes pass activated external HTTP and HTTPS links to the system browser. The main process checks the initiating frame, live publication and destination. External download links use the native application session to follow attachment redirects. Blob downloads retain Chromium handling. Only report Blobs from live publications may open sandboxed report windows.
 
 The packaged IDE also serves only its bundled renderer assets from a separate token-protected loopback HTTP server, instead of `file://`, so API Client tests have a valid HTTP Origin. Static routes validate the Host, decode and constrain paths to the renderer root, reject symlink escapes, and disallow embedding the renderer through `frame-ancestors 'none'`. Development continues to use Vite's HTTP origin. Both local servers close when the IDE quits; neither listens on external interfaces or adds filesystem/network IPC capabilities. Preview storage belongs to the local origin for the current IDE run; deployed applications retain their own hosting origin and normal persistence.
 
@@ -486,7 +521,7 @@ The controller caches the restore promise for React StrictMode and ignores a res
 
 ## Preview window menu
 
-The dedicated Preview hides the native IDE menu throughout compilation and
+The Preview modal hides the native IDE menu throughout compilation and
 execution. A narrow `lifecycle.setPreviewMode(boolean)` preload method updates
 the menu in main through an IPC handler restricted to the trusted IDE main frame
 and exactly one boolean argument. Windows/Linux detach the window menu so Alt
@@ -497,15 +532,31 @@ require the native menu to be absent in Preview and restored after Stop.
 
 ## Designer model
 
-The IDE workspace has an activity rail, a Builder/Responsive sidebar, a central canvas, and a full-height Inspector directly below the window title bar. Project Explorer opens documents. Design and Code switch the central authoring view and display document dirty indicators. Pages and reusable definitions list Nonvisual Components in the right Inspector alongside Visual and Interaction. Select an item in the list, then open Visual or Interaction to edit its properties or events. Changing Inspector tabs preserves the central view. Preview is first in the activity bar, followed by workspace actions including Project Explorer, Styles, Project Settings, RestGo, Codex, and Output. Output starts collapsed and opens below the editor for build diagnostics. The Design canvas fills the available editor area. Application menus and shortcuts provide project, history, build and debugger commands. The former main toolbar is absent.
+The IDE workspace has an activity rail, a Builder/Responsive sidebar, a central canvas, and a full-height Inspector directly below the window title bar. Project Explorer opens documents. Design and Code switch the central authoring view and display document dirty indicators. Preview is first in the activity bar, followed by workspace actions including Project Explorer, Styles, Project Settings, RestGo, Codex, and Output. Output starts collapsed and opens below the editor for build diagnostics. The Design canvas fills the available editor area. Application menus and shortcuts provide project, history, build and debugger commands. The former main toolbar is absent.
 
-Preview, F9, and View > Preview all save and compile the current application into an exclusive workspace. The generated application fills the window below a 42px Preview bar containing the project name and a visible red **Stop** button. The bar also offers **Desktop** (available width), **Tablet** (768 px), and **Mobile** (390 px), using the Designer's shared viewport widths. Switching presets resizes the existing iframe so the application's media queries and resize observers respond without recompilation, navigation, or loss of form state. Tablet and Mobile are centered when space permits; narrower windows scroll horizontally to preserve the selected CSS width. The controls collapse to labeled icons in narrow windows. This width selection is independent of the Designer preset, defaults to Desktop for each Preview session, and does not emulate a device's user agent or touch input. The authoring shell stays mounted at its original dimensions to retain Monaco view state, Designer geometry, selection, document, workspace, and panel sizes, but is invisible, inert, and hidden from accessibility navigation. Native IDE commands and F12 cannot return to editing while Preview is active. Stop removes the iframe and restores the authoring workspace and prior focus; it also works during compilation, and a late result cannot reopen Preview. An already running compilation finishes in the background before another Preview build can start. Build errors appear in Preview, with full Problems available after Stop. Preview state is ephemeral and does not change the persisted Project Model. The separate debugging workflow remains unchanged.
+Pages and reusable definitions list **Nonvisual Components** in the left sidebar alongside **Builder** and **Responsive**. Project Explorer opens from the activity bar. The right Inspector keeps **Visual** and **Interaction** available while the list stays open. Search the list by instance name or component type, then press Enter to select the first result. Use Up, Down, Home or End to move the selection. The list stays sorted by instance name. The sliders button selects one component and opens its properties. Double-click runs its registered designer action or opens its default event when available. Switch to Builder to browse the Element Tree.
+
+Preview, F9 and View > Preview save and compile the current application in a centered modal. F5 uses the same dialog and 42 px toolbar for debugging. The authoring shell stays visible behind a dim backdrop and becomes inert while the dialog is open. This keeps Monaco, Designer geometry, selection, document and panel sizes intact. Stop restores the editor. F9 also accepts Stop during compilation and ignores late results. The IDE waits for compilation to finish before starting another build. Diagnostics in the dialog link to Problems and to source locations when available.
+
+Desktop fills the space between the resize handles. Tablet (768 px) and Mobile (390 px) share the Designer presets. Side handles resize the centered viewport symmetrically. The lower edge and corners adjust height from a fixed top edge. The width and height fields accept pixel values on Enter or blur. Escape cancels a drag or uncommitted edit. Up and Down adjust by one pixel, or ten with Shift. A ResizeObserver reports viewport dimensions. The modal scrolls on either axis to preserve explicit dimensions larger than the available space. Swapping dimensions and resizing preserve the running document and its form state. The address bar shows the current route and can copy it. Preview dimensions are independent of the Designer preset and stay out of the Project Model.
+
+F9 and F5 use the same native Preview surface and browser partition. A hash of the canonical project directory and project ID names an in-memory Electron partition. Cookies, localStorage and IndexedDB follow browser origin and scope rules within that partition. Each launch creates a fresh document and sessionStorage. Project data stays separate from the IDE and other projects. The RestGO local persistence adapter can retain application credentials across IDE restarts.
+
+The trusted renderer sends measured bounds through `debugger.setPreviewBounds`. The main process checks the window, publication or debugger session, dimensions and scroll offsets. F9 loads at the first measured size. F5 also attaches CDP and installs breakpoints before navigation. A pause hides the native view and reveals the editor. Continue restores the running target. Stop, project changes and IDE teardown release the view and revoke the publication.
+
+The debug state advertises `previewBoundsVersion` 2 when the main process supports vertical clipping. During renderer hot reload, an older main process can remain active. Without that capability the renderer sends the original horizontal bounds only. The main process accepts both strict payloads. The original format uses the visible height and a zero vertical offset. Version 2 requires both `viewportHeight` and `scrollTop`.
 
 Preview preparation tracks its project ID and root while saving. A clean revision produced by pruning empty handlers in that same Save is accepted as part of the run; the build captures its revision after Save completes. Revision invalidation reads the current Project Controller snapshot so a delayed React effect cannot discard that accepted revision. Authored edits, project replacement and Stop still invalidate the pending Preview, and later build results cannot reopen it.
 
 Reusable Menu event relaying lives in the internal runtime module `menu-events.ts`. It retains per-element bindings and disposal without exporting a relay helper through `@webrad/runtime` or its public Menu subpath; Monaco and authored code use the registered typed Menu events.
 
-Builder projects the active document's element hierarchy above the Registry-backed assets palette. Hierarchy order comes from the root node and each node's `children`, never from coordinates or component names. The tree, canvas, and Inspector consume the same ordered stable-ID selection, including explicit root selection. Tree search, keyboard navigation, collapse, and multiselection operate on this projection without copying or rewriting component nodes. A canvas selection opens Builder, reveals collapsed ancestors, clears a search that hides the primary selection, and scrolls the tree to that item while preserving keyboard focus. Palette captions and icons resolve through the central Component Registry.
+Builder shows the active document's element hierarchy above the component palette. The tree follows the root node and each node's `children` order. The tree, canvas and Inspector share the same ordered stable-ID selection, including explicit root selection. Selecting a component on the canvas opens Builder, reveals collapsed ancestors, clears a search that hides the primary selection and scrolls the tree to that item while preserving keyboard focus. **Locate selected element** also moves keyboard focus to that row.
+
+Tree search accepts words from the instance name and registered type. The count includes direct matches only. Ancestors stay visible to show the path. In the palette, search by caption, type or category. Each search has its own temporary expansion state. Escape in the search field clears the query and restores the previous scroll position. If the selection changed during the search, the tree brings the new selection into view.
+
+Enter in tree search reveals and selects the first match. Enter in component search focuses the first visible result. Use Up, Down, Home and End to navigate components, then press Enter to insert. The **+** button and double-click use the same insertion command. Dragging still places the component at the drop location.
+
+Drag the divider between the two lists or use Up and Down to adjust their relative heights. Shift increases the step from 10 to 40 pixels. Enter or double-click restores an even split. The ratio lives in the current workbench and leaves the canvas dimensions unchanged. The Builder and Responsive tabs support Left, Right, Home and End. Responsive shows the root's sizing and container settings. **Edit page layout** selects the root, opens Visual and focuses the registered layout control. Automatically laid out roots expose their settings instead.
 
 Responsive provides Default, Tablet (768 px), and Mobile (390 px) preview widths. Default honors the page's own Width and Height when the page root uses fixed item sizing (the default, Delphi-style), so the Designer scroll host shows scrollbars when the surface exceeds the window; for stretch roots it observes the Designer scroll host and fills its available content width, excluding padding and the vertical scrollbar, including when the window, sidebars, or zoom change. Content-sized pages retain their model-owned fit-content behavior. The viewport preset, zoom, sidebar navigation, searches, and collapsed UI sections are ephemeral authoring state; they are not written to the Project Model or browser storage. Responsive layout properties edited in the Inspector remain persisted model properties. The Visual and Interaction Inspector tabs expose registered property and event metadata, with independently collapsible categories. All property edits, including names, continue through model commands and preserve component IDs. This workspace refactor does not change the version 2 persisted format or introduce a separate runtime layout model.
 
@@ -521,7 +572,7 @@ Authored child hosts carry ephemeral `data-designer-parent-id` metadata, includi
 
 Cross-container drag targets are enabled only when the Designer host supplies `onReparentComponents` to persist the structural command. Without that callback, both preview and pointerup retain the existing parent and margin constraints and commit through `onMoveComponents`; the Designer must not preview a structural drop that its host cannot save.
 
-Designer history compares each immutable model projection with its current command state once and reuses that result until either changes. Opening an already-bound event is navigation and creates no additional history entry. Native edit commands resolve against the visible workspace and current focus through `workbench-commands.ts`; modal dialogs block both menu commands and F9/F12 shortcuts. The document's Design/Code tabs sit above the central editor. Unmodified F12 toggles these views for pages and reusable components in the window capture phase, including while Monaco is focused; modified F12 combinations remain available to the editor. Source-only documents and assets keep the Code control, with Design disabled and no F12 toggle. Styles and RestGo omit this navigation. All workspaces return from the exclusive Preview through Stop.
+Designer history compares each immutable model projection with its current command state once and reuses that result until either changes. Opening an already-bound event is navigation and creates no additional history entry. Native edit commands resolve against the visible workspace and current focus through `workbench-commands.ts`; modal dialogs block both menu commands and F9/F12 shortcuts. The document's Design/Code tabs sit above the central editor. Unmodified F12 toggles these views for pages and reusable components in the window capture phase, including while Monaco is focused; modified F12 combinations remain available to the editor. Source-only documents and assets keep the Code control, with Design disabled and no F12 toggle. Styles and RestGo omit this navigation. All workspaces return from the Preview modal through Stop.
 
 Designer commands apply the Project Model's canonical projection with the current
 page/reusable context before entering history. Automatic layout changes retain

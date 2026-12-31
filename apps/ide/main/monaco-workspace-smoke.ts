@@ -110,6 +110,23 @@ export async function runEmptyEventCleanupSmoke(
       'Save cleanup did not persist the removed empty handler and preserve the working click handler.',
     );
   }
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-inspector-bound-filter').click()`,
+    true,
+  );
+  await waitFor(
+    window,
+    `document.querySelector('.wr-inspector-bound-filter[aria-pressed="true"]') !== null &&
+      ${row} === undefined &&
+      document.querySelector('button[aria-label="Open OnClick handler for BTNMostrar"]') !== null &&
+      [...document.querySelectorAll('.wr-inspector-event-input')].every(input => input.value)`,
+    'the Bound filter retaining the working handler after Save',
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-inspector-bound-filter').click()`,
+    true,
+  );
+  await waitFor(window, `${row} !== undefined`, 'all interactions after clearing the Bound filter');
   log(
     'renderer empty event save cleanup passed: source, Inspector, persisted bindings and working handler',
   );
@@ -129,7 +146,7 @@ export async function runTypedKeyboardInteractionSmoke(
   );
   await waitFor(
     window,
-    `document.querySelector('.wr-inspector-selection strong')?.textContent === 'EDTNome' && document.querySelector('.wr-inspector-search input') !== null && document.querySelector('.wr-inspector-row .wr-inspector-input') !== null`,
+    `document.querySelector('.wr-inspector-selection strong')?.textContent === 'EDTNome' && document.querySelector('.wr-inspector-grid .wr-sidebar-search input') !== null && document.querySelector('.wr-inspector-row .wr-inspector-input') !== null`,
     'the visual Inspector',
   );
   await window.webContents.executeJavaScript(
@@ -137,13 +154,69 @@ export async function runTypedKeyboardInteractionSmoke(
       const grid = document.querySelector('.wr-inspector-grid');
       const label = grid?.querySelector('.wr-inspector-name');
       const input = grid?.querySelector('.wr-inspector-input');
-      const search = grid?.querySelector('.wr-inspector-search input');
+      const search = grid?.querySelector('.wr-sidebar-search input');
       const category = grid?.querySelector('.wr-inspector-category-title');
       const readable = element => element && parseFloat(getComputedStyle(element).fontSize) >= 12;
       if (!grid || !readable(label) || !readable(input) || !readable(search) || !readable(category)
         || input.getBoundingClientRect().height < 28 || grid.scrollWidth > grid.clientWidth + 1) {
         throw new Error('Visual Inspector typography, control size or horizontal layout failed.');
       }
+      const field = name => [...grid.querySelectorAll('.wr-inspector-name')]
+        .find(element => element.textContent === name)?.control;
+      const width = field('Width');
+      const height = field('Height');
+      if (!field('Name') || !field('Style') ||
+          field('Name').closest('details') !== field('Style').closest('details') ||
+          !width || !height ||
+          (grid.getBoundingClientRect().width >= 330 &&
+            Math.abs(width.getBoundingClientRect().top - height.getBoundingClientRect().top) > 1)) {
+        throw new Error('Inspector identity or paired dimensions are missing.');
+      }
+      grid.querySelector('[aria-label="Collapse all sections"]').click();
+    })()`,
+    true,
+  );
+  await waitFor(
+    window,
+    `document.querySelector('.wr-inspector-category[open]') === null &&
+      !!document.querySelector('.wr-inspector-grid [aria-label="Expand all sections"]')`,
+    'the collapsed Visual sections',
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-inspector-grid .wr-sidebar-search input').focus()`,
+    true,
+  );
+  await window.webContents.insertText('width');
+  await waitFor(
+    window,
+    `[...document.querySelectorAll('.wr-inspector-category[open] .wr-inspector-name')]
+      .some(label => label.textContent === 'Width')`,
+    'property search revealing a collapsed dimension',
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('[aria-label="Clear property search"]').click()`,
+    true,
+  );
+  await waitFor(
+    window,
+    `document.querySelector('.wr-inspector-category[open]') === null &&
+      document.activeElement?.getAttribute('aria-label') === 'Search properties'`,
+    'restored collapse and property search focus',
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.wr-inspector-grid [aria-label="Expand all sections"]').click();
+     document.querySelector('.wr-inspector-grid [aria-label="Show descriptions"]').click()`,
+    true,
+  );
+  await waitFor(
+    window,
+    `document.querySelector('.wr-inspector-category:not([open])') === null &&
+      document.querySelector('.wr-inspector-description')?.getBoundingClientRect().height > 0`,
+    'visible descriptions after expanding all sections',
+  );
+  await window.webContents.executeJavaScript(
+    `(() => {
+      document.querySelector('.wr-inspector-grid [aria-label="Show descriptions"]').click();
       document.querySelector('button[role="tab"][aria-label="Events"]')?.click();
     })()`,
     true,
@@ -156,24 +229,41 @@ export async function runTypedKeyboardInteractionSmoke(
       const row = ${row};
       const label = row?.querySelector('label');
       const input = row?.querySelector('input');
-      if (!grid || !label || !input || parseFloat(getComputedStyle(label).fontSize) < 12
+      const search = grid?.querySelector('input[aria-label="Search events"]');
+      if (!grid || !label || !input || !search || parseFloat(getComputedStyle(label).fontSize) < 12
         || parseFloat(getComputedStyle(input).fontSize) < 12 || input.getBoundingClientRect().height < 28
         || grid.scrollWidth > grid.clientWidth + 1) {
         throw new Error('Interaction Inspector typography, control size or horizontal layout failed.');
       }
+      search.focus();
     })()`,
     true,
   );
-  log(
-    'renderer Inspector visual polish passed: readable Visual and Interaction rows and bounded layout',
+  await window.webContents.insertText('keyDown');
+  await waitFor(
+    window,
+    `document.querySelectorAll('.wr-inspector-event-row').length === 1 &&
+      !!${row}?.querySelector('button[aria-label="Create OnKeyDown handler for EDTNome"]') &&
+      document.querySelector('.wr-inspector-grid .wr-sidebar-match-count')?.textContent === '1'`,
+    'one matching keyboard interaction and its create action',
   );
   await window.webContents.executeJavaScript(
-    `${row}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+    `document.querySelector('[aria-label="Clear event search"]').click()`,
     true,
   );
   await waitFor(
     window,
-    `document.querySelector('.monaco-editor')?.textContent?.replaceAll(String.fromCharCode(160), ' ').includes('sender: WebEdit, event: KeyboardEvent') === true`,
+    `document.querySelectorAll('.wr-inspector-event-row').length > 1`,
+    'all keyboard interactions',
+  );
+  await window.webContents.executeJavaScript(
+    `${row}.querySelector('.wr-inspector-event-action').click()`,
+    true,
+  );
+  await waitFor(
+    window,
+    `document.querySelector('.monaco-editor')?.textContent?.replaceAll(String.fromCharCode(160), ' ').includes('sender: WebEdit, event: KeyboardEvent') === true &&
+      !!document.querySelector('button[aria-label="Open OnKeyDown handler for EDTNome"]')`,
     'the typed keyboard event parameter',
   );
   await window.webContents.insertText(
@@ -183,6 +273,9 @@ export async function runTypedKeyboardInteractionSmoke(
     window,
     `document.querySelector('.monaco-editor')?.textContent?.replaceAll(String.fromCharCode(160), ' ').includes('typed keyboard') === true`,
     'the authored keyboard handler',
+  );
+  log(
+    'renderer Inspector visual polish passed: readable rows, bounded layout, paired dimensions, sections, descriptions, search and handler actions',
   );
   log(
     'renderer typed Interaction authoring passed: sender and KeyboardEvent inserted through Inspector',
@@ -459,6 +552,46 @@ export async function runMonacoWorkspaceSmoke(
     })()`,
     'both matching braces with rounded highlights at the active function boundaries',
   );
+  sendKey('F', [command]);
+  const toggle = "document.querySelector('.wr-monaco-host .find-widget.visible .toggle.left')";
+  await waitFor(window, `${toggle}?.offsetWidth > 0`, 'Monaco replace toggle');
+  await settle(window);
+  const point = await window.webContents.executeJavaScript(`(() => {
+    const rect = ${toggle}.getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y });
+  await waitFor(window, `(() => {
+    const tip = document.querySelector('.wr-monaco-host .context-view .monaco-hover');
+    if (!tip) return false;
+    const rect = tip.getBoundingClientRect();
+    return rect.height > 0 && [rect.top + 2, rect.bottom - 2].every(y =>
+      document.elementsFromPoint(rect.left + rect.width / 2, y).some(node => tip.contains(node)));
+  })()`, 'fully visible Monaco replace tooltip');
+  await window.webContents.executeJavaScript(`(() => {
+    const button = ${toggle};
+    if (!button.closest('.replaceToggled')) button.click();
+  })()`, true);
+  await waitFor(window, `(() => {
+    const widget = document.querySelector('.wr-monaco-host .find-widget.visible.replaceToggled');
+    if (!widget) return false;
+    const [find, replace] = [...widget.querySelectorAll('.monaco-findInput')]
+      .map(node => node.getBoundingClientRect());
+    const navigation = widget.querySelectorAll('.find-actions .button');
+    const actions = [...widget.querySelectorAll('.replace-actions .button')];
+    return find && replace && replace.height > 0 && Math.abs(find.right - replace.right) <= 1 &&
+      replace.bottom <= widget.getBoundingClientRect().bottom && actions.length === 2 &&
+      actions.every((button, index) => {
+        const rect = button.getBoundingClientRect();
+        const above = navigation[index]?.getBoundingClientRect();
+        return above && rect.width >= 22 && Math.abs(rect.left - above.left) <= 1;
+      });
+  })()`, 'aligned Find and Replace fields and actions');
+  await window.webContents.executeJavaScript(`${toggle}.click()`, true);
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
+  sendKey('Escape');
+  await waitFor(window, `!${toggle}`, 'closed Monaco Find widget');
+  log('renderer Monaco Find tooltip passed: visible above the editor, aligned replacement controls');
   const checkbox = `document.querySelector('.wr-code-block-highlight input[type="checkbox"]')`;
   await waitFor(window, `${checkbox}?.checked === true`, 'the enabled block highlight checkbox');
   await window.webContents.executeJavaScript(`${checkbox}.focus()`, true);

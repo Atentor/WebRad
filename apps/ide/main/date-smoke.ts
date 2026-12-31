@@ -1,3 +1,4 @@
+import { previewContents } from './preview-run';
 import { confirmInspectorDrafts } from './smoke-inspector-drafts';
 import type { BrowserWindow, WebFrameMain } from 'electron';
 import { loadProjectFiles } from './project-files';
@@ -106,17 +107,17 @@ export async function runDateSmoke(
     `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true }))`,
   );
   await ready(
-    `Boolean(document.querySelector('iframe[title="WebRAD application preview"]')?.getAttribute('src'))`,
+    `Boolean(document.querySelector('.wr-preview-viewport[data-preview-url]')?.getAttribute('data-preview-url'))`,
   );
   const url = await evaluate(
-    `document.querySelector('iframe[title="WebRAD application preview"]').getAttribute('src')`,
+    `document.querySelector('.wr-preview-viewport[data-preview-url]').getAttribute('data-preview-url')`,
   );
   if (typeof url !== 'string') throw new Error('Date F9 has no Preview URL.');
   const selector = `[data-webrad-id=${JSON.stringify(id)}]`;
   let frame: WebFrameMain | undefined;
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
-    frame = findFrame(window.webContents.mainFrame, url);
+    frame = findFrame(previewContents(window).mainFrame, url);
     if (
       frame &&
       (await frame.executeJavaScript(
@@ -133,28 +134,27 @@ export async function runDateSmoke(
   ) {
     throw new Error('Date Designer and compiled F9 paint/geometry differ.');
   }
-  window.webContents.focus();
-  await evaluate(`document.querySelector('iframe[title="WebRAD application preview"]').focus()`);
+  previewContents(window).focus();
   await frame.executeJavaScript(
     `document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-date-button').focus()`,
     true,
   );
-  window.webContents.debugger.attach('1.3');
+  previewContents(window).debugger.attach('1.3');
   try {
-    await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+    await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: ' ',
       code: 'Space',
       windowsVirtualKeyCode: 32,
     });
-    await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+    await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyUp',
       key: ' ',
       code: 'Space',
       windowsVirtualKeyCode: 32,
     });
   } finally {
-    window.webContents.debugger.detach();
+    previewContents(window).debugger.detach();
   }
   const popupGeometry = await frame.executeJavaScript(
     `(() => {
@@ -204,11 +204,11 @@ export async function runDateSmoke(
   })()`,
     true,
   );
-  window.webContents.debugger.attach('1.3');
+  previewContents(window).debugger.attach('1.3');
   try {
-    await window.webContents.debugger.sendCommand('Input.insertText', { text: '291120261530' });
+    await previewContents(window).debugger.sendCommand('Input.insertText', { text: '291120261530' });
   } finally {
-    window.webContents.debugger.detach();
+    previewContents(window).debugger.detach();
   }
   const valid = await frame.executeJavaScript(
     `(() => {
@@ -223,11 +223,11 @@ export async function runDateSmoke(
     `(() => { const input = document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-date-input'); input.focus(); input.select(); })()`,
     true,
   );
-  window.webContents.debugger.attach('1.3');
+  previewContents(window).debugger.attach('1.3');
   try {
-    await window.webContents.debugger.sendCommand('Input.insertText', { text: '310220261530' });
+    await previewContents(window).debugger.sendCommand('Input.insertText', { text: '310220261530' });
   } finally {
-    window.webContents.debugger.detach();
+    previewContents(window).debugger.detach();
   }
   if (
     (await frame.executeJavaScript(

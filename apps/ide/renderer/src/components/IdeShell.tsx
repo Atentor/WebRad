@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useId,
   useRef,
   useState,
   type PointerEvent,
@@ -20,31 +21,43 @@ interface IdeShellProps {
   bottomMinimumHeight?: number;
 }
 
-type ResizeTarget = 'left' | 'right' | 'bottom';
+const RAIL_DIVIDER_HEIGHT = 7;
 
-interface ResizeSession {
+type ResizeTarget = 'left' | 'right' | 'bottom' | 'rail';
+
+interface ResizeRange {
+  value: number;
+  minimum: number;
+  maximum: number;
+  apply: (value: number) => void;
+}
+
+interface ResizeSession extends ResizeRange {
   target: ResizeTarget;
   pointerId: number;
   startX: number;
   startY: number;
-  startValue: number;
   pendingValue: number;
-  minimum: number;
-  maximum: number;
   capture: HTMLDivElement;
+}
+
+function movesHorizontally(target: ResizeTarget): boolean {
+  return target === 'left' || target === 'right';
+}
+
+function resizeDirection(target: ResizeTarget): number {
+  return target === 'right' || target === 'bottom' ? -1 : 1;
 }
 
 function pointerResizeValue(
   session: ResizeSession,
   event: { clientX: number; clientY: number },
 ): number {
-  const delta =
-    session.target === 'left'
-      ? event.clientX - session.startX
-      : session.target === 'right'
-        ? session.startX - event.clientX
-        : session.startY - event.clientY;
-  return Math.min(session.maximum, Math.max(session.minimum, session.startValue + delta));
+  const delta = movesHorizontally(session.target)
+    ? event.clientX - session.startX
+    : event.clientY - session.startY;
+  const value = session.value + delta * resizeDirection(session.target);
+  return Math.min(session.maximum, Math.max(session.minimum, value));
 }
 
 export function IdeShell({
@@ -59,11 +72,14 @@ export function IdeShell({
   const [leftWidth, setLeftWidth] = useState(250);
   const [rightWidth, setRightWidth] = useState(360);
   const [bottomHeight, setBottomHeight] = useState(188);
+  const [treeRatio, setTreeRatio] = useState(0.5);
+  const treeId = useId();
   const visibleBottomHeight = Math.max(bottomHeight, bottomMinimumHeight);
   const resize = useRef<ResizeSession | null>(null);
   const resizeFrame = useRef<number | undefined>(undefined);
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(() => window.innerWidth);
+  const [workbenchHeight, setWorkbenchHeight] = useState(() => window.innerHeight);
   const availableSidebarWidth = Math.max(
     inspector ? 400 : 180,
     workbenchWidth - 40 - 240 - (inspector ? 2 : 1),
@@ -74,38 +90,59 @@ export function IdeShell({
   const rightResizeMaximum = Math.min(440, availableSidebarWidth - visibleLeftWidth);
   const hasInspector = Boolean(inspector);
   const hasBottom = Boolean(bottom);
+  const hasPalette = Boolean(palette);
 
-  const applyResize = useCallback((target: ResizeTarget, value: number): void => {
-    if (target === 'left') setLeftWidth(value);
-    else if (target === 'right') setRightWidth(value);
-    else setBottomHeight(value);
-  }, []);
-
-  const endResize = useCallback(
-    (commit = true): void => {
-      const session = resize.current;
-      if (session === null) return;
-      resize.current = null;
-      if (resizeFrame.current !== undefined) {
-        window.cancelAnimationFrame(resizeFrame.current);
-        resizeFrame.current = undefined;
-      }
-      if (commit) applyResize(session.target, session.pendingValue);
-      const workbench = workbenchRef.current;
-      if (workbench !== null) {
-        delete workbench.dataset.resizing;
-        // Consumers schedule their final measurements after React commits the grid.
-        workbench.dispatchEvent(new Event(WORKBENCH_RESIZE_END));
-      }
-      if (session.capture.hasPointerCapture(session.pointerId)) {
-        session.capture.releasePointerCapture(session.pointerId);
-      }
-      if (session.capture.ownerDocument.activeElement === session.capture) {
-        session.capture.blur();
-      }
+  // The left rail spans every workbench row, including the Output dock.
+  const railSpace = Math.max(1, Math.round(workbenchHeight) - RAIL_DIVIDER_HEIGHT);
+  const railMinimum = Math.min(150, Math.floor(railSpace / 2));
+  const railMaximum = railSpace - railMinimum;
+  const treeHeight = Math.max(railMinimum, Math.min(railMaximum, Math.round(railSpace * treeRatio)));
+  const ranges: Record<ResizeTarget, ResizeRange> = {
+    left: { value: visibleLeftWidth, minimum: 180, maximum: leftResizeMaximum, apply: setLeftWidth },
+    right: {
+      value: visibleRightWidth,
+      minimum: 220,
+      maximum: rightResizeMaximum,
+      apply: setRightWidth,
     },
-    [applyResize],
-  );
+    bottom: {
+      value: visibleBottomHeight,
+      minimum: bottomMinimumHeight,
+      maximum: 360,
+      apply: setBottomHeight,
+    },
+    rail: {
+      value: treeHeight,
+      minimum: railMinimum,
+      maximum: railMaximum,
+      apply: (value) => setTreeRatio(value === treeHeight ? treeRatio : value / railSpace),
+    },
+  };
+
+  const endResize = useCallback((commit = true): void => {
+    const session = resize.current;
+    if (session === null) return;
+    resize.current = null;
+    if (resizeFrame.current !== undefined) {
+      window.cancelAnimationFrame(resizeFrame.current);
+      resizeFrame.current = undefined;
+    }
+    if (commit) session.apply(session.pendingValue);
+    const workbench = workbenchRef.current;
+    if (session.target === 'rail') {
+      delete session.capture.dataset.dragging;
+    } else if (workbench !== null) {
+      delete workbench.dataset.resizing;
+      // Consumers schedule their final measurements after React commits the grid.
+      workbench.dispatchEvent(new Event(WORKBENCH_RESIZE_END));
+    }
+    if (session.capture.hasPointerCapture(session.pointerId)) {
+      session.capture.releasePointerCapture(session.pointerId);
+    }
+    if (session.capture.ownerDocument.activeElement === session.capture) {
+      session.capture.blur();
+    }
+  }, []);
 
   const finishResize = useCallback(
     (event: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'type'>): void => {
@@ -134,21 +171,23 @@ export function IdeShell({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       endResize(false);
     };
-  }, [endResize, finishResize, hasInspector, hasBottom]);
+  }, [endResize, finishResize, hasInspector, hasBottom, hasPalette]);
 
   useEffect(() => {
     const workbench = workbenchRef.current;
     if (workbench === null) return;
     const measure = (): void => {
-      const width = workbench.getBoundingClientRect().width;
+      const { width, height } = workbench.getBoundingClientRect();
       setWorkbenchWidth(width > 0 ? width : window.innerWidth);
+      setWorkbenchHeight(height > 0 ? height : window.innerHeight);
     };
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver((entries) => {
-            const width = entries[0]?.contentRect.width;
-            if (width !== undefined && width > 0) setWorkbenchWidth(width);
+            const rect = entries[0]?.contentRect;
+            if (rect && rect.width > 0) setWorkbenchWidth(rect.width);
+            if (rect && rect.height > 0) setWorkbenchHeight(rect.height);
           });
     observer?.observe(workbench);
     window.addEventListener('resize', measure);
@@ -158,40 +197,22 @@ export function IdeShell({
     };
   }, []);
 
-  const beginResize = useCallback(
-    (target: ResizeTarget, event: PointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0 || resize.current !== null) return;
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      const startValue =
-        target === 'left'
-          ? visibleLeftWidth
-          : target === 'right'
-            ? visibleRightWidth
-            : visibleBottomHeight;
-      resize.current = {
-        target,
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        startValue,
-        pendingValue: startValue,
-        minimum: target === 'left' ? 180 : target === 'right' ? 220 : bottomMinimumHeight,
-        maximum:
-          target === 'left' ? leftResizeMaximum : target === 'right' ? rightResizeMaximum : 360,
-        capture: event.currentTarget,
-      };
-      if (workbenchRef.current !== null) workbenchRef.current.dataset.resizing = target;
-    },
-    [
-      visibleBottomHeight,
-      visibleLeftWidth,
-      visibleRightWidth,
-      bottomMinimumHeight,
-      leftResizeMaximum,
-      rightResizeMaximum,
-    ],
-  );
+  const beginResize = (target: ResizeTarget, event: PointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0 || resize.current !== null) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resize.current = {
+      ...ranges[target],
+      target,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      pendingValue: ranges[target].value,
+      capture: event.currentTarget,
+    };
+    if (target === 'rail') event.currentTarget.dataset.dragging = 'true';
+    else if (workbenchRef.current !== null) workbenchRef.current.dataset.resizing = target;
+  };
 
   const continueResize = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
@@ -208,54 +229,42 @@ export function IdeShell({
       if (resizeFrame.current !== undefined) return;
       resizeFrame.current = window.requestAnimationFrame(() => {
         resizeFrame.current = undefined;
-        if (resize.current === session) applyResize(session.target, session.pendingValue);
+        if (resize.current === session) session.apply(session.pendingValue);
       });
     },
-    [applyResize, endResize],
+    [endResize],
   );
 
   const resizeWithKeyboard = (target: ResizeTarget, event: KeyboardEvent<HTMLDivElement>): void => {
-    const horizontal = target !== 'bottom';
-    const decrease = horizontal ? 'ArrowLeft' : 'ArrowDown';
-    const increase = horizontal ? 'ArrowRight' : 'ArrowUp';
+    if (target === 'rail' && event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      setTreeRatio(0.5);
+      return;
+    }
+    const horizontal = movesHorizontally(target);
+    const decrease = horizontal ? 'ArrowLeft' : 'ArrowUp';
+    const increase = horizontal ? 'ArrowRight' : 'ArrowDown';
     if (![decrease, increase, 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    const minimum = target === 'left' ? 180 : target === 'right' ? 220 : bottomMinimumHeight;
-    const maximum =
-      target === 'left' ? leftResizeMaximum : target === 'right' ? rightResizeMaximum : 360;
-    const current =
-      target === 'left'
-        ? visibleLeftWidth
-        : target === 'right'
-          ? visibleRightWidth
-          : visibleBottomHeight;
-    const direction = (event.key === increase ? 1 : -1) * (target === 'right' ? -1 : 1);
+    const { value, minimum, maximum, apply } = ranges[target];
+    const direction = (event.key === increase ? 1 : -1) * resizeDirection(target);
     const next =
       event.key === 'Home'
         ? minimum
         : event.key === 'End'
           ? maximum
-          : current + direction * (event.shiftKey ? 40 : 10);
-    const value = Math.min(maximum, Math.max(minimum, next));
-    if (target === 'left') setLeftWidth(value);
-    else if (target === 'right') setRightWidth(value);
-    else setBottomHeight(value);
+          : value + direction * (event.shiftKey ? 40 : 10);
+    apply(Math.min(maximum, Math.max(minimum, next)));
   };
 
   const splitterProps = (target: ResizeTarget) => ({
     tabIndex: 0,
-    'aria-valuemin': target === 'left' ? 180 : target === 'right' ? 220 : bottomMinimumHeight,
-    'aria-valuemax':
-      target === 'left' ? leftResizeMaximum : target === 'right' ? rightResizeMaximum : 360,
-    'aria-valuenow': Math.round(
-      target === 'left'
-        ? visibleLeftWidth
-        : target === 'right'
-          ? visibleRightWidth
-          : visibleBottomHeight,
-    ),
-    'aria-valuetext': `${Math.round(target === 'left' ? visibleLeftWidth : target === 'right' ? visibleRightWidth : visibleBottomHeight)} pixels`,
+    'aria-valuemin': ranges[target].minimum,
+    'aria-valuemax': ranges[target].maximum,
+    'aria-valuenow': Math.round(ranges[target].value),
+    'aria-valuetext': `${Math.round(ranges[target].value)} pixels`,
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => resizeWithKeyboard(target, event),
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => beginResize(target, event),
     onPointerMove: continueResize,
@@ -283,11 +292,30 @@ export function IdeShell({
         }}
       >
         {activity}
-        <aside className={palette ? 'wr-left-rail' : 'wr-left-rail wr-left-rail-single'}>
-          <div className="wr-left-section wr-explorer-slot">{explorer}</div>
+        <aside
+          className={palette ? 'wr-left-rail' : 'wr-left-rail wr-left-rail-single'}
+          style={{
+            gridTemplateRows: palette
+              ? `minmax(0, ${treeHeight}fr) ${RAIL_DIVIDER_HEIGHT}px minmax(0, ${railSpace - treeHeight}fr)`
+              : undefined,
+          }}
+        >
+          <div id={treeId} className="wr-left-section wr-explorer-slot">
+            {explorer}
+          </div>
           {palette && (
             <>
-              <div className="wr-horizontal-divider" />
+              <div
+                className="wr-horizontal-divider"
+                role="separator"
+                aria-label="Resize tree and palette"
+                aria-controls={treeId}
+                aria-orientation="horizontal"
+                aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown Home End Enter"
+                title="Drag to resize. Double-click or press Enter to split evenly."
+                onDoubleClick={() => setTreeRatio(0.5)}
+                {...splitterProps('rail')}
+              />
               <div className="wr-left-section wr-palette-slot">{palette}</div>
             </>
           )}

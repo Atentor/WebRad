@@ -46,6 +46,8 @@ function createBridge() {
     getState: vi.fn(),
     setBreakpoints: vi.fn(),
     setPauseOnExceptions: vi.fn(),
+    setPreviewBounds: vi.fn(),
+    subscribePreview: () => () => undefined,
     evaluate: vi
       .fn<DebugBridge['evaluate']>()
       .mockResolvedValue({ value: { type: 'number', description: '42' } }),

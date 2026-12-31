@@ -153,7 +153,11 @@ Every built-in visual component exposes **Margin**, **Margin top**, **Margin rig
 
 A component definition declares its type, palette metadata, icon identifier, browser-DOM ownership (`visual`), optional Designer presentation, child support, default event, fixed-layout fallback bounds, structural layout controls, property definitions, and event definitions. Event metadata may also declare its runtime detail type and the detail fields that the authored-handler generator introduces as local constants. Palette, Inspector, naming, model creation, generation, and validation consume this registry. Browser and React adapters remain small type-keyed projections because they construct different host objects.
 
-Inspector sections come from Registry metadata: property `category` selects the section and optional `inspectorGroup` creates a subgroup. Every component uses the same compact two-column rows, with the property name on the left and its editor on the right, including properties marked `editorLayout: "compact"`, shared styles, and events. Standard controls are 24 px high; long names wrap within their column, and multiline editors retain room for multiple lines. All built-in components share the same layout-property organization: **Size & position**, **Spacing**, **Responsive size**, **Anchors & offsets**, and **Children layout** where applicable. Property search matches names, labels, sections, and subgroups, including mixed selections. Search opens matching sections temporarily and restores their collapsed state when cleared. This presentation does not modify saved properties or the runtime API.
+The Inspector uses Registry metadata to group properties by `category` and optional `inspectorGroup`. **Identity** includes the component name and the compatible style selector when available. **Size & position**, **Spacing**, **Responsive size**, **Anchors & offsets** and **Children layout** follow the same conventions across components. Labels sit to the left of their editors. Standard controls are 28 px high. At widths of 330 px or more, numeric fields marked `editorLayout: "compact"` can share a line. **Show descriptions** displays the available Registry help and gives each field its own row. A lock marks read-only properties.
+
+Search **Visual** by property name, label, section or subgroup. For example, type `margin left` and press Enter to focus the first editable match. **Interaction** searches event names, labels, categories and assigned method names. **Bound** shows events with a handler on at least one selected component. Use the plus button to create a method or the code button to open it. Double-clicking the row runs the same action on the primary component. Editing the handler name directly applies to all selected components that share the event.
+
+Search temporarily opens matching sections. Clear the field with Escape to restore the previous section choices. Visual and Interaction keep independent scroll positions for the unfiltered lists while you inspect the same selection. The search, filters and section choices belong to the IDE session. They do not change saved properties or the runtime API.
 
 Each flow item exposes **Item alignment** under **Responsive size / Alignment**, persisted as `layout.item.alignSelf`. Values are `auto`, `start`, `center`, `end`, and `stretch`. An explicit value positions that item on the cross axis, which is vertical in a row and horizontal in a column. **Responsive width** or **Responsive height** set to `stretch` fills the available space on that axis, taking margins and size limits into account. Alignment controls the item's position if a size limit leaves spare space. **Children layout / Default alignment** provides the container's fallback. Fixed and anchored layouts use their position and anchor rules. All visual runtime classes expose the typed `Component.alignSelf` and `this.Component.alignSelf` API. Runtime assignment changes the browser projection without changing saved project state. Assigning `auto` inherits alignment from the parent.
 
@@ -225,3 +229,14 @@ scalar value, and the component's normal `sender` properties operate on that
 physical row after bindings. See [Repeating Group](repeating-group.md).
 
 Reopening an older method or function property adds missing arguments and strengthens an untyped or generic `Event` parameter through TypeScript AST edits. The authored body, existing parameter names, explicit specialized event types and unrelated source remain intact. No project-format migration is required.
+
+## Project asset picker
+
+Register image source strings with `assetKind: 'image'` in the component registry.
+Click the property or press Enter to search imported assets by name or path.
+Select a thumbnail, browse for a local file where supported, or enter a URL.
+Only **Apply** commits the selection. **Clear** stages removal of a reference.
+Cancel, Escape and the close button discard pending changes.
+The shared picker filters report images to PNG and JPEG. Settings that embed
+artwork reuse the file upload handlers and their format and size limits.
+Menu links and API test uploads can select non-image assets as well.

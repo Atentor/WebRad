@@ -1,0 +1,148 @@
+.wr-modal.wr-shortcuts {
+  width: min(740px, calc(100vw - 48px));
+  height: min(660px, calc(100vh - 48px));
+  padding: 0;
+}
+
+.wr-shortcuts[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.wr-shortcuts::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.wr-shortcut-filters {
+  display: flex;
+  gap: 10px;
+  padding: 14px 20px;
+}
+
+.wr-shortcut-filters input,
+.wr-shortcut-filters select {
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  background: var(--wr-control-surface);
+  color: var(--wr-text);
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 4px;
+}
+
+.wr-shortcut-filters input {
+  flex: 1;
+}
+
+.wr-shortcut-filters select {
+  width: 160px;
+}
+
+.wr-shortcut-list {
+  flex: 1;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border-block: 1px solid var(--wr-border);
+  scroll-padding-top: 32px;
+}
+
+.wr-shortcut-list table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 12px;
+}
+
+.wr-shortcut-list :is(th, td) {
+  padding: 4px 6px;
+  height: 36px;
+  font-weight: 400;
+  border-bottom: 1px solid var(--wr-border);
+}
+
+.wr-shortcut-list th:first-child {
+  padding-left: 20px;
+}
+
+.wr-shortcut-list thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 30px;
+  background: var(--wr-panel-alt);
+  font-weight: 600;
+}
+
+.wr-shortcut-list :is(td:nth-child(2), thead),
+.wr-shortcuts p:not(.wr-modal-error) {
+  color: var(--wr-muted-text);
+}
+
+.wr-shortcut-list td:nth-child(3) {
+  width: 164px;
+}
+
+.wr-shortcut-list td:last-child {
+  width: 80px;
+  white-space: nowrap;
+}
+
+.wr-shortcut-list button {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  color: var(--wr-muted-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 5px;
+  cursor: pointer;
+}
+
+.wr-shortcut-list .wr-shortcut-key {
+  width: 100%;
+  background: var(--wr-control-surface);
+  border-color: var(--wr-border);
+}
+
+.wr-shortcut-list kbd {
+  color: var(--wr-text);
+  font-size: 12px;
+}
+
+.wr-shortcuts :is(input, select, button):focus-visible {
+  outline: 1px solid var(--wr-accent);
+  outline-offset: 1px;
+}
+
+.wr-shortcut-list tr:is(:hover, [data-recording]),
+.wr-shortcut-list button:hover:enabled {
+  background: color-mix(in srgb, var(--wr-accent) 10%, transparent);
+}
+
+.wr-shortcut-list button:is([aria-pressed='true'], :hover:enabled) {
+  border-color: var(--wr-accent);
+  color: var(--wr-text);
+}
+
+.wr-shortcuts button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.wr-shortcuts p {
+  margin: 0;
+  padding: 12px 20px;
+  font-size: 12px;
+}
+
+.wr-shortcuts .wr-modal-actions {
+  margin: 0;
+  padding: 0 20px 16px;
+}
+
+.wr-shortcuts .wr-modal-actions button:first-child {
+  margin-right: auto;
+}

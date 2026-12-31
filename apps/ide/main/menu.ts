@@ -1,7 +1,8 @@
 import { app, type BrowserWindow, Menu, type MenuItemConstructorOptions, shell } from 'electron';
-import type { IdeCommand } from '../shared/contracts';
+import { displayShortcut, type LocalShortcut, type ShortcutId } from '../shared/shortcuts';
+import { currentShortcuts } from './shortcut-preferences';
 import { EXTERNAL_LINKS } from '../shared/external-links';
-import type { ApplicationMenuRequest } from '../shared/window-chrome';
+import type { ApplicationMenuEntry, ApplicationMenuLabel } from '../shared/window-chrome';
 
 const applicationMenus = new WeakMap<BrowserWindow, Menu>();
 const previewMenuModes = new WeakMap<BrowserWindow, boolean>();
@@ -23,39 +24,42 @@ export function isPreviewMenuMode(window: BrowserWindow, preview: boolean): bool
   return previewMenuModes.get(window) === preview;
 }
 
-export function popupApplicationMenu(
-  window: BrowserWindow,
-  request: ApplicationMenuRequest,
-): Promise<void> {
-  if (window.isDestroyed() || previewMenuModes.get(window) === true) return Promise.resolve();
-  const submenu = applicationMenus
-    .get(window)
-    ?.items.find((item) => item.label === request.label)?.submenu;
-  if (submenu === undefined) throw new Error('Unknown application menu.');
-  const bounds = window.getContentBounds();
-  if (request.x < 0 || request.y < 0 || request.x > bounds.width || request.y > bounds.height)
-    throw new Error('Application menu position is outside the window.');
-  return new Promise((resolve) => {
-    submenu.popup({
-      window,
-      x: Math.round(request.x),
-      y: Math.round(request.y),
-      callback: resolve,
-    });
-  });
+function submenuItems(window: BrowserWindow, label: ApplicationMenuLabel) {
+  if (window.isDestroyed() || previewMenuModes.get(window)) return [];
+  return applicationMenus.get(window)?.items.find(item => item.label === label)?.submenu?.items ?? [];
+}
+
+export function applicationMenuEntries(window: BrowserWindow, label: ApplicationMenuLabel): ApplicationMenuEntry[] {
+  return submenuItems(window, label).flatMap((item, index) => item.visible ? [{
+    index,
+    label: item.label,
+    shortcut: item.role?.toLowerCase() === 'toggledevtools' ? 'Ctrl+Shift+I' : item.accelerator ?? '',
+    separator: item.type === 'separator',
+    enabled: item.enabled,
+  }] : []);
+}
+
+export function activateMenuItem(window: BrowserWindow, label: ApplicationMenuLabel, index: number): void {
+  const item = submenuItems(window, label)[index];
+  if (!item?.visible || !item.enabled || item.type === 'separator') throw new Error('Unavailable menu item.');
+  item.click(item, window, {});
 }
 
 function commandItem(
   window: BrowserWindow,
   label: string,
-  command: IdeCommand,
-  accelerator?: string,
-  registerAccelerator = true,
+  command: Exclude<ShortcutId, LocalShortcut>,
 ): MenuItemConstructorOptions {
+  const key = currentShortcuts()[command];
+  // Renderer capture owns dispatch (including recording and contextual editing).
+  // Electron only supports registerAccelerator on Windows and Linux.
+  const mac = process.platform === 'darwin';
   return {
     label,
-    accelerator,
-    registerAccelerator,
+    sublabel: mac && key ? displayShortcut(key, true) : undefined,
+    toolTip: mac && key ? displayShortcut(key, true) : undefined,
+    accelerator: !mac && key ? key : undefined,
+    registerAccelerator: false,
     click: () => window.webContents.send('webrad:menu-command', command),
   };
 }
@@ -65,12 +69,12 @@ export function installApplicationMenu(window: BrowserWindow): void {
     {
       label: 'File',
       submenu: [
-        commandItem(window, 'New Project', 'file.newProject', 'CmdOrCtrl+N'),
-        commandItem(window, 'Open Project…', 'file.openProject', 'CmdOrCtrl+O'),
+        commandItem(window, 'New Project', 'file.newProject'),
+        commandItem(window, 'Open Project…', 'file.openProject'),
         commandItem(window, 'Close Project', 'file.closeProject'),
         { type: 'separator' },
-        commandItem(window, 'Save', 'file.save', 'CmdOrCtrl+S'),
-        commandItem(window, 'Save All', 'file.saveAll', 'CmdOrCtrl+Shift+S'),
+        commandItem(window, 'Save', 'file.save'),
+        commandItem(window, 'Save All', 'file.saveAll'),
         { type: 'separator' },
         {
           label: 'Exit',
@@ -82,31 +86,35 @@ export function installApplicationMenu(window: BrowserWindow): void {
     {
       label: 'Edit',
       submenu: [
-        commandItem(window, 'Undo', 'edit.undo', 'CmdOrCtrl+Z', false),
-        commandItem(window, 'Redo', 'edit.redo', 'CmdOrCtrl+Y', false),
+        commandItem(window, 'Undo', 'edit.undo'),
+        commandItem(window, 'Redo', 'edit.redo'),
         { type: 'separator' },
-        commandItem(window, 'Cut', 'edit.cut', 'CmdOrCtrl+X', false),
-        commandItem(window, 'Copy', 'edit.copy', 'CmdOrCtrl+C', false),
-        commandItem(window, 'Paste', 'edit.paste', 'CmdOrCtrl+V', false),
-        commandItem(window, 'Delete', 'edit.delete', 'Delete', false),
+        commandItem(window, 'Cut', 'edit.cut'),
+        commandItem(window, 'Copy', 'edit.copy'),
+        commandItem(window, 'Paste', 'edit.paste'),
+        commandItem(window, 'Delete', 'edit.delete'),
       ],
     },
     {
       label: 'Search',
-      submenu: [commandItem(window, 'Find', 'search.find', 'CmdOrCtrl+F')],
+      submenu: [commandItem(window, 'Find in Project…', 'search.project')],
     },
     {
       label: 'View',
       submenu: [
         commandItem(window, 'Designer', 'view.design'),
         commandItem(window, 'Code', 'view.code'),
-        commandItem(window, 'Preview', 'view.preview'),
+        commandItem(window, 'Switch Designer / Code', 'view.toggleEditor'),
+        commandItem(window, 'Preview', 'run.run'),
         { type: 'separator' },
         commandItem(window, 'Project Explorer', 'view.projectExplorer'),
         commandItem(window, 'Object Inspector', 'view.objectInspector'),
         commandItem(window, 'Tool Palette', 'view.toolPalette'),
         commandItem(window, 'Output', 'view.output'),
         commandItem(window, 'Debugger', 'view.debugger'),
+        commandItem(window, 'Styles', 'view.styles'),
+        commandItem(window, 'RestGo Integration', 'view.restGo'),
+        commandItem(window, 'Codex Assistant', 'view.codex'),
         { type: 'separator' },
         { role: 'toggleDevTools' },
       ],
@@ -120,6 +128,7 @@ export function installApplicationMenu(window: BrowserWindow): void {
         commandItem(window, 'Add Unit', 'project.addUnit'),
         commandItem(window, 'Import Asset\u2026', 'project.importAsset'),
         commandItem(window, 'Packages', 'project.packages'),
+        commandItem(window, 'Project Settings', 'project.settings'),
         { type: 'separator' },
         commandItem(window, 'Build Application…', 'project.buildApplication'),
       ],
@@ -127,19 +136,26 @@ export function installApplicationMenu(window: BrowserWindow): void {
     {
       label: 'Run',
       submenu: [
-        commandItem(window, 'Run', 'run.run', 'F9'),
+        commandItem(window, 'Run', 'run.run'),
         commandItem(window, 'Stop Preview', 'run.stop'),
         { type: 'separator' },
-        commandItem(window, 'Start / Continue Debugging', 'debug.start', 'F5'),
+        commandItem(window, 'Start / Continue Debugging', 'debug.start'),
         commandItem(window, 'Pause', 'debug.pause'),
-        commandItem(window, 'Step Over', 'debug.stepOver', 'F10'),
-        commandItem(window, 'Step Into', 'debug.stepInto', 'F11'),
-        commandItem(window, 'Step Out', 'debug.stepOut', 'Shift+F11'),
-        commandItem(window, 'Stop Debugging', 'debug.stop', 'Shift+F5'),
-        commandItem(window, 'Restart Debugging', 'debug.restart', 'CmdOrCtrl+Shift+F5'),
+        commandItem(window, 'Step Over', 'debug.stepOver'),
+        commandItem(window, 'Step Into', 'debug.stepInto'),
+        commandItem(window, 'Step Out', 'debug.stepOut'),
+        commandItem(window, 'Stop Debugging', 'debug.stop'),
+        commandItem(window, 'Restart Debugging', 'debug.restart'),
       ],
     },
     { label: 'Tools', submenu: [commandItem(window, 'Toggle Theme', 'view.toggleTheme')] },
+    {
+      label: 'Preferences',
+      submenu: [
+        commandItem(window, 'Keyboard Shortcuts', 'preferences.shortcuts'),
+        commandItem(window, 'Fonts', 'preferences.fonts'),
+      ],
+    },
     {
       label: 'Help',
       submenu: [
@@ -167,7 +183,11 @@ export function installApplicationMenu(window: BrowserWindow): void {
 
   const menu = Menu.buildFromTemplate(template);
   applicationMenus.set(window, menu);
-  previewMenuModes.set(window, false);
-  Menu.setApplicationMenu(menu);
-  if (process.platform !== 'darwin') window.setMenuBarVisibility(false);
+  const preview = previewMenuModes.get(window) === true;
+  Menu.setApplicationMenu(preview && process.platform === 'darwin' ? null : menu);
+  if (preview) setPreviewMenuMode(window, true);
+  else {
+    previewMenuModes.set(window, false);
+    if (process.platform !== 'darwin') window.setMenuBarVisibility(false);
+  }
 }

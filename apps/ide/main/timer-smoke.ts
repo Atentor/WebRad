@@ -72,6 +72,7 @@ export async function runTimerSmoke(
   )
     throw new Error('Timer Inspector values were not saved.');
   const tree = `[role="treeitem"][data-component-id=${JSON.stringify(id)}]`;
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(tree);
   for (let index = 0; index < 2; index++) {
     await evaluate(
@@ -151,6 +152,7 @@ export async function runTimerSmoke(
   )
     throw new Error('Payments Inspector values were not saved.');
   const paymentsTree = `[role="treeitem"][data-component-id=${JSON.stringify(paymentsId)}]`;
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(paymentsTree);
   for (let index = 0; index < 3; index++) {
     await evaluate(
@@ -174,7 +176,7 @@ export async function runTimerSmoke(
   const fileDownloadPalette =
     "[...document.querySelectorAll('.wr-palette-item')].find(item => item.querySelector('.wr-palette-item-caption')?.textContent?.trim() === 'File Download')";
   await ready(`Boolean(${fileDownloadPalette})`);
-  await click('#wr-inspector-tab-nonvisual');
+  await click('#wr-sidebar-tab-nonvisual');
   const dropAccepted = await evaluate(`(() => {
     const item = ${fileDownloadPalette};
     const panel = document.querySelector('.wr-nonvisual-components');
@@ -200,11 +202,12 @@ export async function runTimerSmoke(
   );
   if (typeof fileDownloadId !== 'string') throw new Error('File Download has no stable ID.');
   const downloadItem = `.wr-nonvisual-item[data-nonvisual-component-id=${JSON.stringify(fileDownloadId)}]`;
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(root);
-  await click('#wr-inspector-tab-nonvisual');
+  await click('#wr-sidebar-tab-nonvisual');
   await click(downloadItem);
   await ready(
-    `document.querySelector('#wr-inspector-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
+    `document.querySelector('#wr-sidebar-tab-nonvisual')?.getAttribute('aria-selected') === 'true' &&
       document.querySelector(${JSON.stringify(downloadItem)})?.getAttribute('aria-pressed') === 'true' &&
       document.querySelector('.wr-inspector-selection')?.getAttribute('title') === ${JSON.stringify(fileDownloadId)}`,
   );
@@ -225,7 +228,9 @@ export async function runTimerSmoke(
       document.querySelector(${JSON.stringify(downloadItem)}) !== null &&
       document.querySelector('.wr-ide-modal-host')?.inert === true;
   })()`);
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(root);
+  await click('#wr-sidebar-tab-nonvisual');
   await click(deleteButton);
   await awaitDeleteConfirmation();
   await click(`${deleteDialog} button[type="button"]`);
@@ -246,6 +251,7 @@ export async function runTimerSmoke(
   await awaitDeleteConfirmation();
   await click(`${deleteDialog} .wr-confirm-component-delete`);
   await ready(`document.querySelector(${JSON.stringify(downloadItem)}) === null`);
+  await click('button[role="tab"][aria-label="Builder"]');
   await click(root);
   await click('button[role="tab"][aria-label="Properties"]');
   window.webContents.send('webrad:menu-command', 'file.save');
