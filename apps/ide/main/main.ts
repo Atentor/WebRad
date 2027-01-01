@@ -2141,6 +2141,27 @@ async function runDesktopProjectSmoke(window: BrowserWindow, originalPath: strin
   smokeLog('renderer system project open passed: second instance, path with spaces');
 }
 
+async function runComponentInspectorSmokes(
+  window: BrowserWindow,
+  projectPath: string,
+): Promise<void> {
+  const options = { projectPath, log: smokeLog };
+  await runDataGridConfigurationSmoke(window, options);
+  await runPageTabsConfigurationSmoke(window, options);
+  await runRepeatingGroupCalculationSmoke(window, options);
+  await runChartsConfigurationSmoke(window, options);
+  await runTimerSmoke(window, options);
+  await runToastSmoke(window, options);
+  await runMessageDialogInspectorSmoke(window, options);
+  await runCrudToolbarInspectorSmoke(window, options);
+  await runLineSmoke(window, options);
+  await runIconSmoke(window, options);
+  await runHtmlSmoke(window, options);
+  await runDateSmoke(window, options);
+  await runEditMaskSmoke(window, options);
+  await runLoginSmoke(window, options);
+}
+
 async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
   if (smokeStartupProject) {
     await waitForDesktopSmokeProject(window, 'the project passed to a fresh WebRAD process');
@@ -2174,14 +2195,22 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
   const ideOnly = process.argv.includes(`${smokePartPrefix}ide`);
   const integrationsOnly = process.argv.includes(`${smokePartPrefix}integrations`);
   const menuOnly = process.argv.includes('--webrad-smoke-packaged=menu');
-  if ((nativeBuildOnly || integrationsOnly || menuOnly) && smokeProjectPath !== undefined) {
+  const componentsOnly = process.argv.includes('--webrad-smoke-packaged=components');
+  if (
+    (nativeBuildOnly || integrationsOnly || menuOnly || componentsOnly) &&
+    smokeProjectPath !== undefined
+  ) {
     await clickRendererControl(window, 'button[aria-label="Open Project"]', 'Open project');
     await waitForRendererResult(
       window,
       "document.querySelector('.wr-page-surface') !== null",
-      'the opened project Native Build action',
+      'the opened project Designer',
       (value) => value === true,
     );
+    if (componentsOnly) {
+      await runComponentInspectorSmokes(window, smokeProjectPath);
+      return;
+    }
     if (menuOnly) {
       await profileMenuSmoke(
         () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
@@ -3850,26 +3879,12 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   await runRestGoBrowserSmoke(smokeLog, window);
   await captureDesignerSmokeScreenshot(window);
   await runRestGoPageEventsSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runDataGridConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runPageTabsConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runRepeatingGroupCalculationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runChartsConfigurationSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runTimerSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runToastSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runMessageDialogInspectorSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runCrudToolbarInspectorSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runLineSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runIconSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runHtmlSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runDateSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runEditMaskSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await runLoginSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  if (!app.isPackaged || !ideOnly) {
-    await profileMenuSmoke(
-      () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
-      smokeLog,
-    );
-  }
+  if (app.isPackaged && ideOnly) return;
+  await runComponentInspectorSmokes(window, smokeProjectPath);
+  await profileMenuSmoke(
+    () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
+    smokeLog,
+  );
   if (!ideOnly) {
     await runApiClientAndPopupSmoke(window, smokeProjectPath);
   }
@@ -3916,7 +3931,7 @@ const releaseNotesStartupSmoke =
   !process.argv.some(
     (arg) =>
       /^--webrad-smoke-(?:native-build|packages|updates|deploy|debugger|resources)$/.test(arg) ||
-      /^--webrad-smoke-(?:development|packaged)=(?:integrations|menu)$/.test(arg),
+      /^--webrad-smoke-(?:development|packaged)=(?:integrations|menu|components)$/.test(arg),
   );
 if (isolatedSmokeProfile) {
   mkdirSync(isolatedSmokeProfile, { recursive: true });

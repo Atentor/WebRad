@@ -1,5 +1,9 @@
 # WebRAD delivery plan
 
+## Packaged component inspector workflows
+
+- Run the Data Grid through Login inspector workflows on their own HelloWebRad copy. The Intel macOS job reached the standard process deadline after the icon and Inspector opacity checks. Require the component evidence in the packaged components log.
+
 ## Preview dimension editing
 
 - Keep the selected dimension stable while the native Preview reports new bounds. The Electron smoke awaits Enter before moving to the next dimension.

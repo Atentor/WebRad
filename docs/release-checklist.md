@@ -7,9 +7,10 @@ and before the first interaction. In development, the existing startup budget
 covers HTML loads until that marker. After it, the integration smoke opens its
 fixture through the Welcome action and checks that the Designer loads.
 
-The packaged runner opens a fresh HelloWebRad project for the Menu workflow.
-Its evidence is checked in the packaged `menu` log. Each packaged workflow
-retains the four-minute process deadline.
+The packaged runner opens separate HelloWebRad copies for the component
+inspector and Menu workflows. Check the Data Grid through Login interactions
+in the packaged `components` log and Menu interactions in the `menu` log.
+Each packaged workflow retains the four-minute process deadline.
 
 Both standard IDE runs require these interactions.
 
