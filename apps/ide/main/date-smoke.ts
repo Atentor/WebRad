@@ -57,13 +57,20 @@ export async function runDateSmoke(
     `(() => { const input = ${field('Mode')}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(input, 'datetime'); input.dispatchEvent(new Event('change', { bubbles: true })); })()`,
   );
   await ready(`${field('Mode')}?.value === 'datetime'`);
-  // Leave room on both sides to exercise field alignment rather than the
-  // intentional viewport-edge fallback.
-  await evaluate(
-    `(() => { const input = ${field('Left')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '160'); input.dispatchEvent(new Event('input', { bubbles: true })); input.blur(); })()`,
-  );
-  await confirmInspectorDrafts(window);
-  await ready(`${field('Left')}?.value === '160'`);
+  // Leave room below and to the right for the full calendar in short Previews.
+  const left = 240;
+  const top = 64;
+  for (const [label, coordinate] of [
+    ['Left', left],
+    ['Top', top],
+  ] as const) {
+    const value = JSON.stringify(String(coordinate));
+    await evaluate(
+      `(() => { const input = ${field(label)}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${value}); input.dispatchEvent(new Event('input', { bubbles: true })); input.blur(); })()`,
+    );
+    await confirmInspectorDrafts(window);
+    await ready(`${field(label)}?.value === ${value}`);
+  }
   await evaluate(
     `(() => { const input = ${field('Value')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2026-11-03T14:30'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
   );
@@ -95,7 +102,8 @@ export async function runDateSmoke(
   if (
     node?.type !== 'WebDate' ||
     node.props.mode !== 'datetime' ||
-    node.bounds.x !== 160 ||
+    node.bounds.x !== left ||
+    node.bounds.y !== top ||
     node.props.value !== '2026-11-03T14:30'
   ) {
     throw new Error('Date Inspector values did not persist.');
@@ -173,7 +181,11 @@ export async function runDateSmoke(
       throw new Error('Date calendar geometry mismatch ' + JSON.stringify({ field: a, popup: p, expectedWidth, innerWidth, innerHeight }));
     if (popup.scrollWidth > popup.clientWidth + 1 || popup.scrollHeight > popup.clientHeight + 1)
       throw new Error('Date calendar clipped ' + JSON.stringify({ scroll: [popup.scrollWidth, popup.scrollHeight], client: [popup.clientWidth, popup.clientHeight] }));
-    return { fieldLeft: a.left, popupLeft: p.left, fieldRight: a.right, popupRight: p.right, fieldWidth: a.width, width: p.width, height: p.height };
+    return {
+      fieldLeft: a.left, fieldRight: a.right, fieldWidth: a.width, fieldBottom: a.bottom,
+      popupLeft: p.left, popupRight: p.right, popupTop: p.top, popupBottom: p.bottom,
+      width: p.width, height: p.height, viewportHeight: innerHeight,
+    };
   })()`,
       true,
     );
@@ -256,9 +268,8 @@ export async function runDateSmoke(
   await click('button[aria-label="Design"]');
   const tree = `[role="treeitem"][data-component-id=${JSON.stringify(id)}]`;
   await click(tree);
-  // A property may already match the insertion defaults. Undo only this
-  // fixture's commands, using the root row which survives component removal.
-  for (let index = 0; index < 4; index++) {
+  // Undo the insertion and up to four property edits through the surviving root.
+  for (let index = 0; index < 5; index++) {
     if ((await evaluate(`document.querySelector(${JSON.stringify(tree)}) === null`)) === true)
       break;
     await evaluate(

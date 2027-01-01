@@ -1560,18 +1560,21 @@ has not been executed for the Edit mask change.
 
 Both runners require `renderer Date Inspector and F9 passed:` and
 `renderer Date popup field alignment passed:`. The shared real IDE interaction
-inserts Date, reviews date-only defaults, changes to datetime, positions it with
-room for field alignment and saves the canonical value. It compares Designer/F9
-field paint and unclipped input/icon geometry, opens the actual calendar through
-native Space activation, and measures the open popup's left/right edges and width
+inserts Date, reviews date-only defaults, changes to datetime and sets both
+Inspector coordinates (Left 240, Top 64) to leave room for the full calendar in
+short Previews. It verifies the saved position and canonical value and compares
+Designer/F9 field paint and unclipped input/icon geometry. It opens the actual
+calendar through native Space activation and measures the popup's left/right edges and width
 against the complete date field with a 260px popup-only minimum (1.5 px
 tolerance). Narrow fields retain their own width while the popup starts at the
-same left edge. Evidence also requires placement below it, viewport containment and lack of
-internal clipping. It selects a day and applies it while preserving time, then
+same left edge. Evidence also records the measured vertical bounds and requires
+placement below the field, viewport containment and lack of internal clipping.
+It selects a day and applies it while preserving time, then
 checks native text typing, masking, Input/Change delivery, impossible-date
-rejection and Undo of four model commands. An anchor direction flag is not
-popup-alignment evidence. Preserve the stable ID, existing deadlines and fatal
-renderer error handling. These interactions have not been executed for this change.
+rejection. Cleanup uses Undo for the insertion and up to four property edits and
+compares the complete saved page with its original. Preserve the stable ID,
+existing deadlines and fatal renderer error handling. The updated interaction
+awaits verification.
 
 Default style typography evidence must retain centered Button icon/caption
 content, Roboto 15px/20px normal text (400), and 22px icons in all presets and
@@ -1937,8 +1940,8 @@ development hit a null tree row and Windows development exhausted its 120-second
 budget after Menu. Assembly was skipped. See the
 [review](ci-review-2026-11-03-fc40e87.md) and `artifacts/ci-fc40e87/`.
 
-Date Undo dispatches through the surviving root, stops at component removal within
-four commands and compares the complete saved page with its original. Both runners
+Date Undo dispatches through the surviving root, stops at component removal and
+compares the complete saved page with its original. Both runners
 require `renderer Date Inspector and F9 passed: complete original page restored;`.
 Keep native typing, popup geometry, event and invalid-date assertions intact.
 Native inspections must await cancelled process-tree completion before launching

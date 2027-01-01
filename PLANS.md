@@ -1,5 +1,14 @@
 # WebRAD delivery plan
 
+## Date calendar smoke on short Previews
+
+The macOS ARM64 packaged smoke in release run 53151098600 opened a 366 px
+calendar with only 307 px available below the Date field after the gap. The
+shared Electron fixture now sets both Inspector coordinates, checks the saved
+position and records vertical bounds. The smoke still requires the full calendar
+below the field and restores the original page with Undo. Validation was not
+requested.
+
 ## Windows validation — 2027-01-01
 
 Project Explorer can open before a project is loaded, with deletion disabled.
