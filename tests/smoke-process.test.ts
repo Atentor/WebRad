@@ -28,17 +28,17 @@ async function run(scenario: string): Promise<SmokeProcessResult> {
 }
 
 describe('development smoke process deadlines', () => {
-  it('bounds a cold startup stall and reports its last progress', async () => {
+  it('keeps an HTML load without a mounted workbench under the startup deadline', async () => {
     const result = await run('startup-stall');
     expect(result.exitCode).not.toBe(0);
     expect(result.timedOut).toEqual({
       phase: 'startup',
       milliseconds: 1_000,
-      lastProgress: 'compiler passed: cold startup stalled',
+      lastProgress: 'renderer loaded: http://localhost/',
     });
   });
 
-  it('starts a bounded functional deadline after the renderer loads', async () => {
+  it('starts a bounded functional deadline after the workbench mounts', async () => {
     const result = await run('functional-stall');
     expect(result.exitCode).not.toBe(0);
     expect(result.timedOut).toEqual({

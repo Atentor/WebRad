@@ -1269,12 +1269,12 @@
 }
 .wr-restgo-method-panel:not([hidden]):has(.wr-restgo-sql-editor) {
   flex: 1;
-  min-height: 320px;
+  min-height: min-content;
 }
 .wr-restgo-method-fields:has(> .wr-restgo-sql-editor) {
   flex: 1;
-  min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr);
+  min-height: min-content;
+  grid-template-rows: auto minmax(min-content, 1fr);
   align-items: stretch;
 }
 .wr-restgo-method-fields:has(> .wr-restgo-sql-editor) > label {
@@ -1287,7 +1287,7 @@
 }
 .wr-restgo-sql-editor {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(112px, 1fr) auto;
   gap: 12px;
   min-width: 0;
   padding: 14px;

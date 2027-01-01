@@ -134,7 +134,7 @@ export function waitForSmokeProcess(
         diagnostics.inspect(log);
         const lines = log.trim().split(/\r?\n/u).filter(Boolean);
         lastProgress = lines.at(-1) ?? lastProgress;
-        if (phase === 'startup' && log.includes('renderer loaded:')) {
+        if (phase === 'startup' && log.includes('renderer workbench ready')) {
           phase = 'functional';
           armDeadline(functionalTimeoutMilliseconds);
         }

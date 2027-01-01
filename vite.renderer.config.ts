@@ -54,7 +54,6 @@ export default defineConfig({
   // after a public export is added or renamed.
   optimizeDeps: {
     exclude: [...workspacePackages],
-    force: true,
     // TypeScript and pdf-lib's CommonJS dependencies (including pako) need
     // Vite's ESM interop even when their workspace consumers are excluded.
     // Preload the custom worker's Monaco dependency to avoid a renderer reload

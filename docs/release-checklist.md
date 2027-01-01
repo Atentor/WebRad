@@ -2,6 +2,11 @@
 
 ## Developer workflow evidence
 
+Both runners require `renderer workbench ready` after React mounts the IDE shell
+and before the first interaction. In development, the existing startup budget
+covers HTML loads until that marker. After it, the integration smoke opens its
+fixture through the Welcome action and checks that the Designer loads.
+
 Both standard IDE runs require these interactions.
 
 - `renderer empty Explorer passed:` opens Project Explorer before a project
@@ -1369,18 +1374,25 @@ selection across refresh and combined search, then opens Publication and checks
 its access defaults. It checks the fixed save footer in Overview and sends a native
 ArrowRight after confirming Overview focus at each viewport size. It verifies
 GET selection and focus before checking the SQL editor. The inline SQL editor
-spans the width below Execution and reaches the bottom of the panel above the
-save footer. It checks that Monaco
-colors keywords, functions, identifiers, operators and strings in the active theme and renders
-SQL at font weight 300. At desktop and
-narrow sizes, the smoke checks that focus highlights the whole SQL group,
-types into the draft and verifies
-that Discard changes restores the saved script. It then edits GET and PUT and
+spans the width below Execution and fills the panel above the fixed save
+footer. The narrow check requests 900 × 684 and verifies that Monaco keeps its
+112 px minimum height, allowing one pixel for rounding. The method content
+scrolls when the controls and editor need more room. At 1440 × 900, the SQL
+group fills the visible panel. At both sizes, the group
+reaches the end of the content and the footer stays visible. Monaco colors
+keywords, functions, identifiers, operators and strings in the active theme and
+renders SQL at font weight 300. At both sizes, the smoke focuses the SQL group,
+checks its outline, types into the draft and verifies that Discard changes
+restores the saved script. It then edits GET and PUT and
 checks that drafts survive switching tabs. Editing and discarding must not write
 to RestGO before Save endpoint. After saving, the smoke checks that the compact
 confirmation is fixed to the upper-right corner, leaves the workspace in place and dismisses
 automatically. The server-save and imported-client synchronization assertions
 remain required. This updated flow has not been run.
+
+On `7382c49f`, the native 900 × 684 viewport left Monaco only 99 px. The SQL
+group reached the panel bottom and PostgreSQL highlighting was correct.
+[Job log](https://github.com/Atentor/WebRad/actions/runs/53154858670/job/164602153619)
 
 On `9fd7a7a`, the macOS Intel packaged smoke selected GET and measured the
 expected editor bounds, but it never found the rendered `SELECT` token. Register

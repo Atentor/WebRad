@@ -1590,9 +1590,10 @@ async function exerciseRestGoEndpointEditor(
     window.setMinimumSize(1, 1);
     for (const [width, height, suffix] of [
       [1440, 900, ''],
-      [900, 800, '-narrow'],
+      [900, 684, '-narrow'],
     ] as const) {
-      await resizeSmokeViewport(window, { width, height });
+      const viewport = await resizeSmokeViewport(window, { width, height });
+      const fullDesktopViewport = suffix === '' && viewport.height === height;
       await clickText(window, 'Overview', '.wr-restgo-method-tabs');
       await ready(
         window,
@@ -1661,12 +1662,13 @@ async function exerciseRestGoEndpointEditor(
           const execution = content?.querySelector('.wr-restgo-method-fields > label');
           const sql = content?.querySelector('.wr-restgo-sql-editor');
           const scroll = sql?.closest('.wr-restgo-panel-scroll');
+          const footer = content?.querySelector('.wr-restgo-endpoint-form .wr-restgo-panel-footer');
           const editor = sql?.querySelector('.monaco-editor');
           const input = editor?.querySelector('textarea.inputarea');
-          if (!execution || !sql || !scroll || !editor || !(input instanceof HTMLTextAreaElement) ||
+          if (!execution || !sql || !scroll || !footer || !editor || !(input instanceof HTMLTextAreaElement) ||
             input.matches(':disabled') || input.readOnly ||
             !handler?.textContent.includes('Deactivate GET')) {
-            return { execution: !!execution, sql: !!sql, scroll: !!scroll,
+            return { execution: !!execution, sql: !!sql, scroll: !!scroll, footer: !!footer,
               input: !!input, disabled: input?.matches(':disabled'), readOnly: input?.readOnly,
               handler: handler?.textContent.trim() };
           }
@@ -1675,12 +1677,19 @@ async function exerciseRestGoEndpointEditor(
           const scrollBounds = scroll.getBoundingClientRect();
           const style = getComputedStyle(scroll);
           const availableWidth = scroll.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          const bottom = scrollBounds.top + scroll.clientTop + scroll.clientHeight - parseFloat(style.paddingBottom);
+          const scrollRange = scroll.scrollHeight - scroll.clientHeight;
+          const remainingScroll = scrollRange - scroll.scrollTop;
+          const viewportBottom = scrollBounds.top + scroll.clientTop + scroll.clientHeight;
+          const contentBottom = viewportBottom + remainingScroll - parseFloat(style.paddingBottom);
+          const footerTop = footer.getBoundingClientRect().top;
           const editorHeight = editor.getBoundingClientRect().height;
           const layout = sqlRect.top >= executionRect.bottom &&
             Math.abs(sqlRect.width - availableWidth) <= 2 &&
-            Math.abs(sqlRect.bottom - bottom) <= 2 &&
-            editorHeight > 100;
+            Math.abs(sqlRect.bottom - contentBottom) <= 2 &&
+            (!${fullDesktopViewport} || scrollRange <= 2) &&
+            scrollBounds.bottom <= footerTop + 1 &&
+            scroll.scrollWidth <= scroll.clientWidth + 1 &&
+            editorHeight >= 111;
           const language = editor.closest('[data-mode-id]')?.getAttribute('data-mode-id');
           const tokens = [...editor.querySelectorAll('.view-line span[class^="mtk"]')];
           const keyword = tokens.find(token => token.textContent.trim() === 'SELECT');
@@ -1689,7 +1698,9 @@ async function exerciseRestGoEndpointEditor(
           const color = keyword && getComputedStyle(keyword).color;
           return (sqlRect.width > 0 && layout && language === 'pgsql' && color === keywordColor) ||
             { executionBottom: executionRect.bottom, sqlTop: sqlRect.top,
-              sqlBottom: sqlRect.bottom, bottom, sqlWidth: sqlRect.width, availableWidth,
+              sqlBottom: sqlRect.bottom, contentBottom, sqlWidth: sqlRect.width, availableWidth,
+              scrollRange, remainingScroll, scrollBottom: scrollBounds.bottom, footerTop,
+              scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth,
               editorHeight, layout, language, color, keywordColor, tokens: tokens.map(token => ({
                 text: token.textContent, className: token.className, color: getComputedStyle(token).color,
               })) };

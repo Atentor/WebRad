@@ -291,6 +291,35 @@ async function waitForRendererResult(
   );
 }
 
+async function waitForSmokeWorkbench(
+  contents: Electron.WebContents,
+  assertRendererHealthy: () => void,
+): Promise<void> {
+  // Keep startup under the runner's deadline until React mounts the workbench,
+  // including when the development renderer navigates again during startup.
+  while (!contents.isDestroyed()) {
+    assertRendererHealthy();
+    if (!contents.isLoadingMainFrame()) {
+      const frame = contents.mainFrame;
+      const isCurrentFrame = () =>
+        !contents.isDestroyed() &&
+        !contents.isLoadingMainFrame() &&
+        !frame.isDestroyed() &&
+        contents.mainFrame === frame;
+      try {
+        const ready = await frame.executeJavaScript(
+          "document.querySelector('.wr-ide-shell') !== null",
+        );
+        if (ready === true && isCurrentFrame()) return;
+      } catch (error) {
+        if (isCurrentFrame()) throw error;
+      }
+    }
+    await wait(50);
+  }
+  throw new Error('The smoke renderer closed before its workbench mounted.');
+}
+
 function sendRendererKey(
   window: BrowserWindow,
   keyCode: string,
@@ -2155,13 +2184,6 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     if (!nativeBuildOnly) await runApiClientAndPopupSmoke(window, smokeProjectPath);
     return;
   }
-  // Startup fonts load asynchronously before React mounts the workbench.
-  await waitForRendererResult(
-    window,
-    "document.querySelector('.wr-ide-shell') !== null",
-    'the initial React workbench',
-    (value) => value === true,
-  );
   const shellResult = (await window.webContents.executeJavaScript(
     `(() => ({
       shell: Boolean(document.querySelector('.wr-ide-shell')) && Boolean(document.querySelector('.wr-activity-bar')),
@@ -3891,11 +3913,15 @@ async function createWindow(): Promise<BrowserWindow> {
   });
   window.webContents.on('did-finish-load', () => {
     smokeLog(`renderer loaded: ${rendererUrl}`);
-    if (!smokeAutoExit || rendererSmokeStarted) return;
+    if (assertRendererHealthy === undefined || rendererSmokeStarted) return;
     rendererSmokeStarted = true;
-    void runRendererWorkflowSmoke(window)
+    void waitForSmokeWorkbench(window.webContents, assertRendererHealthy)
       .then(() => {
-        assertRendererHealthy?.();
+        smokeLog('renderer workbench ready');
+        return runRendererWorkflowSmoke(window);
+      })
+      .then(() => {
+        assertRendererHealthy();
         smokeLog('renderer workflow completed');
 
         stopSmokeActivity();

@@ -445,6 +445,7 @@ async function runPackagedSmoke(smokeVariant) {
     });
     const missingEvidence = [
       ...requiredEvidence(smokeVariant),
+      'renderer workbench ready',
       'renderer workflow completed',
     ].filter((entry) => !log.includes(entry));
 

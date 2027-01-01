@@ -1,5 +1,18 @@
 # WebRAD delivery plan
 
+## Windows and macOS ARM64 Electron smoke failures
+
+Windows validation run 53154858706 timed out at Open Project before React
+mounted the workbench. Both Electron runners require the mounted workbench
+before actions start. Development uses that evidence to enter its functional
+phase, and Vite reuses its dependency cache across launches.
+
+The macOS ARM64 packaged smoke in release run 53154858670 measured a 99 px
+RestGO SQL editor at 900 × 684. The editor now reserves 112 px and the method
+panel can scroll above the fixed save footer. The smoke exercises the short
+viewport and retains SQL highlighting and draft checks. Validation was not
+requested.
+
 ## Date calendar smoke on short Previews
 
 The macOS ARM64 packaged smoke in release run 53151098600 opened a 366 px

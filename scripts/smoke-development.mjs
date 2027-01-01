@@ -398,7 +398,11 @@ async function runDevelopmentSmoke(smokeVariant, smokeArgument) {
       );
     });
 
-    const expectedEvidence = [...requiredEvidence[smokeVariant], 'renderer workflow completed'];
+    const expectedEvidence = [
+      ...requiredEvidence[smokeVariant],
+      'renderer workbench ready',
+      'renderer workflow completed',
+    ];
     const missingEvidence = expectedEvidence.filter((entry) => !log.includes(entry));
 
     if (

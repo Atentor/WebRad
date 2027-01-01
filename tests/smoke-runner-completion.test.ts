@@ -65,7 +65,7 @@ if (mode === 'timeout') await new Promise(resolve => setTimeout(resolve, 350));
 const logPath = process.argv.find(value => value.startsWith('--webrad-smoke-log='))?.slice('--webrad-smoke-log='.length);
 if (logPath === undefined) process.exit(99);
 const evidence = ${JSON.stringify(updateEvidence)};
-evidence.unshift('renderer loaded: http://localhost/');
+evidence.unshift('renderer loaded: http://localhost/', 'renderer workbench ready');
 evidence.push(mode === 'health-failure' ? 'renderer workflow failed: synthetic late renderer failure' : 'renderer workflow completed');
 await fs.writeFile(logPath, evidence.join('\\n') + '\\n');
 if (mode === 'timeout') {

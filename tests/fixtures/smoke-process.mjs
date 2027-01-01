@@ -18,15 +18,17 @@ const childScript = `
   const scenario = process.argv[2];
   const progress = (value) => fs.appendFileSync(logPath, value + '\\n');
   if (scenario === 'startup-stall') {
-    progress('compiler passed: cold startup stalled');
+    progress('renderer loaded: http://localhost/');
     setInterval(() => {}, 1000);
   } else if (scenario === 'functional-stall') {
     progress('renderer loaded: http://localhost/');
+    progress('renderer workbench ready');
     progress('renderer fixture interaction started');
     setInterval(() => {}, 1000);
   } else if (scenario === 'separate-budgets') {
+    progress('renderer loaded: http://localhost/');
     setTimeout(() => {
-      progress('renderer loaded: http://localhost/');
+      progress('renderer workbench ready');
       setTimeout(() => { progress('renderer all assertions passed'); process.exit(0); }, 500);
     }, 500);
   } else if (scenario === 'nonzero-exit') {
@@ -51,6 +53,7 @@ const childScript = `
       if (!fs.existsSync(path.join(root, 'descendant-ready'))) return;
       clearInterval(ready);
       progress('renderer loaded: http://localhost/');
+      progress('renderer workbench ready');
       progress('renderer descendant fixture started');
     }, 5);
   } else {
