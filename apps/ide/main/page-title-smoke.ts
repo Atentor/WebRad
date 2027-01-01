@@ -280,6 +280,20 @@ export async function runPageTitleSmoke(
   await click(window, `.wr-page-parameters-dialog [aria-label="${parameterLabel} required"]`);
   await click(window, `.wr-page-parameters-dialog [aria-label="${parameterLabel} use default"]`);
   await setParameterField(window, `${parameterLabel} default value`, '7');
+  await ready(
+    window,
+    `(() => {
+      const content = document.querySelector('.wr-page-parameters-content');
+      const row = content?.querySelector('tbody tr:last-child');
+      if (!row || content.scrollWidth > content.clientWidth) return false;
+      const bounds = content.getBoundingClientRect();
+      const controls = row.querySelectorAll('input, select, button');
+      return controls.length === 6 && [...controls].every(control => {
+        const rect = control.getBoundingClientRect();
+        return rect.width > 0 && rect.left >= bounds.left && rect.right <= bounds.right;
+      });
+    })()`,
+  );
   await click(window, '.wr-page-parameters-dialog button[type="submit"]');
   await ready(window, 'document.querySelector(".wr-page-parameters-dialog") === null');
   await window.webContents.send('webrad:menu-command', 'edit.undo');
@@ -400,7 +414,7 @@ export async function runPageTitleSmoke(
   if (JSON.stringify(restored?.parameters ?? []) !== JSON.stringify(page.parameters ?? []))
     throw new Error('The page parameter smoke did not restore the original declaration.');
   log(
-    'renderer Page parameters Inspector and F9 passed: typed defaults, save/cancel, undo/redo, destination URL, same-page change and invalid required value',
+    'renderer Page parameters Inspector and F9 passed: all fields fit horizontally, typed defaults, save/cancel, undo/redo, destination URL, same-page change and invalid required value',
   );
   log(
     'renderer mandatory 404 page passed: protected identity, direct URL fallback, unknown history and Navigate redirected to /404',

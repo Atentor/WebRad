@@ -68,7 +68,8 @@ export async function runEditMaskSmoke(
   await ready(
     `${field('Enable mask')}?.checked === true && ${field('Mask pattern')}?.readOnly === false`,
   );
-  await text('Mask pattern', 'HH[:HH]');
+  await text('Max Length', '4');
+  await text('Mask pattern', 'HH[:HH][H]');
   await text('Custom tokens', '{"H":{"pattern":"[0-9A-Fa-f]","transform":"upper"}}', true);
   await text('Value', 'ab12');
   await text('Label', 'Account code');
@@ -109,7 +110,8 @@ export async function runEditMaskSmoke(
   if (
     node?.type !== 'WebEdit' ||
     node.props.maskEnabled !== true ||
-    node.props.mask !== 'HH[:HH]' ||
+    node.props.maxLength !== 4 ||
+    node.props.mask !== 'HH[:HH][H]' ||
     node.props.value !== 'ab12' ||
     node.props.label !== 'Account code' ||
     node.props.icon !== 'search' ||
@@ -262,7 +264,7 @@ export async function runEditMaskSmoke(
       `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); e.focus(); e.select(); })()`,
       true,
     );
-    await target.debugger.sendCommand('Input.insertText', { text: 'cdef' });
+    await target.debugger.sendCommand('Input.insertText', { text: 'cdef9' });
     if (
       (await frame.executeJavaScript(
         `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); return e.value === 'CD:EF' && e.dataset.maskObserved === 'CD:EF' && Number(e.dataset.maskInputs) > 0; })()`,
@@ -304,7 +306,7 @@ export async function runEditMaskSmoke(
   await click('button[aria-label="Design"]');
   const tree = `[role="treeitem"][data-component-id=${JSON.stringify(id)}]`;
   await click(tree);
-  for (let index = 0; index < 8; index++) {
+  for (let index = 0; index < 9; index++) {
     await evaluate(
       `document.querySelector(${JSON.stringify(tree)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))`,
     );
@@ -319,6 +321,6 @@ export async function runEditMaskSmoke(
     `document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'`,
   );
   log(
-    'renderer Edit mask Inspector and F9 passed: activation, mask and saved model, accessible label, typed icon Interaction, hover, pointer and keyboard activation, icon geometry, Designer/compiled text, native input, separator deletion, caret, events and undo',
+    'renderer Edit mask Inspector and F9 passed: Max Length, activation, mask and saved model, accessible label, typed icon Interaction, hover, pointer and keyboard activation, icon geometry, Designer/compiled text, native input, separator deletion, caret, events and undo',
   );
 }

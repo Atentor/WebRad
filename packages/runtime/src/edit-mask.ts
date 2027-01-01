@@ -33,7 +33,7 @@ export interface EditMaskResult {
 }
 
 export interface CompiledEditMask {
-  format(value: string, letterCase?: WebEditMaskCase, raw?: boolean): EditMaskResult;
+  format(value: string, letterCase?: WebEditMaskCase, raw?: boolean, maxLength?: number): EditMaskResult;
 }
 
 export function parseWebEditMaskTokens(value: unknown): WebEditMaskTokens {
@@ -169,7 +169,7 @@ export function compileEditMask(pattern: string, tokens: WebEditMaskTokens = {})
   };
   const variants = expression(false, 0);
   return {
-    format(value, letterCase = 'none', rawInput = false) {
+    format(value, letterCase = 'none', rawInput = false, maxLength = 0) {
       let best:
         | (EditMaskResult & {
             readonly matched: number;
@@ -197,6 +197,7 @@ export function compileEditMask(pattern: string, tokens: WebEditMaskTokens = {})
               consume(position.literal.length, text.length + pending.length);
             continue;
           }
+          if (maxLength > 0 && matched >= maxLength) break;
           let accepted = false;
           while (source < value.length) {
             const character = String.fromCodePoint(value.codePointAt(source) ?? 0);

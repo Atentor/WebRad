@@ -134,53 +134,64 @@ export async function runDateSmoke(
   ) {
     throw new Error('Date Designer and compiled F9 paint/geometry differ.');
   }
-  previewContents(window).focus();
-  await frame.executeJavaScript(
-    `document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-date-button').focus()`,
-    true,
-  );
-  previewContents(window).debugger.attach('1.3');
+  const target = previewContents(window);
+  target.focus();
+  target.debugger.attach('1.3');
+  let popupGeometry: unknown;
   try {
-    await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
+    await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await frame.executeJavaScript(
+      `(() => {
+        const button = document.querySelector(${JSON.stringify(selector)}).querySelector('.wr-date-button');
+        button.focus();
+        if (!document.hasFocus() || document.activeElement !== button)
+          throw new Error('Date button did not receive Preview keyboard focus.');
+      })()`,
+      true,
+    );
+    await target.debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: ' ',
       code: 'Space',
       windowsVirtualKeyCode: 32,
     });
-    await previewContents(window).debugger.sendCommand('Input.dispatchKeyEvent', {
+    await target.debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyUp',
       key: ' ',
       code: 'Space',
       windowsVirtualKeyCode: 32,
     });
-  } finally {
-    previewContents(window).debugger.detach();
-  }
-  const popupGeometry = await frame.executeJavaScript(
-    `(() => {
+    popupGeometry = await frame.executeJavaScript(
+      `(() => {
     const e = document.querySelector(${JSON.stringify(selector)}), button = e.querySelector('.wr-date-button');
     const popup = document.getElementById(button.getAttribute('aria-controls'));
-    if (!(popup instanceof HTMLElement) || !popup.matches(':popover-open') || button.getAttribute('aria-expanded') !== 'true') return null;
+    if (!(popup instanceof HTMLElement) || !popup.matches(':popover-open') || button.getAttribute('aria-expanded') !== 'true')
+      throw new Error('Date calendar did not open after Space. Expanded=' + button.getAttribute('aria-expanded') + ', focused=' + document.hasFocus());
     const a = e.getBoundingClientRect(), p = popup.getBoundingClientRect();
     const expectedWidth = Math.min(Math.max(260, a.width), innerWidth - 16);
-    if (p.width < 200 || p.height < 200 || Math.abs(p.left - a.left) > 1.5 || Math.abs(p.right - (a.left + expectedWidth)) > 1.5 || Math.abs(p.width - expectedWidth) > 1.5 || p.top < a.bottom || p.left < 7 || p.bottom > innerHeight - 7) return null;
-    if (popup.scrollWidth > popup.clientWidth + 1 || popup.scrollHeight > popup.clientHeight + 1) return null;
+    if (p.width < 200 || p.height < 200 || Math.abs(p.left - a.left) > 1.5 || Math.abs(p.right - (a.left + expectedWidth)) > 1.5 || Math.abs(p.width - expectedWidth) > 1.5 || p.top < a.bottom || p.left < 7 || p.bottom > innerHeight - 7)
+      throw new Error('Date calendar geometry mismatch ' + JSON.stringify({ field: a, popup: p, expectedWidth, innerWidth, innerHeight }));
+    if (popup.scrollWidth > popup.clientWidth + 1 || popup.scrollHeight > popup.clientHeight + 1)
+      throw new Error('Date calendar clipped ' + JSON.stringify({ scroll: [popup.scrollWidth, popup.scrollHeight], client: [popup.clientWidth, popup.clientHeight] }));
     return { fieldLeft: a.left, popupLeft: p.left, fieldRight: a.right, popupRight: p.right, fieldWidth: a.width, width: p.width, height: p.height };
   })()`,
-    true,
-  );
-  if (popupGeometry === null)
-    throw new Error(
-      'The open Date calendar does not match the field alignment and minimum popup width, or is clipped.',
+      true,
     );
-  await frame.executeJavaScript(
-    `(() => {
+    await frame.executeJavaScript(
+      `(() => {
     const e = document.querySelector(${JSON.stringify(selector)}), popup = e.querySelector('.wr-date-calendar');
     popup.querySelector('[data-date-day="2026-11-04"]').click();
     popup.querySelector('[data-date-apply]').click();
   })()`,
-    true,
-  );
+      true,
+    );
+  } finally {
+    try {
+      await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
+    } finally {
+      target.debugger.detach();
+    }
+  }
   if (
     (await frame.executeJavaScript(
       `(() => {

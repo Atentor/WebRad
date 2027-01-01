@@ -26,6 +26,7 @@ export class WebEdit extends WebComponent<HTMLElement> {
   #iconClickHandler: WebComponentEventHandler<this> | null = null;
   #iconClickDispose: (() => void) | undefined;
   #iconAccessibleLabel = '';
+  #maxLength = 0;
   #maskEnabled = false;
   #mask = '';
   #maskTokens: WebEditMaskTokens = {};
@@ -117,20 +118,32 @@ export class WebEdit extends WebComponent<HTMLElement> {
         : this.#inputType;
   }
 
+  #limit(value: string): string {
+    if (!this.#maxLength || value.length <= this.#maxLength) return value;
+    let offset = 0;
+    let count = 0;
+    for (const character of value) {
+      if (++count > this.#maxLength) break;
+      offset += character.length;
+    }
+    return value.slice(0, offset);
+  }
+
   #applyInput(): boolean {
     const mask = this.#active;
-    if (!mask) return false;
+    if (!mask && !this.#maxLength) return false;
     const previous = this.#input.value;
     const start = this.#input.selectionStart,
       end = this.#input.selectionEnd;
     const direction = this.#input.selectionDirection ?? 'none';
-    const result = mask.format(previous, this.#maskCase);
-    if (result.text === previous) return false;
-    this.#input.value = result.text;
+    const result = mask?.format(previous, this.#maskCase, false, this.#maxLength);
+    const text = result?.text ?? this.#limit(previous);
+    if (text === previous) return false;
+    this.#input.value = text;
     if (start !== null && end !== null)
       this.#input.setSelectionRange(
-        result.carets[start] ?? result.text.length,
-        result.carets[end] ?? result.text.length,
+        result?.carets[start] ?? Math.min(start, text.length),
+        result?.carets[end] ?? Math.min(end, text.length),
         direction,
       );
     return true;
@@ -170,7 +183,7 @@ export class WebEdit extends WebComponent<HTMLElement> {
     const raw = Array.from(current.raw)
       .filter((_, index) => !indices.has(index))
       .join('');
-    const next = mask.format(raw, this.#maskCase, true);
+    const next = mask.format(raw, this.#maskCase, true, this.#maxLength);
     this.#input.value = next.text;
     const before = removed[0]?.index ?? 0;
     const caret = before === 0 ? 0 : (next.positions[before - 1]?.end ?? next.text.length);
@@ -180,11 +193,23 @@ export class WebEdit extends WebComponent<HTMLElement> {
     );
   }
 
+  /** Maximum accepted characters excluding mask literals. Zero removes the limit. */
+  public get maxLength(): number {
+    return this.#maxLength;
+  }
+  public set maxLength(value: number) {
+    if (!Number.isSafeInteger(value) || value < 0)
+      throw new RangeError('Max Length must be a non-negative integer.');
+    this.#maxLength = value;
+    this.#applyInput();
+  }
+
   public get value(): string {
     return this.#input.value;
   }
   public set value(value: string) {
-    this.#input.value = this.#active?.format(value, this.#maskCase).text ?? value;
+    this.#input.value =
+      this.#active?.format(value, this.#maskCase, false, this.#maxLength).text ?? this.#limit(value);
   }
 
   /** Accepted characters without mask literals. Assign this when input is known to be raw. */
@@ -192,7 +217,8 @@ export class WebEdit extends WebComponent<HTMLElement> {
     return this.#active?.format(this.value, this.#maskCase).raw ?? this.value;
   }
   public set rawValue(value: string) {
-    this.#input.value = this.#active?.format(value, this.#maskCase, true).text ?? value;
+    this.#input.value =
+      this.#active?.format(value, this.#maskCase, true, this.#maxLength).text ?? this.#limit(value);
   }
 
   public get maskEnabled(): boolean {
@@ -401,6 +427,10 @@ export function configureWebEdit(
   props: Readonly<Record<string, unknown>>,
 ): void {
   component.maskEnabled = false;
+  component.maxLength =
+    typeof props.maxLength === 'number' && Number.isSafeInteger(props.maxLength) && props.maxLength > 0
+      ? props.maxLength
+      : 0;
   component.maskTokens = isWebEditMaskTokens(props.maskTokens) ? props.maskTokens : {};
   component.mask = typeof props.mask === 'string' ? props.mask : '';
   component.maskCase =

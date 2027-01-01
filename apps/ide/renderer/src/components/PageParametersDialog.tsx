@@ -109,8 +109,8 @@ export function PageParametersDialog({
             if (parsed.success) onSave(parsed.data);
           }}
         >
-          <div className="wr-page-parameters-content">
             <div className="wr-page-parameters-toolbar">
+              <span>{rows.length} {rows.length === 1 ? 'parameter' : 'parameters'}</span>
               <button
                 type="button"
                 aria-label="Add parameter"
@@ -135,9 +135,10 @@ export function PageParametersDialog({
                   });
                 }}
               >
-                Add parameter
+                <Icon name="add" /> Add parameter
               </button>
             </div>
+          <div className="wr-page-parameters-content">
             {rows.length === 0 ? (
               <p className="wr-modal-description">
                 Add the inputs this page receives when navigating.
@@ -158,7 +159,7 @@ export function PageParametersDialog({
                   <tbody>
                     {rows.map((row, index) => (
                       <tr key={row.key} data-parameter-key={row.key}>
-                        <td>
+                        <td data-label="Name">
                           <input
                             className="wr-inspector-input"
                             aria-label={`Parameter ${String(index + 1)} name`}
@@ -169,7 +170,7 @@ export function PageParametersDialog({
                             }
                           />
                         </td>
-                        <td>
+                        <td data-label="Type">
                           <select
                             className="wr-inspector-select"
                             aria-label={`Parameter ${String(index + 1)} type`}
@@ -187,7 +188,7 @@ export function PageParametersDialog({
                             <option value="boolean">Boolean</option>
                           </select>
                         </td>
-                        <td>
+                        <td data-label="Required">
                           <input
                             type="checkbox"
                             aria-label={`Parameter ${String(index + 1)} required`}
@@ -197,7 +198,7 @@ export function PageParametersDialog({
                             }
                           />
                         </td>
-                        <td>
+                        <td data-label="Default">
                           <input
                             type="checkbox"
                             aria-label={`Parameter ${String(index + 1)} use default`}
@@ -207,7 +208,7 @@ export function PageParametersDialog({
                             }
                           />
                         </td>
-                        <td>
+                        <td data-label="Value">
                           {row.type === 'boolean' ? (
                             <select
                               className="wr-inspector-select"
@@ -239,6 +240,7 @@ export function PageParametersDialog({
                           <button
                             type="button"
                             aria-label={`Remove parameter ${String(index + 1)}`}
+                            title="Remove parameter"
                             onClick={() => {
                               setRows((current) =>
                                 current.filter((entry) => entry.key !== row.key),
@@ -246,7 +248,7 @@ export function PageParametersDialog({
                               setChanged(true);
                             }}
                           >
-                            <Icon name="close" />
+                            <Icon name="delete" />
                           </button>
                         </td>
                       </tr>

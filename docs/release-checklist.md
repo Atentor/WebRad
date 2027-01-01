@@ -1441,7 +1441,9 @@ Both runners require `renderer Edit label style preview passed:` for the style
 editor's label and icon position controls and right-edge spacing in the live preview. This
 new evidence has not been run.
 
-Both runners require `renderer Edit mask Inspector and F9 passed:`. The shared
+Both runners require `renderer Edit mask Inspector and F9 passed: Max Length`.
+The input must accept four of five hexadecimal digits and retain the separator.
+The shared
 real IDE interaction inserts Edit, checks opt-in Inspector defaults, saves a
 pattern with an optional group and a custom uppercase hexadecimal token, and
 compares Designer/compiled text, the unclipped accessible label and icon geometry,
@@ -1750,7 +1752,8 @@ This does not certify a later commit or Linux/macOS.
 
 Page navigation changes must retain `renderer Page parameters Inspector and F9
 passed:` in both development and packaged smoke runners. The existing Page
-Inspector workflow configures a required numeric input with a default, exercises
+Inspector workflow configures a required numeric input with a default, checks
+that all six row controls fit without horizontal scrolling, exercises
 Save/Cancel and Undo/Redo, checks persisted declarations and compiled URL input,
 and checks same-page context updates and rejection of an invalid required value.
 It restores the original declaration. The 2026-11-02 local validation passed this

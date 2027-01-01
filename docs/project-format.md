@@ -29,6 +29,12 @@ and properties together. This behavior uses the existing version-2 schema.
 
 ## Edit input masks
 
+`WebEdit` accepts an optional non-negative integer `maxLength`. Zero or omission
+leaves the length unrestricted by this property. **Behavior → Max Length**
+counts Unicode code points for plain text and accepted slots for masked input.
+Setting `Edit1.maxLength = 4` immediately trims longer values. For example,
+with mask `00-000`, assigning `Edit1.rawValue = '12345'` displays `12-34`.
+
 `WebEdit` adds optional `maskEnabled` (false), `mask` (empty string), `maskCase`
 (`none`, `upper`, `lower`) and `maskTokens` (empty object) to its ordinary property
 bag. Missing values preserve unmasked legacy behavior. Custom token values are

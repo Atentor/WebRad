@@ -1,5 +1,17 @@
 # WebRAD delivery plan
 
+Page parameters now use a responsive table with compact rows on narrow screens
+and fixed add and save actions. The remove icon measures 16px.
+Electron layout verification is pending.
+
+Edit supports Max Length in the Inspector and through WebEdit.maxLength.
+Mask separators do not consume the limit. Validation is pending.
+
+Run 53046986085 stopped in the macOS ARM64 packaged Date smoke. The shared
+smoke now keeps Preview focus emulation active from native Space through
+selection and reports focus, opening, geometry and overflow separately.
+The original failure did not distinguish these cases. Native verification is pending.
+
 The IDE now installs keyboard handlers in a layout effect so the first key
 after Preferences closes sees the saved bindings and current modal state.
 Windows development smoke in run 53044865352 timed out reopening Preferences
