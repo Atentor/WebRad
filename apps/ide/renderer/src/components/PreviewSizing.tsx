@@ -15,6 +15,7 @@ export function PreviewDimension({
   onChange: (value: number) => void;
 }): ReactElement {
   const [draft, setDraft] = useState<string | null>(null);
+  const edited = useRef(false);
   return (
     <input
       aria-label={`Preview ${axis} in pixels`}
@@ -23,13 +24,20 @@ export function PreviewDimension({
       maxLength={4}
       value={draft ?? (value || '')}
       placeholder="Auto"
-      onFocus={(event) => event.currentTarget.select()}
+      onFocus={(event) => {
+        edited.current = false;
+        setDraft(event.currentTarget.value);
+        event.currentTarget.select();
+      }}
       onChange={(event) => {
-        if (/^\d*$/.test(event.currentTarget.value)) setDraft(event.currentTarget.value);
+        if (/^\d*$/.test(event.currentTarget.value)) {
+          edited.current = true;
+          setDraft(event.currentTarget.value);
+        }
       }}
       onBlur={() => {
         const next = Number(draft);
-        if (next > 0 && next <= MAX_SIZE && next !== value) onChange(next);
+        if (edited.current && next > 0 && next <= MAX_SIZE && next !== value) onChange(next);
         setDraft(null);
       }}
       onKeyDown={(event) => {

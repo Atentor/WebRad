@@ -1,5 +1,9 @@
 # WebRAD delivery plan
 
+## Preview dimension editing
+
+- Keep the selected dimension stable while the native Preview reports new bounds. The Electron smoke awaits Enter before moving to the next dimension.
+
 ## Packaged Menu smoke (2027-01-01)
 
 - Run the Menu workflow in a separate packaged application process with its own HelloWebRad fixture and required evidence. The Intel macOS run reached the shared IDE deadline during Menu compilation.

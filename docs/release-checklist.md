@@ -305,7 +305,8 @@ Both runners require `renderer Preview viewports passed: live dimensions, corner
 Switch from Tablet to Mobile, enter 520 × 420, drag the lower right corner
 to 620 × 380, swap dimensions to 380 × 620 and return to Desktop.
 Check the dimensions against the frame, the active preset, the route copy control,
-media queries and preservation of application state. Build failures expose
+media queries and preservation of application state. Commit each dimension with
+Enter before editing the next field. Build failures expose
 selectable diagnostics. Keep the Stop recovery and source restoration checks.
 
 ## Builder and Responsive navigation

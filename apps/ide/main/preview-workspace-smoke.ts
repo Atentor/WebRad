@@ -226,8 +226,18 @@ export async function assertPreviewViewportsSmoke(
             true,
           );
           await session.sendCommand('Input.insertText', { text: String(value) });
-          window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-          window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+          await session.sendCommand('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'Enter',
+            code: 'Enter',
+            windowsVirtualKeyCode: 13,
+          });
+          await session.sendCommand('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'Enter',
+            code: 'Enter',
+            windowsVirtualKeyCode: 13,
+          });
         }
       } finally {
         if (session.isAttached()) session.detach();
