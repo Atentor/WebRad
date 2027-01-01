@@ -1,5 +1,9 @@
 # WebRAD delivery plan
 
+## Packaged Menu smoke (2027-01-01)
+
+- Run the Menu workflow in a separate packaged application process with its own HelloWebRad fixture and required evidence. The Intel macOS run reached the shared IDE deadline during Menu compilation.
+
 ## Windows test battery (2027-01-01)
 
 - Preserved exception causes in extension and package operations and corrected lint and formatting failures.

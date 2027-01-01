@@ -140,7 +140,36 @@ const integrationsEvidence = [
   'renderer bare page members passed:',
 ];
 
+const menuEvidence = [
+  'renderer Menu draft protection passed:',
+  'renderer Menu Inspector and F9 passed: project scrollbar, Light/Dark switch configuration and local preview, persisted themeToggle, desktop/mobile application theme and focus, header icon opposite logo,',
+  'renderer reusable Menu Interaction passed:',
+  'renderer reusable creation dialog passed:',
+  'renderer native Menu persistence passed:',
+  'renderer native shared Menu Interaction passed:',
+  'renderer Designer insertion feedback passed:',
+  'renderer Menu icon geometry passed:',
+  'renderer Menu reserved page space passed:',
+  'renderer Menu search Enter passed:',
+  'renderer Menu search focus passed: focused native Preview,',
+  'renderer Menu configurator layout passed:',
+  'renderer Menu subtree removal undo passed:',
+  'renderer Menu mobile icon position passed:',
+  'renderer project asset picker passed:',
+  'renderer Menu RestGO user binding controls passed:',
+  'renderer Menu RestGO privileges passed:',
+  'renderer Menu user settings option passed:',
+  'renderer Menu user settings language passed:',
+  'renderer Menu account link URLs passed:',
+  'renderer Menu profile icon-only interaction passed:',
+  'renderer Menu canvas geometry passed:',
+  'renderer Menu compiled viewports passed:',
+  'renderer Menu horizontal flyouts passed:',
+  'renderer Floating Menu configurator passed:',
+];
+
 function requiredEvidence(smokeVariant) {
+  if (smokeVariant === 'menu') return menuEvidence;
   if (smokeVariant === 'integrations') return integrationsEvidence;
 
   return packagesSmoke
@@ -215,7 +244,6 @@ function requiredEvidence(smokeVariant) {
                 'renderer Welcome guidance passed:',
                 'renderer empty Explorer passed:',
                 'renderer Explorer toggle passed:',
-                'renderer Menu draft protection passed:',
                 'renderer Report Builder editing passed:',
                 'renderer Report Builder layout passed: currency Label, aligned Memo and paginated preview',
                 'renderer Report Builder vertical line passed:',
@@ -277,30 +305,6 @@ function requiredEvidence(smokeVariant) {
                 'renderer Date popup field alignment passed:',
                 'renderer HTML HTTPS embed projection passed:',
                 'renderer component aspect ratios Inspector and F9 passed:',
-                'renderer Menu Inspector and F9 passed: project scrollbar, Light/Dark switch configuration and local preview, persisted themeToggle, desktop/mobile application theme and focus, header icon opposite logo,',
-                'renderer reusable Menu Interaction passed:',
-                'renderer reusable creation dialog passed:',
-                'renderer native Menu persistence passed:',
-                'renderer native shared Menu Interaction passed:',
-                'renderer Designer insertion feedback passed:',
-                'renderer Menu icon geometry passed:',
-                'renderer Menu reserved page space passed:',
-                'renderer Menu search Enter passed:',
-                'renderer Menu search focus passed: focused native Preview,',
-                'renderer Menu configurator layout passed:',
-                'renderer Menu subtree removal undo passed:',
-                'renderer Menu mobile icon position passed:',
-                'renderer project asset picker passed:',
-                'renderer Menu RestGO user binding controls passed:',
-                'renderer Menu RestGO privileges passed:',
-                'renderer Menu user settings option passed:',
-                'renderer Menu user settings language passed:',
-                'renderer Menu account link URLs passed:',
-                'renderer Menu profile icon-only interaction passed:',
-                'renderer Menu canvas geometry passed:',
-                'renderer Menu compiled viewports passed:',
-                'renderer Menu horizontal flyouts passed:',
-                'renderer Floating Menu configurator passed:',
                 'renderer icon gallery canonical names passed:',
                 'renderer IDE Lucide icons passed:',
                 'renderer History routing F9 passed:',
@@ -412,6 +416,7 @@ async function runPackagedSmoke(smokeVariant) {
         `--webrad-smoke-log=${logPath}`,
         `--user-data-dir=${path.join(temporaryRoot, 'chromium')}`,
         ...(smokeVariant === 'standard' ? ['--webrad-smoke-packaged=ide'] : []),
+        ...(smokeVariant === 'menu' ? ['--webrad-smoke-packaged=menu'] : []),
         ...(smokeVariant === 'integrations' ? ['--webrad-smoke-packaged=integrations'] : []),
         ...(updateSmoke ? ['--webrad-smoke-updates'] : []),
         ...(packagesSmoke ? ['--webrad-smoke-packages'] : []),
@@ -496,6 +501,7 @@ async function runPackagedSmoke(smokeVariant) {
 
 if (focusedVariant === undefined) {
   await runPackagedSmoke('standard');
+  await runPackagedSmoke('menu');
   await runPackagedSmoke('integrations');
 } else {
   await runPackagedSmoke(focusedVariant);

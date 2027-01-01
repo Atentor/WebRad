@@ -2173,7 +2173,8 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     : '--webrad-smoke-development=';
   const ideOnly = process.argv.includes(`${smokePartPrefix}ide`);
   const integrationsOnly = process.argv.includes(`${smokePartPrefix}integrations`);
-  if ((nativeBuildOnly || integrationsOnly) && smokeProjectPath !== undefined) {
+  const menuOnly = process.argv.includes('--webrad-smoke-packaged=menu');
+  if ((nativeBuildOnly || integrationsOnly || menuOnly) && smokeProjectPath !== undefined) {
     await clickRendererControl(window, 'button[aria-label="Open Project"]', 'Open project');
     await waitForRendererResult(
       window,
@@ -2181,6 +2182,13 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
       'the opened project Native Build action',
       (value) => value === true,
     );
+    if (menuOnly) {
+      await profileMenuSmoke(
+        () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
+        smokeLog,
+      );
+      return;
+    }
     await runNativeBuildSmoke(window, {
       projectPath: smokeProjectPath,
       log: smokeLog,
@@ -3856,10 +3864,12 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
   await runDateSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runEditMaskSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
   await runLoginSmoke(window, { projectPath: smokeProjectPath, log: smokeLog });
-  await profileMenuSmoke(
-    () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
-    smokeLog,
-  );
+  if (!app.isPackaged || !ideOnly) {
+    await profileMenuSmoke(
+      () => runMenuSmoke(window, { projectPath: smokeProjectPath, log: smokeLog }),
+      smokeLog,
+    );
+  }
   if (!ideOnly) {
     await runApiClientAndPopupSmoke(window, smokeProjectPath);
   }
@@ -3906,7 +3916,7 @@ const releaseNotesStartupSmoke =
   !process.argv.some(
     (arg) =>
       /^--webrad-smoke-(?:native-build|packages|updates|deploy|debugger|resources)$/.test(arg) ||
-      /^--webrad-smoke-(?:development|packaged)=integrations$/.test(arg),
+      /^--webrad-smoke-(?:development|packaged)=(?:integrations|menu)$/.test(arg),
   );
 if (isolatedSmokeProfile) {
   mkdirSync(isolatedSmokeProfile, { recursive: true });
