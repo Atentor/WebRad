@@ -150,17 +150,39 @@ export async function compileTailwindStyles(
   return value;
 }
 
+/** Keep the extension's transient program outside the live project's compiler. */
+export async function compileExtension(
+  operation: Extract<CompilerOperation, { kind: 'extension' }>,
+): Promise<CompileProjectResult> {
+  const current = createCompilerService();
+  fixtureServices.add(current);
+  try {
+    const value = await send(operation, undefined, current);
+    if (typeof value === 'string') throw new Error('Unexpected extension compilation result.');
+    return value;
+  } finally {
+    fixtureServices.delete(current);
+    current.child.kill();
+  }
+}
+
 /** Proposal checks must not evict the live Preview compiler's retained graph. */
 export async function checkProjectTypes(
   project: WebRadProject,
   options: CheckProjectTypesOptions,
   signal: AbortSignal,
+  purpose: 'proposal' | 'extension' = 'proposal',
 ): Promise<CompileProjectResult> {
   signal.throwIfAborted();
   const current = createCompilerService();
   fixtureServices.add(current);
   const cancel = (): void => {
-    fail(current, new Error('Codex review was canceled.'));
+    fail(
+      current,
+      new Error(
+        purpose === 'proposal' ? 'Codex review was canceled.' : 'Extension check was canceled.',
+      ),
+    );
     current.child.kill();
   };
   signal.addEventListener('abort', cancel, { once: true });
@@ -168,7 +190,9 @@ export async function checkProjectTypes(
     fail(
       current,
       new Error(
-        'The TypeScript proposal review exceeded two minutes. Reduce the proposal or recheck it before applying.',
+        purpose === 'proposal'
+          ? 'The TypeScript proposal review exceeded two minutes. Reduce the proposal or recheck it before applying.'
+          : 'The extension compatibility check exceeded two minutes. The project dependencies were preserved.',
       ),
     );
     current.child.kill();

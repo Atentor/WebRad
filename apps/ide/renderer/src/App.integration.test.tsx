@@ -43,6 +43,7 @@ import type { DebugEvent } from '../../shared/debugger-contracts';
 import type { NativeBuildProgress, NativeBuildResponse } from '../../shared/native-build-contracts';
 import type { NativePrerequisiteReport } from '@webrad/native-build/contracts';
 interface MockCodeEditorProps {
+  readonly sourcePath: string;
   readonly path: string;
   readonly value: string;
   readonly extraLibraries: Readonly<Record<string, string>>;
@@ -73,15 +74,10 @@ interface MockCodeEditorProps {
   ) => void;
   readonly onSave: () => void;
 }
-/** Mirrors the Windows file-URI normalization performed by Monaco's URI implementation. */
-function canonicalMonacoResource(resource: string): string {
-  const windowsFileUri = /^file:\/\/\/([A-Za-z]):(\/.*)$/.exec(resource);
-  if (windowsFileUri === null) return resource;
-  return `file:///${windowsFileUri[1]?.toLocaleLowerCase()}%3A${windowsFileUri[2]}`;
-}
 vi.mock('./components/CodeEditor', () => ({
   CodeEditor: ({
     path,
+    sourcePath,
     value,
     extraLibraries,
     pageComponents,
@@ -106,9 +102,7 @@ vi.mock('./components/CodeEditor', () => ({
       <textarea
         aria-label="Mock Monaco editor"
         value={value}
-        onChange={(event) =>
-          onSourceChange(canonicalMonacoResource(path), event.currentTarget.value)
-        }
+        onChange={(event) => onSourceChange(sourcePath, event.currentTarget.value)}
       />
       <button type="button" onClick={onSave}>
         Save code
@@ -252,6 +246,7 @@ function createBridgeHarness(seed: ProjectSession): BridgeHarness {
   const bridge = {
     codex: createCodexTestBridge(),
     packages: createPackageTestBridge(),
+    extensionAuthoring: { execute: vi.fn<WebRadBridge['extensionAuthoring']['execute']>() },
     updates: createUpdateTestBridge(),
     debugger: createDebugTestBridge(),
     restgoDevelopment: {

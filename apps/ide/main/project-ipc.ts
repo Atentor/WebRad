@@ -68,6 +68,7 @@ import {
 } from './debugger-ipc';
 import type { DebugStartRequest } from '../shared/debugger-contracts';
 import { DeployDirectoryGrants } from './deploy-grants';
+import { projectSourceRevision } from './package-baseline';
 import type { ProjectOpenRequests } from './project-open-requests';
 import {
   resolveDeploymentDirectory,
@@ -105,6 +106,12 @@ const saveProjectSchema = z
   .strict();
 
 const saveProjectAsSchema = saveProjectSchema.omit({ rootPath: true }).strict();
+const saveExistingProjectSchema = saveProjectSchema.extend({
+  expectedSourceRevision: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/u)
+    .optional(),
+});
 const releaseRootSchema = z.string().min(1);
 
 const readFileSchema = z
@@ -241,17 +248,22 @@ async function saveProjectHandler(
   event: IpcMainInvokeEvent,
   input: SaveProjectRequest,
 ): Promise<ProjectSession> {
-  const request = saveProjectSchema.parse(input);
+  const request = saveExistingProjectSchema.parse(input);
   requireGrantedRoot(event, request.rootPath);
   if (isPackageOperationRunning(event.sender.id))
     throw new Error('Wait for the package operation to finish before saving.');
   if (isPackageRootBusy(request.rootPath))
     throw new Error("Another window is changing this project's packages.");
-  return saveProjectFiles({
-    rootPath: request.rootPath,
-    project: parseProject(request.project),
-    userSources: request.userSources,
-  });
+  const session = await saveProjectFiles(
+    {
+      rootPath: request.rootPath,
+      project: parseProject(request.project),
+      userSources: request.userSources,
+      expectedSourceRevision: request.expectedSourceRevision,
+    },
+    { preservePackages: true },
+  );
+  return { ...session, sourceRevision: projectSourceRevision(session) };
 }
 
 async function saveProjectAsHandler(
@@ -329,11 +341,14 @@ async function persistBuildProject(
   ) {
     return;
   }
-  await saveProjectFiles({
-    rootPath: request.rootPath,
-    project,
-    userSources: request.userSources,
-  });
+  await saveProjectFiles(
+    {
+      rootPath: request.rootPath,
+      project,
+      userSources: request.userSources,
+    },
+    { preservePackages: true },
+  );
 }
 
 async function buildHandler(
@@ -501,11 +516,14 @@ async function deployHandler(
         build: { ...project.settings.build, deployDirectory: destination },
       },
     };
-    await saveProjectFiles({
-      rootPath: request.rootPath,
-      project: savedProject,
-      userSources: request.userSources,
-    });
+    await saveProjectFiles(
+      {
+        rootPath: request.rootPath,
+        project: savedProject,
+        userSources: request.userSources,
+      },
+      { preservePackages: true },
+    );
     await validateDeploymentDestination(destination, project.id);
     progress({ phase: 'compiling', completedFiles: 0, totalFiles: 0 });
     const result = await compileProject(
@@ -813,12 +831,26 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
     closeRunPreview(id);
     grantRoot(event, session.rootPath, session.project.id);
     if (remember) await rememberSession(event, session);
-    return projectSelectionRevisions.get(id) === revision ? session : null;
+    return projectSelectionRevisions.get(id) === revision
+      ? { ...session, sourceRevision: projectSourceRevision(session) }
+      : null;
   };
   ipcMain.handle('webrad:links:open', async (event, ...input: unknown[]) => {
     requireTrustedSender(event);
     if (input.length !== 1) throw new Error('External links require exactly one target.');
-    const target = z.enum(['atentor', 'restgo', 'webrad', 'issues']).parse(input[0]);
+    const target = z
+      .enum([
+        'atentor',
+        'restgo',
+        'webrad',
+        'issues',
+        'githubRegister',
+        'githubDevice',
+        'githubInstallations',
+        'githubNewRepository',
+        'npmPublishing',
+      ])
+      .parse(input[0]);
     await shell.openExternal(EXTERNAL_LINKS[target]);
   });
 

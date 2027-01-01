@@ -1,8 +1,10 @@
 import type { PreviewTarget } from './preview-target';
 import { type ProjectTemplateId } from '@webrad/component-registry';
 import type { UpdateBridge } from './update-contracts';
+import type { ReleaseNotesBridge } from './release-notes-contract';
 import type { CodexBridge } from './codex-contracts';
 import type { PackagesBridge } from './package-contracts';
+import type { ExtensionAuthoringBridge } from './extension-authoring-contracts';
 import type { NativeBuildBridge } from './native-build-contracts';
 import type { ExternalLinkTarget } from './external-links';
 import type { RestGoAdminBridge } from './restgo-admin';
@@ -42,6 +44,12 @@ export const IDE_COMMANDS = [
   'view.styles',
   'view.restGo',
   'view.codex',
+  'view.extensions',
+  'tools.createExtension',
+  'tools.openExtension',
+  'tools.myExtensions',
+  'tools.publishExtension',
+  'tools.githubAccount',
   'project.settings',
   'preferences.shortcuts',
   'preferences.fonts',
@@ -75,11 +83,13 @@ export const IDE_COMMANDS = [
   'view.toggleTheme',
   'help.about',
   'help.checkUpdates',
+  'help.releaseNotes',
 ] as const;
 
 export type IdeCommand = (typeof IDE_COMMANDS)[number];
 
 export interface ProjectSession {
+  readonly sourceRevision?: string;
   rootPath: string;
   projectFilePath: string;
   project: WebRadProject;
@@ -93,6 +103,7 @@ export interface CreateProjectRequest {
 }
 
 export interface SaveProjectRequest {
+  readonly expectedSourceRevision?: string;
   rootPath: string;
   project: WebRadProject;
   userSources: Record<string, string>;
@@ -166,8 +177,10 @@ export interface CompileStylesResponse {
 export interface WebRadBridge {
   readonly codex: CodexBridge;
   readonly packages: PackagesBridge;
+  readonly extensionAuthoring: ExtensionAuthoringBridge;
   readonly nativeBuild: NativeBuildBridge;
   readonly updates: UpdateBridge;
+  readonly releaseNotes?: ReleaseNotesBridge;
   readonly debugger: DebugBridge;
   readonly restgoAdmin: RestGoAdminBridge;
   readonly restgoDevelopment: RestGoDevelopmentBridge;

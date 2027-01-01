@@ -18,6 +18,8 @@ import { projectPackagesPlugin } from './package-plugin.js';
 const RUNTIME_NAMESPACE = 'webrad-runtime';
 const RESTGO_NAMESPACE = 'webrad-restgo';
 const runtimeSources: Readonly<Record<string, string>> = runtimeSourcesJson;
+/** Shared base classes for the isolated, in-IDE extension authoring preview. */
+export const extensionComponentRuntimeSource = runtimeSourcesJson['component.ts'];
 const restGoSources: Readonly<Record<string, string>> = restGoSourcesJson;
 type EsbuildApi = { build: typeof esbuildBuild };
 

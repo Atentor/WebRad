@@ -1,8 +1,9 @@
-import type {
-  ComponentPackageComponent,
-  ComponentPackageManifest,
-  ComponentPackageProperty,
-  ProjectPackages,
+import {
+  compileComponentPattern,
+  type ComponentPackageComponent,
+  type ComponentPackageManifest,
+  type ComponentPackageProperty,
+  type ProjectPackages,
 } from '@webrad/project-model';
 import { InvalidComponentDefinitionError } from './errors.js';
 import { defaultComponentRegistry, geometryProperties } from './mvp-components.js';
@@ -48,7 +49,7 @@ export function createProjectComponentRegistry(
 }
 
 const DEFAULT_BOUNDS = { width: 240, height: 120 } as const;
-/** Names the host owns for every visual component, in addition to the geometry set. */
+/** Names the host owns, in addition to the properties it exposes in the Inspector. */
 const HOST_PROPERTY_NAMES = new Set([
   'backgroundColor',
   'bindEvent',
@@ -69,12 +70,18 @@ function validatorFor(property: ComponentPackageProperty): (value: unknown) => b
   switch (property.type) {
     case 'string': {
       const { maxLength } = property;
-      const pattern =
-        property.pattern === undefined ? undefined : new RegExp(property.pattern, 'u');
+      let matches: ((value: string) => boolean) | undefined;
+      try {
+        if (property.pattern !== undefined) matches = compileComponentPattern(property.pattern);
+      } catch {
+        // The Designer can display legacy snapshots for recovery. Never run their
+        // patterns or accept edits against a rule the current host cannot enforce.
+        return () => false;
+      }
       return (value) =>
         typeof value === 'string' &&
         (maxLength === undefined || value.length <= maxLength) &&
-        (pattern === undefined || pattern.test(value));
+        (matches === undefined || matches(value));
     }
     case 'number': {
       const { min, max, integer } = property;
@@ -118,17 +125,20 @@ function propertyDefinition(
 }
 
 /**
- * Builds the registry definition for one packaged component. The host adds the
- * standard geometry, layout and visibility properties, so a manifest declares
- * only what is specific to the component.
+ * The host adds geometry and layout for visuals and only identity for services.
  */
 export function definitionFromComponentPackage(
   component: ComponentPackageComponent,
   origin: ComponentPackageOrigin,
 ): ComponentDefinition {
   const bounds = component.defaultBounds ?? DEFAULT_BOUNDS;
-  const geometry = geometryProperties(bounds);
-  const reserved = new Set([...geometry.map((property) => property.name), ...HOST_PROPERTY_NAMES]);
+  const hostProperties: readonly ComponentPropertyDefinition[] = component.visual
+    ? geometryProperties(bounds)
+    : [{ name: 'name', label: 'Name', type: 'string', category: 'Identity', source: 'node' }];
+  const reserved = new Set([
+    ...hostProperties.map((property) => property.name),
+    ...HOST_PROPERTY_NAMES,
+  ]);
   for (const property of component.properties) {
     if (reserved.has(property.name))
       throw new InvalidComponentDefinitionError(
@@ -144,18 +154,22 @@ export function definitionFromComponentPackage(
     ...(event.description === undefined ? {} : { description: event.description }),
     ...(event.detail === undefined
       ? {}
-      : { eventDetailType: event.detail.type, eventDetailProperties: event.detail.properties }),
+      : {
+          eventDetailType: event.detail.type,
+          eventDetailProperties: [...new Set(event.detail.properties)],
+        }),
   }));
   return {
     type: component.type,
     displayName: component.displayName,
     namePrefix: component.namePrefix ?? component.type,
     palette: {
-      category: component.palette?.category ?? 'Components',
+      category: component.palette?.category ?? (component.visual ? 'Components' : 'Nonvisual'),
       caption: component.palette?.caption ?? component.displayName,
     },
     icon: 'group',
-    visual: true,
+    visual: component.visual,
+    instanceScopedRuntimeId: !component.visual,
     // Project Styles need a default style per type; packaged components have none yet.
     supportsStyles: false,
     canHaveChildren: false,
@@ -163,12 +177,10 @@ export function definitionFromComponentPackage(
     defaultBounds: { ...bounds },
     defaults: {
       ...Object.fromEntries(component.properties.map((p) => [p.name, p.defaultValue])),
-      visible: true,
-      collapseWhenHidden: true,
-      enabled: true,
+      ...(component.visual ? { visible: true, collapseWhenHidden: true, enabled: true } : {}),
     },
     properties: [
-      ...geometry,
+      ...hostProperties,
       ...component.properties.map((property) => propertyDefinition(property, category)),
     ],
     events,

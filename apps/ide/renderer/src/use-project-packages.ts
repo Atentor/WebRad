@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createExternalPackageImportCollector } from '@webrad/language';
 import type { PackageAction } from '../../shared/package-contracts';
 import type { ProjectController, ProjectControllerSnapshot } from './state/project-controller';
-import { PackageController } from './state/package-controller';
+import { PackageController, type ExtensionOperation } from './state/package-controller';
 
 const EMPTY_LIBRARIES: Readonly<Record<string, string>> = Object.freeze({});
 
@@ -17,10 +24,12 @@ export function useProjectPackages({
 }) {
   const projectId = snapshot.project?.id;
   const rootPath = snapshot.rootPath;
+  const sessionRevision = controller.sessionRevision;
   const context = `${rootPath ?? ''}\n${projectId ?? ''}`;
+  const typeContext = `${sessionRevision}\n${context}`;
   const manager = useMemo(
-    () => new PackageController(controller, window.webrad.packages, context),
-    [controller, context],
+    () => new PackageController(controller, window.webrad.packages, context, sessionRevision),
+    [controller, context, sessionRevision],
   );
   const state = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const [typeSnapshot, setTypeSnapshot] = useState<{
@@ -38,7 +47,7 @@ export function useProjectPackages({
     [collectImports, hasPackages, snapshot.userSources],
   );
 
-  useEffect(() => manager.activate(), [manager]);
+  useLayoutEffect(() => manager.activate(), [manager]);
   useEffect(() => {
     if (!rootPath || !projectId || !hasPackages || !window.webrad.packages) return;
     let cancelled = false;
@@ -47,12 +56,16 @@ export function useProjectPackages({
         .types({ rootPath, projectId, imports: JSON.parse(importsKey) as string[] })
         .then((result) => {
           if (!cancelled)
-            setTypeSnapshot({ context, files: result.files, warnings: result.warnings });
+            setTypeSnapshot({
+              context: typeContext,
+              files: result.files,
+              warnings: result.warnings,
+            });
         })
         .catch((failure: unknown) => {
           if (!cancelled)
             setTypeSnapshot({
-              context,
+              context: typeContext,
               files: EMPTY_LIBRARIES,
               warnings: [failure instanceof Error ? failure.message : String(failure)],
             });
@@ -63,7 +76,7 @@ export function useProjectPackages({
       window.clearTimeout(timer);
     };
   }, [
-    context,
+    typeContext,
     rootPath,
     projectId,
     hasPackages,
@@ -73,8 +86,13 @@ export function useProjectPackages({
   ]);
 
   const run = useCallback(
-    async (action: PackageAction, name?: string, version?: string): Promise<void> => {
-      if (!blocked) await manager.run(action, name, version);
+    async (
+      action: PackageAction,
+      name?: string,
+      version?: string,
+      source?: ExtensionOperation,
+    ): Promise<void> => {
+      if (!blocked) await manager.run(action, name, version, source);
     },
     [blocked, manager],
   );
@@ -86,7 +104,7 @@ export function useProjectPackages({
     cancel: manager.cancel,
     run,
     packageLibraries:
-      hasPackages && typeSnapshot?.context === context ? typeSnapshot.files : EMPTY_LIBRARIES,
-    typeWarnings: hasPackages && typeSnapshot?.context === context ? typeSnapshot.warnings : [],
+      hasPackages && typeSnapshot?.context === typeContext ? typeSnapshot.files : EMPTY_LIBRARIES,
+    typeWarnings: hasPackages && typeSnapshot?.context === typeContext ? typeSnapshot.warnings : [],
   };
 }

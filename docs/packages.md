@@ -6,9 +6,9 @@ package name and optional version yourself. Scoped names such as
 `@scope/package` are supported. The dialog lists direct dependencies, requested
 and installed versions, available latest versions and package descriptions.
 Use **Update**, **Remove**, or **Restore Dependencies** for explicit operations.
-Progress, process output, cancellation and errors stay in the dialog; the IDE
-remains responsive while NPM runs. Cancelling can leave an incomplete installed
-tree: restore dependencies before compiling again.
+The dialog shows progress, output, cancellation and errors. WebRAD runs npm
+in a temporary directory under the project. Cancelling while npm runs leaves
+the active dependency tree in place.
 
 ## Requirements and isolation
 
@@ -29,12 +29,72 @@ The versioned Project Model embeds direct dependencies and the lockfile in the
 enough information to restore its dependency tree. `node_modules` is local and
 does not need to be distributed with the project. Existing projects without
 packages continue to open normally. WebRAD refuses to overwrite an unrelated
-root package manifest, including its own repository manifest.
+root package manifest, lockfile or nonempty dependency tree on first install.
+Each later change prepares a complete replacement from the saved dependency
+graph. Keep your own files outside `node_modules`.
+
+Keep enough disk space for the current and proposed dependency trees during an
+update. If the project files change on disk during installation, reopen the
+project before retrying. If activation fails, WebRAD attempts to put the
+previous directory back. A failed recovery reports the path containing the
+backup. Keep that directory until you have recovered your project.
 
 Restore uses `npm ci` when a lockfile exists. An inconsistent lockfile is reported
 as an error instead of silently replacing the requested dependency versions.
 Opening a project never silently installs dependencies. Missing libraries appear
 in the package list and as compiler diagnostics; restore them explicitly.
+
+## Component extensions
+
+Open **Extensions** on the activity bar to search the public npm registry for
+the `webrad-extension` keyword. Enter a full package name to look up an older
+component package directly, or use `@scope/name@1.2.3` for an exact release
+outside the displayed history. WebRAD inspects published versions for their
+component manifest and extension API declaration, including compatible older
+releases when the latest release needs a newer API. The extension API version
+is independent of the IDE version. Store releases use stable
+`MAJOR.MINOR.PATCH` versions. Version-1 packages that omit `apiVersion` use API
+
+1. Older packages that only advertise a manifest path provide their component
+   list during installation.
+
+The Extensions store shares the project's npm manager, save and lockfile
+workflow. A new installation records an exact release. Updates check that
+existing instances keep their component type, visual or nonvisual behavior,
+saved property values, event bindings and declared event fields. WebRAD also
+checks the project's TypeScript against the proposed extension. If an update
+introduces errors, the dialog shows the affected code and the current
+installation stays active. Remove instances before uninstalling an extension.
+
+After an update, open **Extensions > Installed** and select **Revert to v…**
+to restore the entire previous dependency graph. This includes the lockfile
+and embedded local archives. The same compatibility checks apply. The option
+is available for one compatible replacement in the current window until you
+change dependencies again, reopen the project or close it. The publisher
+binding must match. Registry packages may require a network connection.
+
+When reopening a project, the IDE checks installed extensions against the
+saved snapshot, including the declared browser modules and declaration files.
+**Install missing** restores the locked dependency tree. It also restores local
+extensions on another machine. If the store reports an unsupported text pattern
+in a legacy extension, choose a corrected version or replace its local archive.
+
+For a local extension, choose the `.tgz` file from the store and review the
+package and version before installation. Keep the npm archive under 8 MiB
+compressed, 32 MiB unpacked and 4,000 files. Use the standard `package/`
+prefix and include the manifest, browser modules and their type declarations.
+WebRAD records the selected archive in the project and validates it before
+each restore. To replace it, increment the version in the authoring project,
+export a new archive and choose **Install from File** again. The same version
+cannot be reused for different local bytes.
+See [Project format](project-format.md) for archive storage and limits.
+
+Search results come directly from npm and require no review queue.
+The [publisher labels](component-packages.md) distinguish community packages,
+declared GitHub links and reviewed publishers. A verified or official badge
+requires a matching scope, package, GitHub account and repository in
+`apps/ide/main/verified-extension-publishers.ts`. This list starts empty.
+Local archives and self-declared author information cannot grant a badge.
 
 ## TypeScript imports
 

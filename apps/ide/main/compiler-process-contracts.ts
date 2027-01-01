@@ -4,7 +4,12 @@ import type {
   CompileProjectResult,
   CheckProjectTypesOptions,
 } from '@webrad/compiler';
-import type { ComponentStyleModel, WebRadProject } from '@webrad/project-model';
+import type {
+  ComponentPackageManifest,
+  ComponentStyleModel,
+  WebRadProject,
+} from '@webrad/project-model';
+import type { ExtensionSources } from '../shared/extension-authoring-contracts';
 
 export type CompilerProcessOptions = Omit<CompileProjectOptions, 'registry' | 'onProgress'>;
 export interface CompilerProcessMetrics {
@@ -13,6 +18,12 @@ export interface CompilerProcessMetrics {
   readonly memory: NodeJS.MemoryUsage;
 }
 export type CompilerOperation =
+  | {
+      readonly kind: 'extension';
+      readonly files: ExtensionSources;
+      readonly manifest: ComponentPackageManifest;
+      readonly preview: boolean;
+    }
   | {
       readonly kind: 'project';
       readonly project: WebRadProject;

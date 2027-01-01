@@ -1,0 +1,523 @@
+.wr-extension-store {
+  width: min(1000px, calc(100vw - 40px));
+  height: min(680px, calc(100dvh - 56px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--wr-panel-bg);
+  color: var(--wr-text);
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.wr-extension-store[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.wr-extension-store::backdrop {
+  background: rgb(0 0 0 / 58%);
+}
+
+.wr-extension-store :is(button, input, select),
+.wr-extension-recovery button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font: inherit;
+  color: inherit;
+  background: var(--wr-control-surface);
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 4px;
+  padding: 5px 10px;
+  min-height: 31px;
+}
+
+.wr-extension-store button,
+.wr-extension-recovery button {
+  cursor: pointer;
+}
+
+.wr-extension-store button:disabled,
+.wr-extension-recovery button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.wr-extension-store button:hover:not(:disabled),
+.wr-extension-recovery button:hover:not(:disabled) {
+  background: var(--wr-surface-hover);
+  border-color: var(--wr-control-border);
+}
+
+.wr-extension-store button.primary,
+.wr-extension-recovery button.primary {
+  color: white;
+  border-color: var(--wr-accent);
+  background: var(--wr-accent);
+}
+
+.wr-extension-store button.primary:hover:not(:disabled),
+.wr-extension-recovery button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wr-accent) 85%, black);
+}
+
+.wr-extension-store :focus-visible,
+.wr-extension-recovery :focus-visible {
+  outline: 2px solid var(--wr-accent);
+  outline-offset: -2px;
+}
+
+.wr-extension-store .wr-icon,
+.wr-extension-recovery .wr-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.wr-extension-store > header,
+.wr-extension-store h2,
+.wr-extension-store > footer,
+.wr-extension-search,
+.wr-extension-search label,
+.wr-extension-heading,
+.wr-extension-byline,
+.wr-extension-actions,
+.wr-extension-project,
+.wr-extension-component,
+.wr-extension-installed,
+.wr-extension-notice,
+.wr-extension-row-end,
+.wr-extension-recovery > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.wr-extension-store > header {
+  padding: 13px 16px 13px 20px;
+  border-bottom: 1px solid var(--wr-border);
+  flex-wrap: wrap;
+}
+
+.wr-extension-store h2 {
+  margin: 0 auto 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.wr-extension-store h2 .wr-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.wr-extension-store button[aria-label='Close Extensions'],
+.wr-extension-store .wr-extension-back,
+.wr-extension-recovery button[aria-label] {
+  padding: 5px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.wr-extension-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(165px, 21%) minmax(0, 1fr);
+}
+
+.wr-extension-body > nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 9px;
+  border-right: 1px solid var(--wr-border);
+  overflow: auto;
+}
+
+.wr-extension-body > nav button {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 36px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.wr-extension-body > nav button[aria-pressed='true'] {
+  background: var(--wr-accent-soft);
+  font-weight: 600;
+}
+
+.wr-extension-body > nav button > span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.wr-extension-project {
+  margin-top: auto;
+  padding: 14px 9px 2px;
+  color: var(--wr-muted-text);
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+  gap: 12px;
+  background: var(--wr-bg);
+}
+
+.wr-extension-store p,
+.wr-extension-recovery p {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--wr-muted-text);
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-search label {
+  flex: 1;
+  min-width: 0;
+  background: var(--wr-input-bg);
+  padding-left: 10px;
+  border-radius: 4px;
+  border: 1px solid var(--wr-border-strong);
+}
+
+.wr-extension-search input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  padding-left: 0;
+  border: none;
+}
+
+.wr-extension-search input:focus-visible {
+  outline: none;
+}
+
+.wr-extension-search label:focus-within {
+  border-color: var(--wr-accent);
+}
+
+.wr-extension-results {
+  flex: 1 0 144px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wr-extension-results > p {
+  padding: 12px;
+}
+
+.wr-extension-results .wr-extension-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 13px;
+  width: 100%;
+  padding: 16px 10px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--wr-border);
+  border-radius: 0;
+}
+
+.wr-extension-row-end {
+  align-self: center;
+  font-size: 12px;
+}
+
+.wr-extension-summary {
+  grid-column: 2 / -1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.wr-extension-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--wr-accent) 65%, var(--wr-text));
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 8px;
+}
+
+.wr-extension-icon[data-kind='Nonvisual'] {
+  color: var(--wr-success);
+}
+
+.wr-extension-icon .wr-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.wr-extension-identity {
+  display: grid;
+  gap: 4px;
+  color: var(--wr-muted-text);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.wr-extension-identity strong {
+  margin-right: 6px;
+  font-size: 14px;
+  color: var(--wr-text);
+}
+
+.wr-extension-byline {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.wr-extension-byline span[role='img'] {
+  display: flex;
+  color: var(--wr-accent);
+}
+
+.wr-extension-byline > span:last-child:not(:first-child) {
+  border-left: 1px solid var(--wr-control-border);
+  padding-left: 9px;
+  margin-left: 5px;
+}
+
+.wr-extension-empty {
+  min-height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  padding: 16px;
+  gap: 10px;
+}
+
+.wr-extension-empty > .wr-icon {
+  width: 34px;
+  height: 34px;
+  color: var(--wr-muted-text);
+}
+
+.wr-extension-empty > strong {
+  font-size: 14px;
+}
+
+.wr-extension-empty p {
+  max-width: 45ch;
+}
+
+.wr-extension-details {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+  overflow: auto;
+  padding: 0 4px 16px;
+}
+
+.wr-extension-heading {
+  gap: 14px;
+}
+
+.wr-extension-heading strong {
+  font-size: 18px;
+}
+
+.wr-extension-details dl {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 30px;
+  margin: 0;
+  padding: 16px 0;
+  border-block: 1px solid var(--wr-border);
+}
+
+.wr-extension-details dt,
+.wr-extension-component span,
+.wr-extension-component code {
+  color: var(--wr-muted-text);
+}
+
+.wr-extension-details dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-details h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.wr-extension-component {
+  width: 100%;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-component span {
+  margin-left: auto;
+}
+
+.wr-extension-api {
+  width: 100%;
+  border: 1px solid var(--wr-border);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-api summary {
+  padding: 10px 12px;
+  background: var(--wr-panel-alt);
+}
+
+.wr-extension-api summary:hover {
+  background: var(--wr-surface-hover);
+}
+
+.wr-extension-api .wr-extension-component {
+  display: inline-flex;
+  width: calc(100% - 20px);
+  vertical-align: middle;
+}
+
+.wr-extension-api section {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--wr-border);
+}
+
+.wr-extension-api h4 {
+  margin: 0;
+  color: var(--wr-muted-text);
+  font-weight: 500;
+}
+
+.wr-extension-api code + span {
+  margin-left: 5px;
+  color: var(--wr-muted-text);
+}
+
+.wr-extension-actions,
+.wr-extension-notice,
+.wr-extension-recovery > div {
+  flex-wrap: wrap;
+}
+
+.wr-extension-actions select {
+  margin-left: 7px;
+  max-width: 195px;
+}
+
+.wr-extension-notice {
+  padding: 10px 12px;
+  background: var(--wr-panel-alt);
+  border-radius: 5px;
+  line-height: 1.45;
+}
+
+.wr-extension-notice > span {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-store [role='alert'] {
+  color: var(--wr-danger);
+}
+
+.wr-extension-store .wr-extension-warning,
+.wr-extension-recovery > div:first-child > .wr-icon {
+  color: var(--wr-warning);
+}
+
+.wr-extension-installed {
+  color: var(--wr-success);
+}
+
+.wr-extension-store > footer {
+  background: var(--wr-panel-alt);
+  border-top: 1px solid var(--wr-border);
+  padding: 10px 16px;
+  flex-wrap: wrap;
+  max-height: 32%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.wr-extension-store > footer > div {
+  flex: 1;
+}
+
+.wr-extension-store footer details[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.wr-extension-store summary {
+  cursor: pointer;
+}
+
+.wr-extension-store pre {
+  white-space: pre-wrap;
+  font: 12px/1.45 var(--wr-font-mono);
+}
+
+.wr-extension-recovery {
+  position: absolute;
+  z-index: 20;
+  bottom: 18px;
+  right: 18px;
+  width: min(390px, calc(100% - 36px));
+  padding: 10px 15px 14px;
+  display: grid;
+  gap: 8px;
+  border-radius: 7px;
+  border: 1px solid var(--wr-border-strong);
+  background: var(--wr-panel-bg);
+  color: var(--wr-text);
+}
+
+.wr-extension-recovery button[aria-label] {
+  margin-left: auto;
+}
+
+@media (max-width: 780px) {
+  .wr-extension-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .wr-extension-body > nav {
+    flex-direction: row;
+    padding: 6px;
+    border-bottom: 1px solid var(--wr-border);
+    white-space: nowrap;
+  }
+
+  .wr-extension-body > nav button {
+    flex: 1;
+  }
+
+  .wr-extension-project {
+    display: none;
+  }
+
+  .wr-extension-content {
+    padding: 10px;
+  }
+}

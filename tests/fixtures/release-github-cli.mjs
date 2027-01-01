@@ -6,8 +6,21 @@ import process from 'node:process';
 // POSIX subprocesses report the physical cwd. Exercise that behavior on Windows too.
 process.chdir(realpathSync(process.cwd()));
 
-// Exercise the real release script without contacting GitHub or publishing assets.
+// Exercise release staging and publication against an isolated Git history and GitHub fixture.
 childProcess.execFileSync = (command, arguments_) => {
+  if (command === 'git' && process.env.WEBRAD_RELEASE_TEST_CALLS) {
+    const [operation, ...args] = arguments_;
+    if (operation === 'rev-parse' && args[0] === '--verify') return `${process.env.GITHUB_SHA}\n`;
+    if (operation === 'tag' && args[0] === '--merged') return 'v0.1.0\nv0.1.1\n';
+    if (operation === 'log' && args[0] === '--no-merges' && args.at(-1) === '--') {
+      const range = args.at(-2);
+      const subject = range.startsWith('refs/tags/v0.1.0..')
+        ? 'feat: add a reusable layout'
+        : 'fix: restore the workbench';
+      return ['b'.repeat(40), subject, '', ''].join('\0');
+    }
+    throw new Error('Unexpected Git release history command.');
+  }
   if (command !== 'gh' || !process.env.WEBRAD_RELEASE_TEST_CALLS)
     throw new Error('Unexpected release test subprocess.');
   appendFileSync(process.env.WEBRAD_RELEASE_TEST_CALLS, `${JSON.stringify(arguments_)}\n`, 'utf8');

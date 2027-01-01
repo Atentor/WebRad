@@ -1,6 +1,10 @@
 import type { CodexHistory } from '../shared/codex-history';
 import type { UpdateState } from '../shared/update-contracts';
+import type { ReleaseNotes } from '../shared/release-notes-contract';
+import type { ExtensionAuthoringResult } from '../shared/extension-authoring-contracts';
 import type {
+  ExtensionSearchResult,
+  LocalExtension,
   PackageOperationResult,
   PackageProgress,
   PackageSearchResult,
@@ -90,7 +94,18 @@ const bridge: WebRadBridge = {
       return () => ipcRenderer.removeListener('webrad:codex:account-changed', handler);
     },
   },
+  extensionAuthoring: {
+    execute: (request) =>
+      ipcRenderer.invoke(
+        'webrad:extension-authoring:execute',
+        request,
+      ) as Promise<ExtensionAuthoringResult>,
+  },
   packages: {
+    extensions: (request) =>
+      ipcRenderer.invoke('webrad:packages:extensions', request) as Promise<ExtensionSearchResult>,
+    chooseExtension: () =>
+      ipcRenderer.invoke('webrad:packages:choose-extension') as Promise<LocalExtension | null>,
     status: (request) =>
       ipcRenderer.invoke('webrad:packages:status', request) as Promise<PackageStatus>,
     run: (request) =>
@@ -238,6 +253,12 @@ const bridge: WebRadBridge = {
   links: {
     open: (target: ExternalLinkTarget) =>
       ipcRenderer.invoke('webrad:links:open', target) as Promise<void>,
+  },
+  releaseNotes: {
+    load: () => ipcRenderer.invoke('webrad:release-notes:load') as Promise<ReleaseNotes>,
+    markShown: () => ipcRenderer.invoke('webrad:release-notes:shown') as Promise<void>,
+    openLink: (url: string) =>
+      ipcRenderer.invoke('webrad:release-notes:link', url) as Promise<void>,
   },
   project: {
     importAsset: (rootPath: string) =>

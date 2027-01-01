@@ -16,6 +16,8 @@ export function createPackageTestBridge(): PackagesBridge {
       project: request.project,
     }),
     search: async (request) => ({ packages: [], total: 0, offset: request.offset ?? 0 }),
+    extensions: async () => ({ extensions: [], nextOffset: null, failed: 0 }),
+    chooseExtension: async () => null,
     cancel: async () => undefined,
     types: async () => ({ revision: 'empty', files: {}, warnings: [] }),
     subscribe: () => () => undefined,

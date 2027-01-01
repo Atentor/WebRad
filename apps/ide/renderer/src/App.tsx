@@ -15,8 +15,15 @@ import { defaultShortcuts, isEditShortcut, shortcutForKey } from '../../shared/s
 import { DeployDialog } from './components/DeployDialog';
 import { useDeploy } from './use-deploy';
 import { useProjectPackages } from './use-project-packages';
+import { useReleaseNotes } from './use-release-notes';
+import { ReleaseNotesTabs } from './components/ReleaseNotesTabs';
 import type { PackageAction } from '../../shared/package-contracts';
 import { PackagesDialog } from './components/PackagesDialog';
+import { ExtensionAuthoring } from './components/ExtensionAuthoring';
+import type { ExtensionView } from '../../shared/extension-authoring-contracts';
+import { ExtensionStore } from './extensions/ExtensionStore';
+import { ExtensionRecovery } from './extensions/ExtensionRecovery';
+import { projectExtensions, type ExtensionSection } from './extensions/project-extensions';
 import { useBuildApplication } from './use-build-application';
 import { BuildApplicationDialog } from './components/BuildApplicationDialog';
 import type { NativeBuildResponse } from '../../shared/native-build-contracts';
@@ -344,6 +351,9 @@ export function App({
   const projectController = useMemo(() => new ProjectController(window.webrad), []);
   const updates = useUpdates(projectController);
   const checkForUpdates = updates.check;
+  const { open: openReleaseNotes, ...releaseNotesTabs } = useReleaseNotes();
+  const releaseNotesActive = releaseNotesTabs.active;
+  const selectProjectTab = releaseNotesTabs.selectProject;
   const designerController = useMemo(
     () =>
       new DesignerController((page) =>
@@ -361,6 +371,10 @@ export function App({
   const [openPageIds, setOpenPageIds] = useState<readonly string[]>([]);
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [stylesOpen, setStylesOpen] = useState(false);
+  const [extensionStore, setExtensionStore] = useState<ExtensionSection | null>(null);
+  const [authoringView, setAuthoringView] = useState<ExtensionView | null>(null);
+  const authoringExtension = authoringView !== null;
+  const [extensionPendingChanges, setExtensionPendingChanges] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
   const [codexPreview, setCodexPreview] = useState<CodexProposal | null>(null);
   const codexPreviewFocus = useRef<HTMLElement | null>(null);
@@ -490,7 +504,10 @@ export function App({
   });
   const project = projectState.project;
   const packageComponents = project?.packages?.components;
-  const packageCatalog = useMemo(() => JSON.stringify(packageComponents ?? {}), [packageComponents]);
+  const packageCatalog = useMemo(
+    () => JSON.stringify(packageComponents ?? {}),
+    [packageComponents],
+  );
   const previousPackageCatalog = useRef({ projectId: project?.id, catalog: packageCatalog });
   useEffect(() => {
     const previous = previousPackageCatalog.current;
@@ -532,9 +549,12 @@ export function App({
   }, []);
   useEffect(() => {
     window.webrad.lifecycle.setPendingChanges?.(
-      restGoPendingChanges || settingsPendingChanges || fieldDraftsPending,
+      restGoPendingChanges ||
+        settingsPendingChanges ||
+        fieldDraftsPending ||
+        extensionPendingChanges,
     );
-  }, [restGoPendingChanges, settingsPendingChanges, fieldDraftsPending]);
+  }, [restGoPendingChanges, settingsPendingChanges, fieldDraftsPending, extensionPendingChanges]);
   const projectStyles = project?.styles;
   const stylesActive = activeWorkspace === 'styles' && project !== null;
   const restGoActive = activeWorkspace === 'restgo' && project !== null;
@@ -702,6 +722,7 @@ export function App({
       : currentRowGroup(currentRowBindingsComponent, activePage?.components ?? []);
   const codeEditorVisible =
     activeWorkspace === 'page' &&
+    !releaseNotesActive &&
     !previewActive &&
     (activeSourceFile !== undefined || (activePage !== null && activeView === 'code'));
 
@@ -873,6 +894,7 @@ export function App({
         project?.sourceFiles?.find((file) => file.id === pageId) ??
         project?.assets?.find((asset) => asset.id === pageId);
       if (document === undefined) return;
+      selectProjectTab();
       setOpenPageIds((current) => (current.includes(pageId) ? current : [...current, pageId]));
       setActivePageId(pageId);
       setActiveWorkspace('page');
@@ -881,23 +903,25 @@ export function App({
       setSelectedPaletteType(null);
       selectionManager.clear();
     },
-    [project, selectionManager],
+    [project, selectionManager, selectProjectTab],
   );
 
   const openStyles = useCallback((): void => {
     if (!project) return;
+    selectProjectTab();
     setStylesOpen(true);
     setActiveWorkspace('styles');
     selectionManager.clear();
-  }, [project, selectionManager]);
+  }, [project, selectionManager, selectProjectTab]);
 
   const openRestGo = useCallback((): void => {
     if (!project) return;
+    selectProjectTab();
     setRestGoOpen(true);
     setRestGoVisited(true);
     setActiveWorkspace('restgo');
     selectionManager.clear();
-  }, [project, selectionManager]);
+  }, [project, selectionManager, selectProjectTab]);
 
   const updateActivePage = useCallback(
     (nextPage: PageModel): void => {
@@ -2701,6 +2725,11 @@ export function App({
     blocked: packageOperationsBlocked,
   });
   const { show: showPackages, run: runPackage } = packages;
+  const extensions = useMemo(
+    () => projectExtensions(project, packages.status, extensionStore !== null),
+    [project, packages.status, extensionStore],
+  );
+  const missingExtensions = extensions.filter((entry) => entry.issue);
   const runPackageOperation = useCallback(
     (action: PackageAction, name?: string): void => {
       void runPackage(action, name);
@@ -2739,6 +2768,8 @@ export function App({
     addDocumentDialogKind !== null ||
     iconPickerOpen ||
     projectSettingsDialogOpen ||
+    extensionStore !== null ||
+    authoringExtension ||
     packages.open ||
     nativeBuild.state !== null ||
     deploy.state !== null ||
@@ -2950,7 +2981,20 @@ export function App({
         }
         return;
       }
+      if (authoringExtension) {
+        if (command === 'run.run') window.dispatchEvent(new Event('webrad:extension-preview'));
+        if (command === 'file.save' || command === 'file.saveAll')
+          window.dispatchEvent(new Event('webrad:extension-save'));
+        if (command.startsWith('edit.')) {
+          if (document.activeElement?.closest('.monaco-editor'))
+            window.dispatchEvent(new CustomEvent('webrad:extension-edit', { detail: command }));
+          else executeTextEditingCommand(command);
+        }
+        return;
+      }
       if (document.querySelector('[data-package-definition-dialog]') !== null) return;
+      if (releaseNotesActive && (command.startsWith('edit.') || command.startsWith('code.')))
+        return;
       // Native menu accelerators bypass the inert workbench and DOM event propagation.
       if (
         modalOpen &&
@@ -3030,6 +3074,24 @@ export function App({
         case 'view.codex':
           setCodexOpen((current) => !current);
           break;
+        case 'view.extensions':
+          setExtensionStore('discover');
+          break;
+        case 'tools.createExtension':
+          setAuthoringView('create');
+          break;
+        case 'tools.openExtension':
+          setAuthoringView('open');
+          break;
+        case 'tools.myExtensions':
+          setAuthoringView('mine');
+          break;
+        case 'tools.publishExtension':
+          setAuthoringView('publish');
+          break;
+        case 'tools.githubAccount':
+          setAuthoringView('account');
+          break;
         case 'project.settings':
           if (project) {
             setProjectSettingsInitialSection('general');
@@ -3045,6 +3107,9 @@ export function App({
           break;
         case 'help.checkUpdates':
           void checkForUpdates();
+          break;
+        case 'help.releaseNotes':
+          openReleaseNotes();
           break;
         case 'help.about':
           setAboutDialogOpen(true);
@@ -3214,6 +3279,9 @@ export function App({
     },
     [
       checkForUpdates,
+      authoringExtension,
+      openReleaseNotes,
+      releaseNotesActive,
       addPageToProject,
       addReusableElementToProject,
       openAddDocumentDialog,
@@ -3276,11 +3344,19 @@ export function App({
         event.defaultPrevented ||
         event.isComposing ||
         event.repeat ||
-        modalOpen ||
+        (modalOpen && !authoringExtension) ||
         event.getModifierState('AltGraph')
       )
         return;
       const command = shortcutForKey(shortcuts, event);
+      if (authoringExtension) {
+        if (command === 'run.run' || command === 'file.save' || command === 'file.saveAll') {
+          event.preventDefault();
+          event.stopPropagation();
+          executeCommand(command);
+        }
+        return;
+      }
       const focused = event.target instanceof Element ? event.target : document.activeElement;
       const inCode = codeEditorVisible && focused?.closest('.wr-code-workspace .monaco-editor');
       const original =
@@ -3374,6 +3450,7 @@ export function App({
     activeAsset,
     codeEditorVisible,
     executeCommand,
+    authoringExtension,
     hasSelectedNonvisualComponent,
     modalOpen,
     previewVisible,
@@ -3604,7 +3681,9 @@ export function App({
         (problem.resource === undefined
           ? undefined
           : matchingSourceResourceKey(problem.resource, sources, editorSourceUri, ignoreCase)) ??
-        (problem.file === undefined ? undefined : matchingSourceKey(problem.file, sources, ignoreCase));
+        (problem.file === undefined
+          ? undefined
+          : matchingSourceKey(problem.file, sources, ignoreCase));
       if (relativePath === undefined) return;
       const document =
         project.pages.find((candidate) => sourceKey(candidate, 'page') === relativePath) ??
@@ -3912,7 +3991,10 @@ export function App({
             data-project-save-state={
               projectState.saving
                 ? 'Saving...'
-                : restGoPendingChanges || settingsPendingChanges || fieldDraftsPending
+                : restGoPendingChanges ||
+                    settingsPendingChanges ||
+                    fieldDraftsPending ||
+                    extensionPendingChanges
                   ? 'Pending edits'
                   : projectState.dirty
                     ? 'Unsaved'
@@ -4090,6 +4172,9 @@ export function App({
                   codexActive={codexOpen}
                   codexBusy={codex.busy}
                   onToggleCodex={() => setCodexOpen((current) => !current)}
+                  onOpenExtensions={() => executeCommand('view.extensions')}
+                  extensionsActive={extensionStore !== null || authoringExtension}
+                  missingExtensions={missingExtensions.length}
                   stylesActive={stylesActive}
                   restGoActive={restGoActive}
                   projectActive={
@@ -4115,41 +4200,43 @@ export function App({
                 />
               }
               editor={
-                <EditorWorkspace
-                  documents={documents}
-                  designerControls={
-                    canvasMetrics && (
-                      <DesignerViewControls
-                        metrics={canvasMetrics}
-                        zoom={canvasZoom}
-                        onZoomChange={setCanvasZoom}
-                        onOpenResponsive={() => {
-                          setVisiblePanels((current) => ({ ...current, explorer: true }));
-                          setSidebarMode('responsive');
-                        }}
-                      />
-                    )
-                  }
-                  activeDocumentId={
-                    restGoActive
-                      ? RESTGO_DOCUMENT_ID
-                      : stylesActive
-                        ? STYLES_DOCUMENT_ID
-                        : activePageId
-                  }
-                  activeView={activeView}
-                  onNewProject={() => void openNewProjectDialog()}
-                  onExploreExample={() => void openNewProjectDialog('example')}
-                  onOpenProject={() => void openProject()}
-                  onSelectView={(view) => {
-                    if (view !== 'code' && (activeSourceFile || activeAsset)) return;
-                    setActiveWorkspace('page');
-                    setActiveView(view);
-                    if (view !== 'code') setSidebarMode('builder');
-                  }}
-                >
-                  {editorContent}
-                </EditorWorkspace>
+                <ReleaseNotesTabs {...releaseNotesTabs}>
+                  <EditorWorkspace
+                    documents={documents}
+                    designerControls={
+                      canvasMetrics && (
+                        <DesignerViewControls
+                          metrics={canvasMetrics}
+                          zoom={canvasZoom}
+                          onZoomChange={setCanvasZoom}
+                          onOpenResponsive={() => {
+                            setVisiblePanels((current) => ({ ...current, explorer: true }));
+                            setSidebarMode('responsive');
+                          }}
+                        />
+                      )
+                    }
+                    activeDocumentId={
+                      restGoActive
+                        ? RESTGO_DOCUMENT_ID
+                        : stylesActive
+                          ? STYLES_DOCUMENT_ID
+                          : activePageId
+                    }
+                    activeView={activeView}
+                    onNewProject={() => void openNewProjectDialog()}
+                    onExploreExample={() => void openNewProjectDialog('example')}
+                    onOpenProject={() => void openProject()}
+                    onSelectView={(view) => {
+                      if (view !== 'code' && (activeSourceFile || activeAsset)) return;
+                      setActiveWorkspace('page');
+                      setActiveView(view);
+                      if (view !== 'code') setSidebarMode('builder');
+                    }}
+                  >
+                    {editorContent}
+                  </EditorWorkspace>
+                </ReleaseNotesTabs>
               }
               inspector={
                 codexOpen ? (
@@ -4260,7 +4347,50 @@ export function App({
               }
               bottomMinimumHeight={bottomPanelTab === 'debug' ? 300 : 96}
             />
+            {missingExtensions.length > 0 && (
+              <ExtensionRecovery
+                key={JSON.stringify([
+                  projectController.sessionRevision,
+                  missingExtensions.map((entry) => [entry.name, entry.saved.version]),
+                ])}
+                missing={missingExtensions}
+                disabled={
+                  packageOperationsBlocked || packages.busy || !packages.status?.toolchain.available
+                }
+                onReview={() => setExtensionStore('missing')}
+                onRestore={() => {
+                  setExtensionStore('missing');
+                  void runPackage('restore', undefined, undefined, { extension: true });
+                }}
+              />
+            )}
           </div>
+          {extensionStore !== null && (
+            <ExtensionStore
+              key={projectController.sessionRevision}
+              initialSection={extensionStore}
+              projectName={project?.name}
+              projectExtensions={extensions}
+              controller={packages}
+              blocked={packageOperationsBlocked}
+              hidden={authoringExtension}
+              onCreate={() => setAuthoringView('create')}
+              onManage={() => setAuthoringView('mine')}
+              onOpenProject={() => void openProject()}
+              onClose={() => setExtensionStore(null)}
+            />
+          )}
+          {authoringExtension && (
+            <ExtensionAuthoring
+              initialView={authoringView}
+              theme={theme}
+              onPendingChangesChange={setExtensionPendingChanges}
+              onClose={() => {
+                setExtensionPendingChanges(false);
+                setAuthoringView(null);
+              }}
+            />
+          )}
           {codexPreview &&
             project &&
             activePage &&

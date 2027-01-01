@@ -260,8 +260,8 @@ function createEntrySource(
   const message = usesRuntimeGlobal(userSources, 'Message');
   const packaged = registry
     .list()
-    .flatMap(({ type, packageRuntime, defaults }) =>
-      packageRuntime !== undefined && componentTypes.has(type)
+    .flatMap(({ type, packageRuntime, defaults, visual }) =>
+      visual && packageRuntime !== undefined && componentTypes.has(type)
         ? [{ type, runtime: packageRuntime, defaults }]
         : [],
     );

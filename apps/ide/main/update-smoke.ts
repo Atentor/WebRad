@@ -68,16 +68,20 @@ export async function runUpdateSmoke(
     window,
     `(() => {
       const button = document.querySelector('.wr-activity-bar .wr-activity-update');
+      const codex = document.querySelector('.wr-activity-bar [aria-label="Codex assistant"]');
       const settings = document.querySelector('.wr-activity-bar [aria-label="Project Settings"]');
       const spacer = document.querySelector('.wr-activity-spacer');
-      if (!button || !settings || !spacer) return false;
+      if (!button || !codex || !settings || !spacer) return false;
       const bounds = button.getBoundingClientRect();
+      const codexBounds = codex.getBoundingClientRect();
       const settingsBounds = settings.getBoundingClientRect();
       const label = button.querySelector('.wr-update-label');
       const dot = getComputedStyle(button, '::after');
-      return spacer.nextElementSibling === button && button.nextElementSibling === settings &&
+      return spacer.nextElementSibling === button && button.nextElementSibling === codex &&
+        codex.nextElementSibling === settings &&
         bounds.width === 32 && bounds.height === 34 &&
-        bounds.bottom <= settingsBounds.top && bounds.left === settingsBounds.left &&
+        bounds.bottom <= codexBounds.top && codexBounds.bottom <= settingsBounds.top &&
+        bounds.left === settingsBounds.left &&
         button.getAttribute('aria-label') === 'Update' &&
         !!button.querySelector('[data-lucide-icon="download"]') &&
         !!label && getComputedStyle(label).clipPath === 'inset(50%)' &&

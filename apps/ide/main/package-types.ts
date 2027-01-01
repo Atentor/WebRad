@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { inspectInstalledComponentPackage } from '@webrad/compiler/component-packages';
 import type { WebRadProject } from '@webrad/project-model';
 import {
   componentPackageDeclarationPath,
@@ -37,26 +38,51 @@ export function readPackageTypes(
   } catch {
     /* Missing dependencies remain diagnostics. */
   }
-  const revision = createHash('sha256')
-    .update(JSON.stringify(project.packages ?? null))
-    .update(installedStamp)
-    .digest('hex');
+  // Recheck installed bytes before consulting the cache. A manual replacement can leave both
+  // the npm lock timestamp and the package's declared name and version unchanged.
+  const invalid = new Set<string>();
+  const invalidAliases = new Set<string>();
+  const warnings: string[] = [];
+  const stamp = createHash('sha256')
+    .update(JSON.stringify({ ...project.packages, localArchives: undefined }))
+    .update(installedStamp);
+  for (const [name, saved] of Object.entries(project.packages?.components ?? {})) {
+    try {
+      const installed = inspectInstalledComponentPackage(root, name, saved);
+      stamp.update(JSON.stringify([name, installed.files]));
+    } catch {
+      invalid.add(name);
+      for (const { type } of saved.manifest.components)
+        invalidAliases.add(componentPackageSpecifier(type));
+      stamp.update(JSON.stringify([name, null]));
+      warnings.push(`Restore ${name}@${saved.version} to load the component declarations.`);
+    }
+  }
+  const revision = stamp.digest('hex');
   const seeds = [...new Set(imports)].sort();
   const key = `${root}\0${revision}\0${JSON.stringify(seeds)}`;
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
   const files: Record<string, string> = {};
-  const warnings: string[] = [];
   const visited = new Set<string>();
   let bytes = 0;
+  const blocked = (relative: string): boolean => {
+    if (invalid.size === 0) return false;
+    const [first = '', second = ''] = relative.toLowerCase().split(path.sep, 2);
+    return invalid.has(first.startsWith('@') ? first + '/' + second : first);
+  };
   const permitted = (file: string): boolean => {
     const target = path.resolve(file);
     const relative = path.relative(modules, target);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) return false;
+    if (relative.startsWith('..') || path.isAbsolute(relative) || blocked(relative)) return false;
     try {
       const actual = realpathSync(target);
       const actualRelative = path.relative(modules, actual);
-      return !actualRelative.startsWith('..') && !path.isAbsolute(actualRelative);
+      return (
+        !actualRelative.startsWith('..') &&
+        !path.isAbsolute(actualRelative) &&
+        !blocked(actualRelative)
+      );
     } catch {
       return false;
     }
@@ -71,7 +97,7 @@ export function readPackageTypes(
       'Package declarations exceed the editor limit (20 MB / 3000 files). Import smaller package subpaths.';
     if (bytes + statSync(file).size > 20_000_000 || Object.keys(files).length >= 3000)
       throw new Error(limitMessage);
-    const content = readFileSync(file, 'utf8');
+    const content = readFileSync(file, 'utf8').replace(/^\uFEFF/u, '');
     const contentBytes = Buffer.byteLength(content);
     // Recheck after reading: a file may grow or malformed UTF-8 may expand on decoding.
     if (bytes + contentBytes > 20_000_000) throw new Error(limitMessage);
@@ -102,25 +128,12 @@ export function readPackageTypes(
   for (const name of Object.keys(project.packages?.dependencies ?? {}))
     capture(path.join(modules, name, 'package.json'));
   const queue: string[] = [];
-  for (const [name, { version, manifest }] of Object.entries(project.packages?.components ?? {})) {
-    const installed = files[`file:///node_modules/${name}/package.json`];
-    const metadata =
-      installed === undefined
-        ? undefined
-        : (JSON.parse(installed) as { name?: string; version?: string } | null);
-    if (metadata?.name !== name || metadata.version !== version) {
-      warnings.push(`Restore ${name}@${version} to load the component declarations.`);
-      continue;
-    }
+  for (const [name, { manifest }] of Object.entries(project.packages?.components ?? {})) {
+    if (invalid.has(name)) continue;
     for (const component of manifest.components) {
       const declaration = componentPackageDeclarationPath(component.runtime);
       const file = path.join(modules, name, declaration);
       if (!permitted(file)) {
-        warnings.push(`Restore ${name} to load the declarations for ${component.type}.`);
-        continue;
-      }
-      const relative = path.relative(realpathSync(path.join(modules, name)), realpathSync(file));
-      if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
         warnings.push(`Restore ${name} to load the declarations for ${component.type}.`);
         continue;
       }
@@ -134,6 +147,7 @@ export function readPackageTypes(
     }
   }
   const resolve = (name: string, containingFile: string): void => {
+    if (invalidAliases.has(name) || blocked(name.replaceAll('/', path.sep))) return;
     const result = ts.resolveModuleName(
       name,
       containingFile,

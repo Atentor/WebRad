@@ -37,6 +37,12 @@ export const SHORTCUTS = {
   'view.styles': ['View', 'Styles', 'Alt+6'],
   'view.restGo': ['View', 'RestGo Integration', 'Alt+7'],
   'view.codex': ['View', 'Codex Assistant', 'Alt+8'],
+  'view.extensions': ['View', 'Extensions', 'Alt+9'],
+  'tools.createExtension': ['Tools', 'Create Extension', ''],
+  'tools.openExtension': ['Tools', 'Open Extension', ''],
+  'tools.myExtensions': ['Tools', 'My Extensions', ''],
+  'tools.publishExtension': ['Tools', 'Publish Extension', ''],
+  'tools.githubAccount': ['Tools', 'GitHub Publisher Account', ''],
   'view.toggleTheme': ['View', 'Toggle Theme', 'Ctrl+Alt+T'],
   'project.addPage': ['Project', 'Add Page', 'Ctrl+Shift+N'],
   'project.addReusableElement': ['Project', 'Add Reusable Component', ''],
@@ -59,6 +65,7 @@ export const SHORTCUTS = {
   'preferences.shortcuts': ['Preferences', 'Keyboard Shortcuts', 'Ctrl+Alt+K'],
   'preferences.fonts': ['Preferences', 'Fonts', ''],
   'help.checkUpdates': ['Help', 'Check for Updates', ''],
+  'help.releaseNotes': ['Help', 'Release Notes', ''],
   'help.about': ['Help', 'About WebRAD', ''],
 } as const satisfies Partial<Record<IdeCommand | LocalShortcut, readonly [string, string, string]>>;
 

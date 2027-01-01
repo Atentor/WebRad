@@ -240,7 +240,7 @@ describe('release publication boundaries', () => {
     expect((await calls(root)).some((call) => call[0] === 'release')).toBe(false);
   });
 
-  it('preserves latest when a newer published version appears after the first page', async () => {
+  it('uses the previous published tag for notes and preserves a newer latest release', async () => {
     const { root } = await assembledRelease();
     run(root, 'publish', {
       WEBRAD_RELEASE_TEST_RELEASES: JSON.stringify([
@@ -257,6 +257,11 @@ describe('release publication boundaries', () => {
       '.[] | select(.draft == false and .prerelease == false) | .tag_name',
     ]);
     expect(commands.find((call) => call[1] === 'edit')).toContain('--latest=false');
+    const notes = await fs.readFile(path.join(root, 'release-notes.md'), 'utf8');
+    expect(notes).toContain('Version 0.1.0 → 0.2.0.');
+    expect(notes).toContain('## New features\n\n- feat: add a reusable layout');
+    expect(notes).toContain(`/compare/v0.1.0...${commit}`);
+    expect(notes).toContain('The macOS builds are unsigned.');
   });
 
   it('resumes an existing draft without creating another release', async () => {

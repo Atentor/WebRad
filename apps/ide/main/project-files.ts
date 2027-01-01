@@ -39,6 +39,11 @@ import {
 } from '@webrad/language';
 import type { ProjectSession, SaveProjectRequest } from '../shared/contracts';
 import { assertOwnedPackageManifest, projectPackageManifest } from './package-manifest';
+import {
+  assertCurrentPackages,
+  assertPackageRevision,
+  projectSourceRevision,
+} from './package-baseline';
 
 export const PROJECT_EXTENSION = '.wrproj';
 
@@ -144,7 +149,7 @@ async function renameProjectFile(temporaryPath: string, filePath: string): Promi
   }
 }
 
-async function writeUtf8(filePath: string, content: string | Uint8Array): Promise<void> {
+export async function writeUtf8(filePath: string, content: string | Uint8Array): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const temporaryPath = path.join(
     path.dirname(filePath),
@@ -185,7 +190,10 @@ function pathKey(filePath: string): string {
 
 const rootOperationQueues = new Map<string, Promise<void>>();
 
-async function withRootOperation<T>(rootPath: string, operation: () => Promise<T>): Promise<T> {
+export async function withRootOperation<T>(
+  rootPath: string,
+  operation: () => Promise<T>,
+): Promise<T> {
   const normalizedRoot = normalizeRoot(rootPath);
   let operationRoot = normalizedRoot;
   try {
@@ -498,9 +506,15 @@ async function archiveArtifacts(
   }
 }
 
+interface PackageSaveGuard {
+  readonly preservePackages?: boolean;
+  readonly expectedPackageRevision?: string;
+}
+
 async function saveProjectFilesUnlocked(
   request: SaveProjectRequest,
   rootPath: string,
+  guard?: PackageSaveGuard,
 ): Promise<ProjectSession> {
   const project = parseProject(request.project);
   const registry = project.packages?.components
@@ -521,11 +535,25 @@ async function saveProjectFilesUnlocked(
     if (previousManifest.id !== manifest.id) {
       throw new Error('The destination already contains a different WebRAD project.');
     }
-    await tryApplyPendingCleanup(rootPath, previousManifest);
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
   }
 
+  if (guard?.preservePackages) {
+    if (!previousManifest)
+      throw new Error('The project manifest is missing. Reopen the project or use Save As.');
+    await assertCurrentPackages(rootPath, previousManifest, project.packages);
+  }
+  if (request.expectedSourceRevision) {
+    const saved = await loadProjectFilesUnlocked(projectFilePath, false, previousManifestText);
+    if (projectSourceRevision(saved) !== request.expectedSourceRevision)
+      throw new Error(
+        'Project files changed on disk. Reopen the project before changing dependencies.',
+      );
+  }
+  if (previousManifest) await tryApplyPendingCleanup(rootPath, previousManifest);
+  if (guard?.expectedPackageRevision)
+    await assertPackageRevision(projectFilePath, guard.expectedPackageRevision);
   const previousArtifacts = previousManifest ? manifestArtifacts(previousManifest) : [];
   const previousByPath = new Map(
     previousArtifacts.map((artifact) => [pathKey(artifact.relativePath), artifact]),
@@ -775,10 +803,19 @@ async function saveProjectFilesUnlocked(
   const cleanupPaths = artifactsToArchive
     .filter((artifact) => !currentByPath.has(pathKey(artifact.relativePath)))
     .map((artifact) => artifact.relativePath);
+  if (guard?.expectedPackageRevision)
+    await assertPackageRevision(projectFilePath, guard.expectedPackageRevision);
   try {
     for (const write of writes) {
+      // Dependency activation can update generated declarations and npm sidecars only.
+      if (
+        guard?.expectedPackageRevision &&
+        !['generated', 'reusable-generated', 'menu-generated', 'package'].includes(write.kind)
+      )
+        continue;
       const previousContent = await readPreviousContent(write.targetPath);
-      const content = typeof write.content === 'string' ? Buffer.from(write.content) : write.content;
+      const content =
+        typeof write.content === 'string' ? Buffer.from(write.content) : write.content;
       if (previousContent?.equals(content)) continue;
       rollbackEntries.push({ targetPath: write.targetPath, previousContent });
       await writeUtf8(write.targetPath, content);
@@ -804,10 +841,13 @@ async function saveProjectFilesUnlocked(
   return { rootPath, projectFilePath, project, userSources: resolvedUserSources };
 }
 
-export async function saveProjectFiles(request: SaveProjectRequest): Promise<ProjectSession> {
+export async function saveProjectFiles(
+  request: SaveProjectRequest,
+  guard?: PackageSaveGuard,
+): Promise<ProjectSession> {
   const rootPath = normalizeRoot(request.rootPath);
   await fs.mkdir(rootPath, { recursive: true });
-  return withRootOperation(rootPath, () => saveProjectFilesUnlocked(request, rootPath));
+  return withRootOperation(rootPath, () => saveProjectFilesUnlocked(request, rootPath, guard));
 }
 
 async function loadProjectFilesUnlocked(

@@ -142,6 +142,11 @@ export class ProjectController {
 
   public readonly getSnapshot = (): ProjectControllerSnapshot => this.#snapshot;
 
+  /** A reload can replace the installed files without changing the path or project ID. */
+  public get sessionRevision(): number {
+    return this.#contextRevision;
+  }
+
   public readonly subscribe = (listener: SnapshotListener): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -268,13 +273,13 @@ export class ProjectController {
     this.#emit();
   }
 
-  public async save(): Promise<ProjectSession | null> {
+  public async save(reason?: 'packages'): Promise<ProjectSession | null> {
     if (!this.#snapshot.project || !this.#snapshot.rootPath) return null;
     const contextRevision = this.#contextRevision;
     if (this.#saveTask?.contextRevision === contextRevision) return this.#saveTask.promise;
 
     let task: SaveTask | null = null;
-    const promise = this.#saveUntilCurrent(contextRevision)
+    const promise = this.#saveUntilCurrent(contextRevision, reason)
       .catch((error: unknown) => {
         if (contextRevision !== this.#contextRevision) return null;
         this.#publish({ saving: false, error: errorMessage(error) });
@@ -348,6 +353,19 @@ export class ProjectController {
 
   public replaceProject(projectInput: WebRadProject): void {
     this.#commitEdit(projectInput, this.#snapshot.userSources);
+  }
+
+  /** The main process already committed the package graph and regenerated its sources.
+   * Do not save authored files a second time or mark a concurrent edit clean. */
+  public acceptSavedPackages(packages: WebRadProject['packages'], revision: number): void {
+    const { session, dirty } = this.#snapshot;
+    const project = { ...this.#requireProject(), packages };
+    if (!session || dirty || revision !== this.#editRevision) {
+      this.replaceProject(project);
+      return;
+    }
+    this.#editRevision += 1;
+    this.#acceptSavedSession({ ...session, project });
   }
 
   /** Commit a reviewed document and its authored source/style deltas together. */
@@ -828,8 +846,13 @@ export class ProjectController {
     return this.#snapshot.project;
   }
 
-  async #saveUntilCurrent(contextRevision: number): Promise<ProjectSession | null> {
+  async #saveUntilCurrent(
+    contextRevision: number,
+    reason?: 'packages',
+  ): Promise<ProjectSession | null> {
     let lastSession: ProjectSession | null = null;
+    let expectedSourceRevision =
+      reason === 'packages' ? this.#snapshot.session?.sourceRevision : undefined;
     while (contextRevision === this.#contextRevision) {
       const snapshot = this.#snapshot;
       if (!snapshot.project || !snapshot.rootPath) return null;
@@ -837,8 +860,10 @@ export class ProjectController {
       this.#publish({ saving: true, error: null });
       lastSession = await this.#bridge.project.save({
         rootPath: snapshot.rootPath,
+        ...(expectedSourceRevision && { expectedSourceRevision }),
         ...pruneEmptyEventHandlers(snapshot.project, snapshot.userSources),
       });
+      if (reason === 'packages') expectedSourceRevision = lastSession.sourceRevision;
       if (contextRevision !== this.#contextRevision) return null;
       if (editRevision === this.#editRevision) {
         return this.#acceptSavedSession(lastSession);

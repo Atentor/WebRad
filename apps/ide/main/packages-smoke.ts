@@ -1,13 +1,18 @@
 import { previewContents } from './preview-run';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript';
 
-import { BrowserWindow, Menu, type KeyboardInputEvent, type WebFrameMain } from 'electron';
+import { deserializeProjectManifest, parseNpmLockfile } from '@webrad/project-model';
+import { app, BrowserWindow, Menu, type KeyboardInputEvent, type WebFrameMain } from 'electron';
 import type { ProjectSession } from '../shared/contracts';
 import type { DebugEvaluation, DebugStartResponse, DebugState } from '../shared/debugger-contracts';
 import { compileProject } from './compiler-service';
+import { withExtensionAuthoringPickers } from './extension-authoring-ipc';
+import { withExtensionPicker } from './packages-ipc';
 import { getDebugPreviewView } from './debugger-ipc';
 import { loadProjectFiles, saveProjectFiles } from './project-files';
 import { projectExplorerRowExpression } from './project-explorer-smoke';
@@ -86,18 +91,22 @@ export declare class Rating extends WebComponent {
 }
 `,
   );
-  const dependencies = { [name]: version };
+  const packages = session.project.packages;
+  const dependencies = { ...packages?.dependencies, [name]: version };
+  const previous = JSON.parse(packages?.lockfile ?? '{}') as { packages?: Record<string, unknown> };
   await saveProjectFiles({
     rootPath: session.rootPath,
     userSources: session.userSources,
     project: {
       ...session.project,
       packages: {
+        ...packages,
         version: 1,
         dependencies,
         lockfile: JSON.stringify({
           lockfileVersion: 3,
           packages: {
+            ...previous.packages,
             '': { dependencies },
             [`node_modules/${name}`]: { version },
           },
@@ -105,6 +114,56 @@ export declare class Rating extends WebComponent {
       },
     },
   });
+}
+
+const counterPackage = 'webrad-smoke-counter';
+
+/** Read the saved snapshot directly so rediscovery on open cannot mask missing file hashes. */
+async function counterSnapshot(projectPath: string, archive: string, version: string) {
+  const root = path.dirname(projectPath);
+  const { packages } = deserializeProjectManifest(await fs.readFile(projectPath, 'utf8'));
+  const extension = packages?.components?.[counterPackage];
+  const bytes = await fs.readFile(archive);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const spec = `file:.webrad/extensions/${sha}.tgz`;
+  if (
+    !packages?.lockfile ||
+    packages.dependencies[counterPackage] !== spec ||
+    packages.localArchives?.[counterPackage] !== bytes.toString('base64') ||
+    !extension?.files ||
+    extension.version !== version
+  )
+    throw new Error(`Missing portable SmokeCounter ${version} archive, version or file hashes.`);
+  const lock = parseNpmLockfile(packages.lockfile).packages as Record<
+    string,
+    { version?: string; resolved?: string; integrity?: string }
+  >;
+  const locked = lock[`node_modules/${counterPackage}`];
+  if (
+    !locked ||
+    locked.version !== version ||
+    locked.resolved !== spec ||
+    locked.integrity !== 'sha512-' + createHash('sha512').update(bytes).digest('base64') ||
+    packages.lockfile !== (await fs.readFile(path.join(root, 'package-lock.json'), 'utf8'))
+  )
+    throw new Error(`SmokeCounter ${version} was not locked to the exported archive.`);
+
+  const installed = path.join(root, 'node_modules', counterPackage);
+  const metadata = await fs.readFile(path.join(installed, 'package.json'), 'utf8');
+  if ((JSON.parse(metadata) as { version?: string }).version !== version)
+    throw new Error(`SmokeCounter ${version} is missing from node_modules.`);
+  const files = ['package.json', 'webrad.component.json', 'dist/runtime.js', 'dist/runtime.d.ts'];
+  for (const file of files) {
+    const digest = createHash('sha256')
+      .update(await fs.readFile(path.join(installed, file)))
+      .digest('hex');
+    if (extension.files[file] !== digest)
+      throw new Error(`SmokeCounter ${version} has the wrong saved SHA-256 for ${file}.`);
+  }
+  const staged = path.join(root, '.webrad', 'extensions', sha + '.tgz');
+  if (!(await fs.readFile(staged)).equals(bytes))
+    throw new Error(`The staged SmokeCounter ${version} archive differs from its export.`);
+  return { packages, staged };
 }
 
 function canonicalUnitSource(source: string): string {
@@ -860,7 +919,176 @@ export async function runPackagesSmoke(
       'renderer Packages lifecycle passed: save reopen, missing dependency detection, locked restore, actual update and removal diagnostics',
     );
 
-    await writeComponentPackageFixture(initialProject);
+    const createCounter = async (version: string): Promise<void> => {
+      await click('[data-extension-store][open] [data-create-extension]');
+      await click('[data-extension-kind="nonvisual"]');
+      await field('[data-extension-type]', 'SmokeCounter');
+      await field('[data-extension-package]', counterPackage);
+      await field('[data-extension-author]', 'WebRAD smoke');
+      if (version !== '1.0.0') await field('[data-extension-version]', version);
+      await click('[data-extension-create]');
+      await ready(
+        `document.querySelector('[data-extension-source="runtime.ts"] .monaco-editor') !== null`,
+        `extension TypeScript editor for SmokeCounter ${version}`,
+      );
+    };
+    const exportCounter = async (): Promise<void> => {
+      await click('[data-extension-export]');
+      await ready(
+        `document.querySelector('.wr-extension-status')?.textContent?.includes('Package exported to') === true`,
+        'exported extension archive',
+      );
+    };
+    const parent = await fs.mkdtemp(path.join(initialProject.rootPath, 'extension-author-'));
+    const archive = path.join(parent, 'smoke-counter.tgz');
+    await click('.wr-activity-bar [aria-label="Extensions"]');
+    await withExtensionAuthoringPickers(window, { parent, archive }, async () => {
+      await createCounter('1.0.0');
+      const healthChecks = new Map<BrowserWindow, () => void>();
+      const observe = (_event: Electron.Event, child: BrowserWindow): void => {
+        if (child.getParentWindow() === window)
+          healthChecks.set(child, trackSmokeRendererHealth(child.webContents));
+      };
+      app.on('browser-window-created', observe);
+      try {
+        await click('[data-extension-preview]');
+        await ready(
+          `document.querySelector('.wr-extension-status')?.textContent?.includes('Preview opened') === true`,
+          'extension authoring preview',
+        );
+      } finally {
+        app.removeListener('browser-window-created', observe);
+      }
+      const preview = window
+        .getChildWindows()
+        .find((child) => child.webContents.getURL().startsWith('https://preview.webrad.invalid/'));
+      if (!preview) throw new Error('Missing isolated extension preview.');
+      const assertHealthy = healthChecks.get(preview);
+      if (!assertHealthy) throw new Error('The extension preview was not monitored at startup.');
+      assertHealthy();
+      const previewed: unknown = await preview.webContents.executeJavaScript(`(async () => {
+        await import('https://preview.webrad.invalid/preview.js');
+        document.querySelector('button')?.click();
+        return !document.querySelector('pre') && document.querySelector('output')?.textContent === 'OnValueChanged · 1' &&
+          typeof window.webrad === 'undefined' && typeof require === 'undefined';
+      })()`);
+      assertHealthy();
+      if (!previewed) throw new Error('The extension preview did not emit its event in isolation.');
+      preview.close();
+      await exportCounter();
+      await click('[data-extension-publish]');
+      await ready(
+        `document.querySelector('[data-extension-authoring][data-view="publish"] [data-extension-sign-in]') instanceof HTMLButtonElement`,
+        'GitHub sign-in before linking a local component',
+      );
+      await click('[data-extension-back]');
+      await ready(
+        `document.querySelector('[data-extension-authoring][data-view="editor"] [data-extension-source="runtime.ts"] .monaco-editor') !== null`,
+        'return from Link & Publish to the local extension editor',
+      );
+      await click('[data-extension-close]');
+    });
+    await withExtensionPicker(window, archive, async () => {
+      await click('[data-extension-store][open] [data-install-extension-file]');
+      await ready(
+        `document.querySelector('[data-extension-details="webrad-smoke-counter"]')?.textContent?.includes('Nonvisual') === true &&
+          document.querySelector('[data-extension-details] [data-extension-publisher="community"]')?.textContent === 'Community' &&
+          document.querySelector('[data-extension-details] [data-extension-publisher-detail]')?.textContent?.includes('no verified publisher record') === true`,
+        'local nonvisual extension metadata and unverified community publisher',
+      );
+      await click('[data-extension-install]');
+    });
+    const extensionInstalled = (version: string): string => `(() => {
+      const row = document.querySelector('[data-extension-name="webrad-smoke-counter"]');
+      return row instanceof HTMLButtonElement && !row.disabled && row.textContent.includes('Installed') &&
+        row.textContent.includes(${JSON.stringify('v' + version)}) &&
+        document.querySelector('[data-extension-store] footer [role="status"]')?.textContent === 'Package operation completed.';
+    })()`;
+    const rollbackButton = '[data-extension-store][open] [data-extension-rollback]';
+    const noRollback = `document.querySelector(${JSON.stringify(rollbackButton)}) === null`;
+    await ready(extensionInstalled('1.0.0'), 'installed author archive', 40_000);
+    await field('input[aria-label="Search extensions"]', 'smokecounter');
+    await ready(extensionInstalled('1.0.0'), 'installed components by type');
+    if (!(await evaluate<boolean>(noRollback)))
+      throw new Error('A first installation unexpectedly offered rollback.');
+    const original = await counterSnapshot(projectPath, archive, '1.0.0');
+
+    const nextParent = await fs.mkdtemp(path.join(initialProject.rootPath, 'extension-author-'));
+    const nextArchive = path.join(nextParent, 'smoke-counter-1.0.1.tgz');
+    await withExtensionAuthoringPickers(
+      window,
+      { parent: nextParent, archive: nextArchive },
+      async () => {
+        await createCounter('1.0.1');
+        await exportCounter();
+        await click('[data-extension-close]');
+      },
+    );
+    await withExtensionPicker(window, nextArchive, async () => {
+      await click('[data-extension-store][open] [data-install-extension-file]');
+      await ready(
+        `document.querySelector('[data-extension-details="webrad-smoke-counter"] [aria-label="Extension version"]')?.value === '1.0.1' &&
+          document.querySelector('[data-extension-install]')?.textContent?.includes('Replace from file') === true`,
+        'replace the installed SmokeCounter with local version 1.0.1',
+      );
+      await click('[data-extension-install]');
+    });
+    await ready(extensionInstalled('1.0.1'), 'updated local SmokeCounter', 40_000);
+    const replacement = await counterSnapshot(projectPath, nextArchive, '1.0.1');
+    if (replacement.packages.lockfile === original.packages.lockfile)
+      throw new Error('Replacing SmokeCounter did not change the project lockfile.');
+    if (
+      !(await evaluate<boolean>(`(() => {
+      const button = document.querySelector(${JSON.stringify(rollbackButton)});
+      return button instanceof HTMLButtonElement && button.getClientRects().length > 0 &&
+        button.textContent.includes('v1.0.0');
+    })()`))
+    )
+      throw new Error('The updated extension did not offer a visible rollback to 1.0.0.');
+    await click(rollbackButton);
+    await ready(
+      `${extensionInstalled('1.0.0')} && ${noRollback}`,
+      'restore the previous local extension and consume the rollback action',
+      40_000,
+    );
+    const reverted = await counterSnapshot(projectPath, archive, '1.0.0');
+    if (!isDeepStrictEqual(reverted.packages, original.packages))
+      throw new Error('Rollback did not restore the complete saved dependency graph.');
+    log(
+      'renderer Extension rollback passed: local SmokeCounter 1.0.0 to 1.0.1, saved file hashes and original locked dependency graph restored',
+    );
+    await click('[aria-label="Close Extensions"]');
+    const local = await loadProjectFiles(projectPath);
+    if (!local.project.packages?.localArchives?.['webrad-smoke-counter'])
+      throw new Error('Missing portable extension in the saved project.');
+    await fs.unlink(nextArchive);
+    await fs.rm(replacement.staged, { force: true });
+    await fs.unlink(archive);
+    await fs.unlink(reverted.staged);
+    await fs.rm(modulesPath, { recursive: true, force: true });
+    await new Promise<void>((resolve) => {
+      window.webContents.once('did-finish-load', resolve);
+      window.webContents.reload();
+    });
+    await ready(
+      `document.querySelector('[data-extension-recovery]')?.textContent?.includes('webrad-smoke-counter@1.0.0') === true`,
+      'missing extension with the saved version',
+    );
+    await click('[data-extension-recovery] button.primary');
+    await ready(
+      `document.querySelector('[data-extension-recovery]') === null &&
+        document.querySelector('[data-extension-store] footer [role="status"]')?.textContent === 'Package operation completed.'`,
+      'restore the locked extension from the project',
+      40_000,
+    );
+    await click('[aria-label="Close Extensions"]');
+    const restored = await loadProjectFiles(projectPath);
+    if (restored.project.packages?.lockfile !== local.project.packages.lockfile)
+      throw new Error('Restoring the extension changed the locked dependencies.');
+    await writeComponentPackageFixture({
+      ...initialProject,
+      project: { ...initialProject.project, packages: restored.project.packages },
+    });
     await new Promise<void>((resolve) => {
       window.webContents.once('did-finish-load', resolve);
       window.webContents.reload();
@@ -872,11 +1100,22 @@ export async function runPackagesSmoke(
       `document.querySelector('[data-component-type="SmokeRating"].wr-designer-packaged-component')?.textContent === 'Package Rating'`,
       'packaged component in Designer',
     );
+    await evaluate(
+      `document.querySelector('[data-palette-component-type="SmokeCounter"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+    );
+    await ready(
+      `document.querySelector('.wr-nonvisual-components')?.textContent?.includes('SmokeCounter') === true`,
+      'nonvisual extension in the service list',
+    );
     await save();
     const withRating = await loadProjectFiles(projectPath);
     const rating = withRating.project.pages
       .flatMap((page) => page.components)
       .find((node) => node.type === 'SmokeRating');
+    const counter = withRating.project.pages
+      .flatMap((page) => page.components)
+      .find((node) => node.type === 'SmokeCounter');
+    if (counter?.props.value !== 0) throw new Error('Missing nonvisual extension defaults.');
     if (
       rating?.props.value !== 3 ||
       !withRating.project.packages?.components?.['webrad-smoke-rating']
@@ -889,25 +1128,32 @@ export class index extends indexGenerated {
     super(element);
     element.dataset.ratingDoubled = String(${rating.name}.doubled());
     this.${rating.name}.value = 4;
+    this.${counter.name}.value = 41;
+    element.dataset.counterResult = String(${counter.name}.increment());
   }
 }
 `;
-    const completionLine = `    ${rating.name}.`;
-    const completionSource = `${ratingCode.slice(0, ratingCode.indexOf('    element.dataset'))}${completionLine}\n  }\n}`;
-    await replaceEditor(completionSource);
-    sendKey('Up');
-    sendKey('Up');
-    sendKey('End');
-    await ready(
-      `document.querySelector('.monaco-editor')?.dataset.cursorPosition === ${JSON.stringify(`Line 5, column ${completionLine.length + 1}`)}`,
-      'native caret after the packaged component member access',
-    );
-    sendKey('Space', ['control']);
-    await ready(
-      `document.querySelector('.suggest-widget.visible')?.textContent?.includes('doubled') === true`,
-      'native packaged component member completion',
-    );
-    sendKey('Escape');
+    for (const [name, method] of [
+      [rating.name, 'doubled'],
+      [counter.name, 'increment'],
+    ] as const) {
+      const completionLine = `    ${name}.`;
+      const prefix = ratingCode.slice(0, ratingCode.indexOf('    element.dataset'));
+      await replaceEditor(`${prefix}${completionLine}\n  }\n}`);
+      sendKey('Up');
+      sendKey('Up');
+      sendKey('End');
+      await ready(
+        `document.querySelector('.monaco-editor')?.dataset.cursorPosition === ${JSON.stringify(`Line 5, column ${completionLine.length + 1}`)}`,
+        `native caret after ${name} member access`,
+      );
+      sendKey('Space', ['control']);
+      await ready(
+        `document.querySelector('.suggest-widget.visible')?.textContent?.includes('${method}') === true`,
+        `native packaged component completion for ${name}.${method}`,
+      );
+      sendKey('Escape');
+    }
     await replaceEditor(ratingCode.replace('value = 4', 'value = "invalid"'));
     if (!(await evaluate<boolean>(`document.querySelector('#wr-bottom-tab-problems') !== null`)))
       window.webContents.send('webrad:menu-command', 'view.output');
@@ -933,7 +1179,9 @@ export class index extends indexGenerated {
       if (
         frame &&
         (await frame.executeJavaScript(
-          `document.querySelector('[data-rating-doubled]')?.dataset.ratingDoubled === '6' && document.querySelector('[data-webrad-type="SmokeRating"]')?.textContent === '4'`,
+          `document.querySelector('[data-rating-doubled]')?.dataset.ratingDoubled === '6' &&
+            document.querySelector('[data-counter-result]')?.dataset.counterResult === '42' &&
+            document.querySelector('[data-webrad-type="SmokeRating"]')?.textContent === '4'`,
         )) === true
       ) {
         ratingPassed = true;
@@ -946,6 +1194,9 @@ export class index extends indexGenerated {
     await stopPreviewSmoke(window);
     log(
       'renderer Component packages passed: locked package discovery, palette insertion, saved instance, Monaco completion and diagnostics, and typed F9 runtime',
+    );
+    log(
+      'renderer Extension store lifecycle passed: create, isolated Preview, export, install, missing archive recovery and typed F9 with legacy visual and nonvisual components',
     );
   } finally {
     if (

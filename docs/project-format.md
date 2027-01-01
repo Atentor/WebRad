@@ -85,11 +85,12 @@ The additive optional top-level `packages` field has its own version:
 ```
 
 After installation, `lockfile` contains the complete NPM lockfile JSON as a
-string. Only registry package names, scoped names, versions/ranges/tags and safe
-version-2/3 lockfiles are accepted. Local/path/URL dependencies and linked
-packages are rejected. Lockfile root dependencies must match the Project Model;
-package paths cannot escape `node_modules`, and resolved tarballs require HTTPS
-without embedded credentials. Limits are 500 direct packages and a 20 MB lockfile.
+string. Registry dependencies accept npm names, including scopes, and
+versions/ranges/tags. Version-2/3 lockfiles must have the same root dependencies
+as the Project Model. Package paths stay inside `node_modules` and registry
+tarballs require HTTPS without embedded credentials. Linked packages and
+arbitrary path or URL specifications are rejected. Limits are 500 direct
+packages and a 20 MB lockfile.
 
 Saving projects with packages also writes root `package.json` and
 `package-lock.json` projections. `webradProjectId` marks the manifest owner and
@@ -100,12 +101,52 @@ installed files, registry credentials nor process state are serialized.
 See [Packages / NPM](packages.md).
 
 The optional `packages.components` object maps direct npm dependency names to
-`{ version, manifest }`. The version matches the corresponding lockfile entry.
+`{ version, manifest, publisher?, files? }`. The version matches the corresponding lockfile entry.
 Each manifest contains the validated component metadata and package-relative paths
 to the browser module and its declarations. These snapshots let the Designer
 open existing component instances before dependency restoration. Installation,
 update and restoration validate the files against the installed package. See
 [Component packages](component-packages.md).
+
+New installations record `files` as a map from relative POSIX paths to lowercase
+SHA-256 hex digests of the exact installed bytes. Entries cover `package.json`,
+the component manifest and the runtime module and declarations for each
+component, including inferred declaration paths. Shared files appear once.
+The map allows up to 102 entries. Files imported indirectly outside these
+paths are outside the snapshot. A digest detects changes relative to a saved
+project. It does not authenticate the publisher.
+
+Projects without `files` retain their original snapshot on open. The next
+successful dependency restore records the hashes after checking identity,
+manifest, locked version and required files. A legacy snapshot with unsupported
+property patterns remains readable for replacement. Newly installed packages
+must pass the current manifest rules. The previous graph used by **Revert**
+exists only in the main process for the open project session.
+
+For a GitHub-linked component, `publisher` copies the package's
+`webrad.publisher` object. Its fields are `provider` (`github`), numeric `id`
+and `repositoryId`, `login`, `repository` and `packageName`. The package name
+must equal the dependency key. Updates and restoration preserve this binding.
+Older packages and projects without it remain valid. This additive field
+keeps the existing package and project format versions.
+
+The authoring editor separately stores the last known publisher, commit and
+source digest under `extension-publishers/` in the local WebRAD profile, keyed
+by a hash of the canonical folder path. The public Client ID and any OS-encrypted
+session live in the profile's `extension-github.json`. Neither file belongs to
+the project or the extension archive.
+
+Extensions installed from a local `.tgz` add one optional field to version-1
+`packages`. The `localArchives` map stores the selected compressed bytes as
+base64 under the npm package name. Only this source can use a dependency value
+of `file:.webrad/extensions/<sha256>.tgz`, where the hash is 64 lowercase hex
+digits. The direct lock record repeats that path and supplies its SHA-512
+integrity value and exact package version. The archive limit is 8 MiB per
+extension and 32 MiB total per project, before base64 encoding. During package
+operations the main process checks the identity and hashes and recreates any
+missing archives from the embedded bytes. These files are a local cache.
+Save As and manual project transfers retain the original archive in the
+`.wrproj` file. Removing the dependency removes its embedded copy.
 
 ## Login template configuration
 

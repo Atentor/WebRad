@@ -1,6 +1,6 @@
 import type { WebRadProject } from '@webrad/project-model';
 
-export function projectPackageManifest(project: WebRadProject): string {
+export function projectPackageManifest(project: Pick<WebRadProject, 'id' | 'packages'>): string {
   return `${JSON.stringify(
     {
       name: `webrad-project-${project.id.toLowerCase().replaceAll(/[^a-z0-9-]/g, '-')}`,

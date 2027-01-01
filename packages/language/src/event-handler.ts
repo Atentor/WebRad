@@ -4,6 +4,12 @@ import {
   defaultComponentRegistry,
   type ComponentEventDefinition,
 } from '@webrad/component-registry';
+import {
+  handlerBindings,
+  handlerImports,
+  importedLocalName,
+  type HandlerBindings,
+} from './event-handler-bindings.js';
 
 export interface EventHandlerRequest {
   readonly className: string;
@@ -52,7 +58,7 @@ export class LanguageEditError extends Error {
   }
 }
 
-function assertIdentifier(value: string, description: string): void {
+function assertIdentifier(value: string, description: string, propertyKey = false): void {
   const scanner = ts.createScanner(
     ts.ScriptTarget.Latest,
     false,
@@ -61,7 +67,12 @@ function assertIdentifier(value: string, description: string): void {
   );
   const firstToken = scanner.scan();
   const secondToken = scanner.scan();
-  if (firstToken !== ts.SyntaxKind.Identifier || secondToken !== ts.SyntaxKind.EndOfFileToken) {
+  const valid =
+    firstToken === ts.SyntaxKind.Identifier ||
+    (propertyKey &&
+      firstToken >= ts.SyntaxKind.FirstKeyword &&
+      firstToken <= ts.SyntaxKind.LastKeyword);
+  if (!valid || secondToken !== ts.SyntaxKind.EndOfFileToken) {
     throw new LanguageEditError(`${description} "${value}" is not a valid TypeScript identifier.`);
   }
 }
@@ -72,6 +83,9 @@ export function eventHandlerName(componentName: string, eventName: string): stri
 }
 
 function findClass(sourceFile: ts.SourceFile, className: string): ts.ClassDeclaration | undefined {
+  for (const statement of sourceFile.statements) {
+    if (ts.isClassDeclaration(statement) && statement.name?.text === className) return statement;
+  }
   let match: ts.ClassDeclaration | undefined;
   const visit = (node: ts.Node): void => {
     if (match !== undefined) return;
@@ -174,37 +188,16 @@ function cursorLocationOf(sourceFile: ts.SourceFile, member: ts.ClassElement): S
   return sourceLocation(sourceFile, position, position);
 }
 
-function importedLocalName(
-  sourceFile: ts.SourceFile,
-  importedName: string,
-  moduleName = '@webrad/runtime',
-): string | undefined {
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
-      continue;
-    if (statement.moduleSpecifier.text !== moduleName) continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
-    for (const specifier of bindings.elements) {
-      if ((specifier.propertyName?.text ?? specifier.name.text) === importedName) {
-        return specifier.name.text;
-      }
-    }
-  }
-  return undefined;
-}
-
 function createMethod(
   methodName: string,
-  senderName: string,
+  bindings: HandlerBindings,
   componentTypeName: string,
-  eventDetailTypeName: string | undefined,
+  detailType: ts.TypeNode | undefined,
   eventDetailProperties: readonly string[] | undefined,
   eventDetailContextProperties: readonly string[],
   asynchronous: boolean,
   currentRowType: string | undefined,
   nativeEventType: string,
-  eventDetailTypeArgument: ts.TypeNode | undefined,
 ): ts.MethodDeclaration {
   const eventDetailDestructuring =
     eventDetailProperties === undefined || eventDetailProperties.length === 0
@@ -215,19 +208,20 @@ function createMethod(
             [
               ts.factory.createVariableDeclaration(
                 ts.factory.createObjectBindingPattern(
-                  eventDetailProperties.map((property) =>
-                    ts.factory.createBindingElement(
+                  eventDetailProperties.map((property) => {
+                    const local = bindings.detail(property);
+                    return ts.factory.createBindingElement(
                       undefined,
+                      local === property ? undefined : ts.factory.createIdentifier(property),
+                      ts.factory.createIdentifier(local),
                       undefined,
-                      ts.factory.createIdentifier(property),
-                      undefined,
-                    ),
-                  ),
+                    );
+                  }),
                 ),
                 undefined,
                 undefined,
                 ts.factory.createPropertyAccessExpression(
-                  ts.factory.createIdentifier('event'),
+                  ts.factory.createIdentifier(bindings.event),
                   ts.factory.createIdentifier('detail'),
                 ),
               ),
@@ -236,14 +230,16 @@ function createMethod(
           ),
         );
   const statements: ts.Statement[] = eventDetailDestructuring ? [eventDetailDestructuring] : [];
-  const context = eventDetailProperties?.includes('context') ? 'context' : 'event.detail.context';
+  const context = eventDetailProperties?.includes('context')
+    ? bindings.detail('context')
+    : bindings.event + '.detail.context';
   if (eventDetailContextProperties.length > 0) {
     const comments = ts.factory.createNotEmittedStatement(ts.factory.createEmptyStatement());
     for (const property of eventDetailContextProperties)
       ts.addSyntheticLeadingComment(
         comments,
         ts.SyntaxKind.SingleLineCommentTrivia,
-        ` const ${property} = ${context}?.${property};`,
+        ` const ${bindings.detail(property)} = ${context}?.${property};`,
         true,
       );
     statements.push(comments);
@@ -258,44 +254,27 @@ function createMethod(
       ts.factory.createParameterDeclaration(
         undefined,
         undefined,
-        ts.factory.createIdentifier(senderName),
+        ts.factory.createIdentifier(bindings.sender),
         undefined,
         ts.factory.createTypeReferenceNode(componentTypeName),
         undefined,
       ),
-      ...(eventDetailTypeName === undefined
-        ? [
-            ts.factory.createParameterDeclaration(
-              undefined,
-              undefined,
-              'event',
-              undefined,
-              ts.factory.createTypeReferenceNode(nativeEventType),
-              undefined,
-            ),
-          ]
-        : [
-            ts.factory.createParameterDeclaration(
-              undefined,
-              undefined,
-              ts.factory.createIdentifier('event'),
-              undefined,
-              ts.factory.createTypeReferenceNode('CustomEvent', [
-                ts.factory.createTypeReferenceNode(
-                  eventDetailTypeName,
-                  eventDetailTypeArgument === undefined ? undefined : [eventDetailTypeArgument],
-                ),
-              ]),
-              undefined,
-            ),
-          ]),
+      ts.factory.createParameterDeclaration(
+        undefined,
+        undefined,
+        bindings.event,
+        undefined,
+        detailType
+          ? bindings.nativeType('CustomEvent', [detailType])
+          : bindings.nativeType(nativeEventType),
+      ),
       ...(currentRowType === undefined
         ? []
         : [
             ts.factory.createParameterDeclaration(
               undefined,
               undefined,
-              'CurrentRow',
+              bindings.row,
               undefined,
               ts.factory.createTypeReferenceNode(currentRowType),
               undefined,
@@ -303,7 +282,7 @@ function createMethod(
           ]),
     ],
     asynchronous
-      ? ts.factory.createTypeReferenceNode('Promise', [
+      ? bindings.nativeType('Promise', [
           ts.factory.createKeywordTypeNode(ts.SyntaxKind.VoidKeyword),
         ])
       : ts.factory.createKeywordTypeNode(ts.SyntaxKind.VoidKeyword),
@@ -407,6 +386,24 @@ export function findEventHandler(
   return method === undefined ? undefined : locationOf(sourceFile, method);
 }
 
+function isRowParameterName(name: string): boolean {
+  // New handlers may need a numbered alias to avoid shadowing a local binding.
+  return (
+    name.startsWith('CurrentRow') &&
+    [...name.slice('CurrentRow'.length)].every((c) => c >= '0' && c <= '9')
+  );
+}
+
+/** An explicit TypeScript 'this' parameter is erased before the browser call. */
+function runtimeParameters(
+  signature: NonNullable<ReturnType<typeof handlerSignature>>,
+): readonly ts.ParameterDeclaration[] {
+  const first = signature.parameters[0];
+  return first && ts.isIdentifier(first.name) && first.name.text === 'this'
+    ? signature.parameters.slice(1)
+    : signature.parameters;
+}
+
 function eventDetailModule(request: EventHandlerRequest): string {
   const fileName = request.fileName?.replaceAll('\\', '/').split('/').at(-1);
   return `./${fileName?.endsWith('.ts') ? fileName.slice(0, -3) : request.className}.generated`;
@@ -426,24 +423,30 @@ function eventDetailArgument(request: EventHandlerRequest): ts.ImportTypeNode | 
 
 function needsDetailArgument(
   parameter: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile,
   request: EventHandlerRequest,
+  bindings: HandlerBindings,
+  existingDetail: string | undefined,
 ): boolean {
   const type = parameter.type;
   if (
     request.eventDetailTypeArgument === undefined ||
     request.eventDetailType === undefined ||
     type === undefined ||
-    !ts.isTypeReferenceNode(type) ||
-    !ts.isIdentifier(type.typeName) ||
-    type.typeName.text !== 'CustomEvent'
+    !ts.isTypeReferenceNode(type)
   )
     return false;
+  const name = type.typeName;
+  const native = ts.isIdentifier(name)
+    ? name.text === 'CustomEvent' && !bindings.visible.has(name.text)
+    : ts.isIdentifier(name.left) &&
+      name.left.text === 'globalThis' &&
+      name.right.text === 'CustomEvent';
+  if (!native) return false;
   const detail = type.typeArguments?.[0];
   if (detail === undefined) return false;
   const localName =
-    importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ??
-    request.eventDetailType;
+    existingDetail ??
+    (bindings.visible.has(request.eventDetailType) ? undefined : request.eventDetailType);
   const matchesDetail =
     (ts.isTypeReferenceNode(detail) &&
       ts.isIdentifier(detail.typeName) &&
@@ -476,7 +479,7 @@ function ensureHandlerEventParameter(
   sourceFile: ts.SourceFile,
   signature: ReturnType<typeof handlerSignature>,
   request: EventHandlerRequest,
-  senderName: string,
+  bindings: HandlerBindings,
 ): string {
   if (
     signature === undefined ||
@@ -488,16 +491,17 @@ function ensureHandlerEventParameter(
   const detailName = request.eventDetailType;
   const argument = eventDetailArgument(request);
   const typeArguments = argument === undefined ? undefined : [argument];
+  const existingDetail =
+    detailName === undefined
+      ? undefined
+      : importedLocalName(sourceFile, detailName, request.componentModule, bindings.inner);
   const detailType =
     detailName === undefined
       ? undefined
       : detailName === 'Error' && request.componentModule === undefined
-        ? ts.factory.createTypeReferenceNode('Error')
-        : importedLocalName(sourceFile, detailName, request.componentModule) !== undefined
-          ? ts.factory.createTypeReferenceNode(
-              importedLocalName(sourceFile, detailName, request.componentModule)!,
-              typeArguments,
-            )
+        ? bindings.nativeType('Error')
+        : existingDetail !== undefined
+          ? ts.factory.createTypeReferenceNode(existingDetail, typeArguments)
           : ts.factory.createImportTypeNode(
               ts.factory.createLiteralTypeNode(
                 ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime'),
@@ -508,18 +512,20 @@ function ensureHandlerEventParameter(
             );
   const eventType =
     detailType === undefined
-      ? ts.factory.createTypeReferenceNode(request.eventType ?? 'Event')
-      : ts.factory.createTypeReferenceNode('CustomEvent', [detailType]);
-  const parameter = signature.parameters[1];
+      ? bindings.nativeType(request.eventType ?? 'Event')
+      : bindings.nativeType('CustomEvent', [detailType]);
+  const parameters = runtimeParameters(signature);
+  const parameter = parameters[1];
+  const optional = parameters[0]?.questionToken !== undefined;
   let updated = sourceText;
-  if (signature.parameters.length < 2) {
+  if (parameters.length < 2) {
     const additions: ts.ParameterDeclaration[] = [];
-    if (signature.parameters.length === 0)
+    if (parameters.length === 0)
       additions.push(
         ts.factory.createParameterDeclaration(
           undefined,
           undefined,
-          senderName,
+          bindings.sender,
           undefined,
           ts.factory.createImportTypeNode(
             ts.factory.createLiteralTypeNode(
@@ -531,7 +537,13 @@ function ensureHandlerEventParameter(
         ),
       );
     additions.push(
-      ts.factory.createParameterDeclaration(undefined, undefined, 'event', undefined, eventType),
+      ts.factory.createParameterDeclaration(
+        undefined,
+        undefined,
+        bindings.event,
+        optional ? ts.factory.createToken(ts.SyntaxKind.QuestionToken) : undefined,
+        eventType,
+      ),
     );
     const text = additions
       .map((item) => printer.printNode(ts.EmitHint.Unspecified, item, sourceFile))
@@ -567,20 +579,21 @@ function ensureHandlerEventParameter(
   } else if (
     parameter !== undefined &&
     (parameter.type === undefined ||
-      needsDetailArgument(parameter, sourceFile, request) ||
+      needsDetailArgument(parameter, request, bindings, existingDetail) ||
       (ts.isTypeReferenceNode(parameter.type) &&
         ts.isIdentifier(parameter.type.typeName) &&
         parameter.type.typeName.text === 'Event' &&
+        !bindings.visible.has('Event') &&
         (request.eventType !== 'Event' ||
           detailType !== undefined ||
-          parameter.questionToken !== undefined)))
+          (!optional && parameter.questionToken !== undefined))))
   ) {
     const replacement = ts.factory.updateParameterDeclaration(
       parameter,
       parameter.modifiers,
       parameter.dotDotDotToken,
       parameter.name,
-      undefined,
+      optional ? parameter.questionToken : undefined,
       eventType,
       parameter.initializer,
     );
@@ -626,10 +639,12 @@ export function ensureEventHandler(
   assertIdentifier(request.className, 'Class name');
   assertIdentifier(request.componentName, 'Component name');
   assertIdentifier(request.componentType, 'Component type');
+  if (request.componentExport !== undefined)
+    assertIdentifier(request.componentExport, 'Component export', true);
   assertIdentifier(methodName, 'Handler name');
   assertIdentifier(senderName, 'Sender parameter');
   if (request.eventDetailType !== undefined) {
-    assertIdentifier(request.eventDetailType, 'Event detail type');
+    assertIdentifier(request.eventDetailType, 'Event detail type', true);
   }
   if (request.eventDetailTypeArgument !== undefined)
     assertIdentifier(request.eventDetailTypeArgument, 'Event detail type argument');
@@ -648,7 +663,7 @@ export function ensureEventHandler(
     }
     const detailProperties = new Set<string>();
     for (const property of detailFields) {
-      assertIdentifier(property, 'Event detail property');
+      assertIdentifier(property, 'Event detail property', true);
       if (detailProperties.has(property)) {
         throw new LanguageEditError(
           `Event detail property "${property}" is declared more than once.`,
@@ -671,23 +686,29 @@ export function ensureEventHandler(
     throw new LanguageEditError(`Class "${request.className}" was not found in ${fileName}.`);
   }
   const existing = findHandlerMember(declaration, methodName);
+  const signature = existing && handlerSignature(existing);
+  const bindings = handlerBindings(declaration, signature, senderName);
   if (existing !== undefined) {
-    const signature = handlerSignature(existing);
     const repaired = ensureHandlerEventParameter(
       sourceText,
       sourceFile,
       signature,
       request,
-      senderName,
+      bindings,
     );
     if (repaired !== sourceText) {
       const target = ensureEventHandler(repaired, request);
       return { ...target, changed: true };
     }
     if (request.currentRowType !== undefined && signature !== undefined) {
-      const current = signature.parameters[2];
-      const generatedModule = `./${request.className}.generated`;
-      const localRowName = importedLocalName(sourceFile, request.currentRowType, generatedModule);
+      const current = runtimeParameters(signature)[2];
+      const generatedModule = eventDetailModule(request);
+      const localRowName = importedLocalName(
+        sourceFile,
+        request.currentRowType,
+        generatedModule,
+        bindings.inner,
+      );
       const correctType =
         current?.type !== undefined &&
         ((ts.isTypeReferenceNode(current.type) &&
@@ -703,7 +724,7 @@ export function ensureEventHandler(
       if (
         current !== undefined &&
         ts.isIdentifier(current.name) &&
-        current.name.text === 'CurrentRow' &&
+        isRowParameterName(current.name.text) &&
         !correctType
       ) {
         const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed });
@@ -793,75 +814,44 @@ export function ensureEventHandler(
     if (
       request.currentRowType !== undefined &&
       signature !== undefined &&
-      !signature.parameters.some(
-        (parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === 'CurrentRow',
-      )
+      !signature.parameters.some((parameter) => parameter.dotDotDotToken)
     ) {
-      if (signature.parameters.length > 2) {
+      const parameters = runtimeParameters(signature);
+      const third = parameters[2];
+      if (third && (!ts.isIdentifier(third.name) || !isRowParameterName(third.name.text))) {
         throw new LanguageEditError(
           'A repeating row handler must name its third parameter CurrentRow.',
         );
       }
-      const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed });
-      const parameters = [...signature.parameters];
-      if (parameters.length === 0)
-        parameters.push(
-          ts.factory.createParameterDeclaration(
-            undefined,
-            undefined,
-            senderName,
-            undefined,
-            ts.factory.createImportTypeNode(
-              ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral('@webrad/runtime')),
-              undefined,
-              ts.factory.createIdentifier(request.componentType),
-            ),
-            undefined,
-          ),
-        );
-      if (parameters.length === 1)
-        parameters.push(
-          ts.factory.createParameterDeclaration(
-            undefined,
-            undefined,
-            'event',
-            undefined,
-            ts.factory.createTypeReferenceNode(request.eventType ?? 'Event'),
-            undefined,
-          ),
-        );
-      parameters.push(
-        ts.factory.createParameterDeclaration(
+      if (!third) {
+        // The sender and event were repaired above. Insert only the new AST
+        // parameter, retaining authored comments, annotations and whitespace.
+        const parameter = ts.factory.createParameterDeclaration(
           undefined,
           undefined,
-          'CurrentRow',
-          undefined,
+          bindings.row,
+          parameters.some((item) => item.questionToken)
+            ? ts.factory.createToken(ts.SyntaxKind.QuestionToken)
+            : undefined,
           ts.factory.createImportTypeNode(
             ts.factory.createLiteralTypeNode(
-              ts.factory.createStringLiteral(`./${request.className}.generated`),
+              ts.factory.createStringLiteral(eventDetailModule(request)),
             ),
             undefined,
             ts.factory.createIdentifier(request.currentRowType),
           ),
-          undefined,
-        ),
-      );
-      let replacement = parameters
-        .map((parameter) => printer.printNode(ts.EmitHint.Unspecified, parameter, sourceFile))
-        .join(', ');
-      if (
-        ts.isArrowFunction(signature) &&
-        !signature
-          .getChildren(sourceFile)
-          .some((child) => child.kind === ts.SyntaxKind.OpenParenToken)
-      )
-        replacement = `(${replacement})`;
-      const updated =
-        sourceText.slice(0, signature.parameters.pos) +
-        replacement +
-        sourceText.slice(signature.parameters.end);
-      const target = ensureEventHandler(updated, { ...request, currentRowType: undefined });
-      return { ...target, sourceText: updated, text: updated, changed: true };
+        );
+        const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed });
+        const text = printer.printNode(ts.EmitHint.Unspecified, parameter, sourceFile);
+        const updated = applyEdits(sourceText, [
+          {
+            position: signature.parameters.end,
+            text: (signature.parameters.hasTrailingComma ? ' ' : ', ') + text,
+          },
+        ]);
+        const target = ensureEventHandler(updated, { ...request, currentRowType: undefined });
+        return { ...target, sourceText: updated, text: updated, changed: true };
+      }
     }
     const location = locationOf(sourceFile, existing);
     return {
@@ -874,34 +864,39 @@ export function ensureEventHandler(
     };
   }
 
-  const localTypeName =
-    importedLocalName(
-      sourceFile,
-      request.componentExport ?? request.componentType,
-      request.componentModule,
-    ) ?? request.componentType;
-  const localEventDetailTypeName =
-    request.eventDetailType === undefined
+  const imports = handlerImports(sourceFile, bindings);
+  const componentType = imports.requireType(
+    request.componentExport ?? request.componentType,
+    request.componentType,
+    request.componentModule,
+  );
+  const detail = request.eventDetailType;
+  const argument = eventDetailArgument(request);
+  const detailType =
+    detail === undefined
       ? undefined
-      : (importedLocalName(sourceFile, request.eventDetailType, request.componentModule) ??
-        request.eventDetailType);
+      : detail === 'Error' && request.componentModule === undefined
+        ? bindings.nativeType('Error')
+        : ts.factory.createTypeReferenceNode(
+            imports.requireType(detail, detail, request.componentModule),
+            argument ? [argument] : undefined,
+          );
   const method = createMethod(
     methodName,
-    senderName,
-    localTypeName,
-    localEventDetailTypeName,
+    bindings,
+    componentType,
+    detailType,
     request.eventDetailProperties,
     request.eventDetailContextProperties ?? [],
     request.async ?? true,
     request.currentRowType === undefined
       ? undefined
-      : (importedLocalName(
-          sourceFile,
+      : imports.requireType(
           request.currentRowType,
-          `./${request.className}.generated`,
-        ) ?? request.currentRowType),
+          request.currentRowType,
+          eventDetailModule(request),
+        ),
     request.eventType ?? 'Event',
-    eventDetailArgument(request),
   );
   const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed });
   const indent = insertionIndent(sourceText, declaration);
@@ -914,61 +909,9 @@ export function ensureEventHandler(
       text: `\n${printedMethod}\n${indent.slice(0, -2)}`,
     },
   ];
-  const missingImports = [request.componentType, request.eventDetailType].filter(
-    (typeName): typeName is string =>
-      typeName !== undefined &&
-      (typeName !== 'Error' || request.componentModule !== undefined) &&
-      importedLocalName(
-        sourceFile,
-        typeName === request.componentType ? (request.componentExport ?? typeName) : typeName,
-        request.componentModule,
-      ) === undefined,
-  );
-  if (
-    request.currentRowType !== undefined &&
-    importedLocalName(sourceFile, request.currentRowType, `./${request.className}.generated`) ===
-      undefined
-  ) {
-    const generatedImport = ts.factory.createImportDeclaration(
-      undefined,
-      ts.factory.createImportClause(
-        true,
-        undefined,
-        ts.factory.createNamedImports([
-          ts.factory.createImportSpecifier(
-            false,
-            undefined,
-            ts.factory.createIdentifier(request.currentRowType),
-          ),
-        ]),
-      ),
-      ts.factory.createStringLiteral(`./${request.className}.generated`),
-    );
-    edits.push({
-      position: 0,
-      text: printer.printNode(ts.EmitHint.Unspecified, generatedImport, sourceFile) + '\n',
-    });
-  }
-  for (const typeName of missingImports) {
-    const imported = typeName === request.componentType ? request.componentExport : undefined;
-    const importDeclaration = ts.factory.createImportDeclaration(
-      undefined,
-      ts.factory.createImportClause(
-        true,
-        undefined,
-        ts.factory.createNamedImports([
-          ts.factory.createImportSpecifier(
-            false,
-            imported && imported !== typeName ? ts.factory.createIdentifier(imported) : undefined,
-            ts.factory.createIdentifier(typeName),
-          ),
-        ]),
-      ),
-      ts.factory.createStringLiteral(request.componentModule ?? '@webrad/runtime'),
-      undefined,
-    );
-    const printedImport = printer.printNode(ts.EmitHint.Unspecified, importDeclaration, sourceFile);
-    edits.push({ position: 0, text: `${printedImport}\n` });
+  for (const addition of imports.additions) {
+    const text = printer.printNode(ts.EmitHint.Unspecified, addition, sourceFile);
+    edits.push({ position: 0, text: text + '\n' });
   }
 
   const updated = applyEdits(sourceText, edits);

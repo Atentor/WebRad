@@ -235,7 +235,8 @@ export function PackagesDialog({
                     <div className="wr-package-actions">
                       <button
                         type="button"
-                        disabled={operationDisabled}
+                        disabled={operationDisabled || item.local}
+                        title={item.local ? 'Choose the new archive in Extensions.' : undefined}
                         aria-label={`Update ${item.name}`}
                         onClick={() => void controller.run('update', item.name)}
                       >

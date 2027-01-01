@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./component-packages": {
+      "types": "./src/component-packages.ts",
+      "default": "./src/component-packages.ts"
     }
   },
   "types": "./src/index.ts",

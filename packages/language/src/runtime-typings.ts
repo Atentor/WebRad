@@ -134,6 +134,12 @@ ${chartsTypings.source}
     dispose(): void;
   }
 
+  export function createNonvisualPackageComponent<T extends WebNonvisualComponent>(
+    component: new (identity: WebNonvisualComponentOptions) => T,
+    identity: WebNonvisualComponentOptions,
+    properties: Readonly<Partial<Record<Extract<keyof T, string>, unknown>>>,
+  ): T;
+
   export const WEB_DATA_GRID_CELL_KINDS: readonly ['text', 'datetime', 'currency', 'image', 'button', 'checkbox', 'toggle'];
   export type WebDataGridCellKind = (typeof WEB_DATA_GRID_CELL_KINDS)[number];
 

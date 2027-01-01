@@ -52,7 +52,14 @@ import { synchronizeInstallationIcon } from './installation-icon';
 import { synchronizeWindowsProjectAssociation } from './windows-project-association';
 import { applicationWindowIconPath } from './application-icon';
 import { presentMainWindow } from './main-window-presentation';
-import { installApplicationMenu, setPreviewMenuMode } from './menu';
+import {
+  activateMenuItem,
+  applicationMenuEntries,
+  installApplicationMenu,
+  setPreviewMenuMode,
+} from './menu';
+import { registerReleaseNotesIpc } from './release-notes-ipc';
+import { registerExtensionAuthoringIpc } from './extension-authoring-ipc';
 import { loadShortcutPreferences } from './shortcut-preferences';
 import { closePreviewServer, publishPreviewHtml, revokePreview } from './preview-server';
 import { closeRunPreview, previewContents } from './preview-run';
@@ -2184,12 +2191,60 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     if (!nativeBuildOnly) await runApiClientAndPopupSmoke(window, smokeProjectPath);
     return;
   }
+  if (releaseNotesStartupSmoke) {
+    const notesVisible = `globalThis.webrad.releaseNotes.load().then(({ version }) =>
+      document.querySelector('#wr-release-project-tab')?.textContent?.trim() === 'Workspace' &&
+      document.querySelector('#wr-release-notes-panel:not([hidden]) h1')?.textContent === 'WebRAD ' + version)`;
+    await waitForRendererResult(
+      window,
+      notesVisible,
+      'release notes on launch',
+      (value) => value === true,
+    );
+    await waitForRendererResult(
+      window,
+      'globalThis.webrad.releaseNotes.load().then(({ showOnStartup }) => !showOnStartup)',
+      'the remembered release notes version',
+      (value) => value === true,
+    );
+    await clickRendererControl(
+      window,
+      'button[aria-label="Close Release Notes"]',
+      'Close Release Notes',
+    );
+    const entry = applicationMenuEntries(window, 'Help').find(
+      (item) => item.label === 'Release Notes',
+    );
+    if (!entry) throw new Error('Missing Help Release Notes command.');
+    activateMenuItem(window, 'Help', entry.index);
+    await waitForRendererResult(
+      window,
+      notesVisible,
+      'release notes from Help',
+      (value) => value === true,
+    );
+    await clickRendererControl(window, '#wr-release-project-tab', 'Workspace tab');
+    await waitForRendererResult(
+      window,
+      'document.querySelector("#wr-release-project-panel:not([hidden]) .wr-welcome") !== null',
+      'the Welcome after switching back to Workspace',
+      (value) => value === true,
+    );
+    await clickRendererControl(
+      window,
+      'button[aria-label="Close Release Notes"]',
+      'Close Release Notes',
+    );
+    smokeLog(
+      'renderer release notes passed: startup, version acknowledgement, Help and workspace tab',
+    );
+  }
   const shellResult = (await window.webContents.executeJavaScript(
     `(() => ({
       shell: Boolean(document.querySelector('.wr-ide-shell')) && Boolean(document.querySelector('.wr-activity-bar')),
       toolbar: Boolean(document.querySelector('.wr-toolbar')),
       toolbarActions: document.querySelector('.wr-toolbar button') === null,
-      workspaceNavigation: ['Build and run (F9)', 'Project Explorer', 'Styles', 'Project Settings', 'RestGo integration', 'Codex assistant', 'Toggle output']
+      workspaceNavigation: ['Build and run (F9)', 'Project Explorer', 'Styles', 'Project Settings', 'RestGo integration', 'Codex assistant', 'Extensions', 'Toggle output']
       .every(label => document.querySelector('.wr-activity-bar button[aria-label="' + label + '"]') instanceof HTMLButtonElement)
       && document.querySelector('.wr-activity-bar [role="tablist"]') === null
       && document.querySelector('.wr-activity-bar')?.firstElementChild?.getAttribute('aria-label') === 'Build and run (F9)'
@@ -2220,6 +2275,7 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     codex: true,
     nativeBuild: true,
     updates: true,
+    releaseNotes: true,
     debugger: true,
     deploy: true,
     build: true,
@@ -2230,6 +2286,7 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
     platform: true,
     project: true,
     packages: true,
+    extensionAuthoring: true,
     restgoAdmin: true,
     restgoDevelopment: true,
     styles: true,
@@ -2272,6 +2329,90 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
   }
   smokeLog('renderer application menu cleanup passed: Component absent');
   smokeLog('renderer shell passed');
+  await clickRendererControl(window, '.wr-activity-bar [aria-label="Extensions"]', 'Extensions');
+  await waitForRendererResult(
+    window,
+    `(() => {
+      const store = document.querySelector('[data-extension-store][open]');
+      return store?.querySelector('[aria-label="Search extensions"]') === document.activeElement &&
+        store.querySelector('[data-install-extension-file]')?.disabled === true &&
+        store.querySelector('[data-extension-section="discover"]')?.getAttribute('aria-pressed') === 'true';
+    })()`,
+    'extension discovery without an open project',
+    (value) => value === true,
+  );
+  const waitForGitHubSignIn = (view: 'mine' | 'account') =>
+    waitForRendererResult(
+      window,
+      `(() => {
+        const panel = document.querySelector('[data-extension-authoring][data-view="${view}"]');
+        const clientId = panel?.querySelector('[data-extension-client-id]');
+        return clientId instanceof HTMLInputElement && clientId.type === 'text' &&
+          !clientId.disabled && panel.querySelector('[data-extension-sign-in]') instanceof HTMLButtonElement &&
+          !panel.querySelector('input[type="password"]');
+      })()`,
+      'the signed-out GitHub publisher panel in ' + view,
+      (value) => value === true,
+    );
+  await clickRendererControl(window, '[data-store-my-extensions]', 'My Extensions from the store');
+  await waitForGitHubSignIn('mine');
+  await clickRendererControl(window, '[data-extension-close]', 'Close My Extensions');
+  await clickRendererControl(
+    window,
+    '[data-extension-store][open] [data-create-extension]',
+    'Create Extension',
+  );
+  await clickRendererControl(window, '[data-extension-kind="nonvisual"]', 'Nonvisual Component');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('[data-extension-kind="nonvisual"]')?.getAttribute('aria-pressed') === 'true'`,
+    'the nonvisual template selection',
+    (value) => value === true,
+  );
+  await clickRendererControl(window, '[data-extension-close]', 'Close extension wizard');
+  await clickRendererControl(
+    window,
+    '[data-extension-store][open] [aria-label="Close Extensions"]',
+    'Close Extensions',
+  );
+  await waitForRendererResult(
+    window,
+    `document.querySelector('[data-extension-store]') === null`,
+    'extension store closed',
+    (value) => value === true,
+  );
+  const tools = applicationMenuEntries(window, 'Tools');
+  for (const label of [
+    'Open Extension',
+    'My Extensions',
+    'Publish Extension',
+    'GitHub Publisher Account',
+  ]) {
+    if (!tools.some((entry) => entry.label.startsWith(label)))
+      throw new Error('Missing Tools > ' + label + '.');
+  }
+  const createExtension = tools.find((entry) => entry.label.startsWith('Create Extension'));
+  if (!createExtension) throw new Error('Missing Tools > Create Extension.');
+  activateMenuItem(window, 'Tools', createExtension.index);
+  await clickRendererControl(
+    window,
+    '[data-extension-kind="visual"][aria-pressed="true"]',
+    'the default visual component template from Tools',
+  );
+  await clickRendererControl(window, '[data-extension-account]', 'GitHub Publisher Account');
+  await waitForGitHubSignIn('account');
+  await clickRendererControl(window, '[data-extension-publish]', 'Publish Extension');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('[data-extension-authoring][data-view="publish"] [data-extension-open]') instanceof HTMLButtonElement`,
+    'opening a source folder from Publish Extension',
+    (value) => value === true,
+  );
+  await clickRendererControl(window, '[data-extension-close]', 'Close extension wizard from Tools');
+  smokeLog(
+    'renderer GitHub publisher navigation passed: My Extensions, account and publish controls',
+  );
+  smokeLog('renderer Extensions navigation passed: activity bar, store, Tools and both templates');
   await waitForRendererResult(
     window,
     `(() => {
@@ -3758,6 +3899,15 @@ const startupProjectPath = projectPathFromArguments(
   process.cwd(),
 );
 const isolatedSmokeProfile = smokeMode ? app.commandLine.getSwitchValue('user-data-dir') : '';
+const releaseNotesStartupSmoke =
+  smokeMode &&
+  smokeProjectPath !== undefined &&
+  !smokeStartupProject &&
+  !process.argv.some(
+    (arg) =>
+      /^--webrad-smoke-(?:native-build|packages|updates|deploy|debugger|resources)$/.test(arg) ||
+      /^--webrad-smoke-(?:development|packaged)=integrations$/.test(arg),
+  );
 if (isolatedSmokeProfile) {
   mkdirSync(isolatedSmokeProfile, { recursive: true });
   app.setPath('userData', isolatedSmokeProfile);
@@ -4034,6 +4184,15 @@ app
         : createApplicationUpdates
     )(() => !hasUnsavedProjectChanges());
     registerUpdateIpc(updates, requireTrustedSender);
+    registerExtensionAuthoringIpc(requireTrustedSender);
+    registerReleaseNotesIpc({
+      profilePath: smokeMode ? smokePreferences : app.getPath('userData'),
+      installedVersion: app.getVersion(),
+      packaged: app.isPackaged,
+      smoke: smokeMode,
+      smokeFirstLaunch: releaseNotesStartupSmoke,
+      requireTrustedSender,
+    });
     const stopUpdateChecks = scheduleUpdateChecks(updates);
     app.once('will-quit', stopUpdateChecks);
     await ensureMainWindow();

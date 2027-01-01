@@ -2,21 +2,17 @@ import { open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import {
-  parseComponentPackageManifest,
-  parseNpmLockfile,
-  type ProjectPackages,
-} from '@webrad/project-model';
+  ComponentPackageMismatch,
+  inspectInstalledComponentPackage,
+} from '@webrad/compiler/component-packages';
+import { parseNpmLockfile, type ProjectPackages } from '@webrad/project-model';
 import {
-  componentPackageDeclarationPath,
   createProjectComponentRegistry,
   registerComponentPackage,
 } from '@webrad/component-registry';
 
-const packageJson = z.object({
-  name: z.string(),
-  version: z.string(),
-  webrad: z.object({ components: z.string() }),
-});
+export { validateComponentManifest } from '@webrad/compiler/component-packages';
+
 const packageAdvertisement = z.object({ webrad: z.object({ components: z.unknown() }) });
 
 function inside(directory: string, file: string): boolean {
@@ -28,24 +24,19 @@ function missing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
-async function packageFile(directory: string, relative: string): Promise<string> {
-  if (
-    !relative
-      .split('/')
-      .every((part) => /^[A-Za-z0-9_.@-]+$/u.test(part) && part !== '.' && part !== '..')
-  ) {
-    throw new Error(`Invalid component package path: ${relative}`);
-  }
-  const file = await realpath(path.join(directory, relative));
+async function packageJsonPath(directory: string): Promise<string> {
+  const file = await realpath(path.join(directory, 'package.json'));
   if (!inside(directory, file) || !(await stat(file)).isFile())
-    throw new Error(`Invalid file in component package: ${relative}`);
+    throw new Error('Invalid package.json in extension.');
   return file;
 }
 
-async function readJson(file: string): Promise<unknown> {
+export async function readPackageMetadata(file: string): Promise<unknown> {
   const handle = await open(file, 'r');
   try {
-    const { size } = await handle.stat();
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('Package metadata must be a regular file.');
+    const { size } = info;
     if (size > 2_000_000) throw new Error('Package metadata exceeds 2 MB.');
     const buffer = Buffer.alloc(size + 1);
     let length = 0;
@@ -54,10 +45,24 @@ async function readJson(file: string): Promise<unknown> {
       if (bytesRead === 0) break;
       length += bytesRead;
     }
-    if (length > size) throw new Error('Package metadata changed while being read.');
+    if (length !== size) throw new Error('Package metadata changed while being read.');
     return JSON.parse(buffer.toString('utf8', 0, length).replace(/^\uFEFF/u, '')) as unknown;
   } finally {
     await handle.close();
+  }
+}
+
+export async function installedExtensionIssue(
+  rootPath: string,
+  name: string,
+  saved: NonNullable<ProjectPackages['components']>[string],
+): Promise<string | undefined> {
+  try {
+    inspectInstalledComponentPackage(rootPath, name, saved);
+    return undefined;
+  } catch (error) {
+    if (error instanceof ComponentPackageMismatch) return error.message;
+    return 'The installed extension is incomplete or incompatible.';
   }
 }
 
@@ -74,35 +79,28 @@ export async function discoverComponentPackages(
   const components: Record<string, NonNullable<ProjectPackages['components']>[string]> = {
     ...packages.components,
   };
-  const registry = createProjectComponentRegistry({ ...packages, components });
+  const registry = createProjectComponentRegistry({
+    ...packages,
+    components: strict ? {} : components,
+  });
   for (const name of Object.keys(packages.dependencies).sort()) {
-    if (!strict && Object.hasOwn(components, name)) continue;
-    let hasComponentManifest = false;
+    const saved = Object.hasOwn(components, name) ? components[name] : undefined;
+    if (!strict && saved) continue;
+    let hasComponentManifest = saved !== undefined;
     try {
       const directory = await realpath(path.join(modules, name));
       if (!inside(modules, directory))
         throw new Error('Package directory is outside node_modules.');
-      const raw = await readJson(await packageFile(directory, 'package.json'));
+      const raw = await readPackageMetadata(await packageJsonPath(directory));
       const declaration = packageAdvertisement.safeParse(raw);
-      if (!declaration.success || declaration.data.webrad.components === undefined) continue;
-      hasComponentManifest = true;
-      const metadata = packageJson.parse(raw);
-      if (metadata.name !== name || metadata.version !== lock[`node_modules/${name}`]?.version)
-        throw new Error('Restore the version recorded in the project lockfile.');
-      const parsed = parseComponentPackageManifest(
-        await readJson(await packageFile(directory, metadata.webrad.components)),
-      );
-      if (!parsed.success) throw new Error(parsed.errors.join('\n'));
-      for (const { runtime } of parsed.manifest.components) {
-        if (!/\.[cm]?js$/u.test(runtime.module))
-          throw new Error('The runtime must be a JavaScript module.');
-        const types = componentPackageDeclarationPath(runtime);
-        if (!/\.d\.[cm]?ts$/u.test(types))
-          throw new Error('The runtime must have a TypeScript declaration file.');
-        await packageFile(directory, runtime.module);
-        await packageFile(directory, types);
+      if (!declaration.success || declaration.data.webrad.components === undefined) {
+        if (saved) throw new Error('The installed package no longer provides a WebRAD extension.');
+        continue;
       }
-      const entry = { version: metadata.version, manifest: parsed.manifest };
+      hasComponentManifest = true;
+      const entry = inspectInstalledComponentPackage(root, name, saved);
+      if (entry.version !== lock[`node_modules/${name}`]?.version)
+        throw new Error('Restore the version recorded in the project lockfile.');
       registerComponentPackage(registry, entry.manifest, { package: name, version: entry.version });
       components[name] = entry;
     } catch (error) {

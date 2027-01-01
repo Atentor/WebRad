@@ -574,6 +574,30 @@ function packagedComponentType(type: string, registry: ComponentRegistry): strin
     : `import(${quoted(componentPackageSpecifier(type))}).${runtime.export}`;
 }
 
+function packageImports(
+  components: readonly ComponentNode[],
+  registry: ComponentRegistry,
+  runtimeModule: string,
+): string[] {
+  const helpers = new Set<string>();
+  const imports: string[] = [];
+  for (const type of new Set(components.map((node) => node.type))) {
+    const { packageRuntime, visual } = registry.require(type);
+    if (packageRuntime === undefined) continue;
+    if (visual) {
+      helpers.add('getMountedPackageComponent');
+    } else {
+      helpers.add('createNonvisualPackageComponent');
+      imports.push(
+        `import { ${packageRuntime.export} as __service_${type} } from ${quoted(componentPackageSpecifier(type))};`,
+      );
+    }
+  }
+  if (helpers.size > 0)
+    imports.unshift(`import { ${[...helpers].join(', ')} } from ${quoted(runtimeModule)};`);
+  return imports;
+}
+
 function componentConstruction(
   component: ComponentNode,
   registry: ComponentRegistry,
@@ -582,10 +606,10 @@ function componentConstruction(
   graphQLOperations: readonly ProjectGraphQLOperation[],
 ): string {
   const definition = registry.require(component.type);
-  const packagedType = packagedComponentType(component.type, registry);
-  if (packagedType !== undefined)
-    return `getMountedPackageComponent<${packagedType}>(this.requireComponentElement(${elementId}))`;
   if (definition.visual) {
+    const packagedType = packagedComponentType(component.type, registry);
+    if (packagedType !== undefined)
+      return `getMountedPackageComponent<${packagedType}>(this.requireComponentElement(${elementId}))`;
     if (definition.reuseMountedInstance)
       return `${component.type}.fromElement(this.requireComponentElement(${elementId}))`;
     if (component.type === 'WebMenu' && typeof component.props.menuDefinitionId === 'string') {
@@ -594,6 +618,19 @@ function componentConstruction(
       return `WebMenu.fromElement(this.requireComponentElement(${elementId}), ${menuType})`;
     }
     return `new ${apiClientTypes.get(component.id) ?? component.type}(this.requireComponentElement(${elementId}))`;
+  }
+  const scopedId = elementId !== quoted(component.id) && definition.instanceScopedRuntimeId;
+  if (definition.packageRuntime !== undefined) {
+    const id = scopedId
+      ? `JSON.stringify([this.instanceId, ${quoted(component.id)}])`
+      : quoted(component.id);
+    const values = Object.fromEntries(
+      definition.packageRuntime.properties.map((name) => [
+        name,
+        Object.hasOwn(component.props, name) ? component.props[name] : definition.defaults[name],
+      ]),
+    );
+    return `createNonvisualPackageComponent(__service_${component.type}, { id: ${id}, name: ${quoted(component.name)} }, ${JSON.stringify(values)})`;
   }
   const typeName = apiClientTypes.get(component.id) ?? component.type;
   const props = Object.fromEntries(
@@ -621,10 +658,9 @@ function componentConstruction(
         .map(({ runtime }) => runtime);
     }
   }
-  const configuration =
-    elementId === quoted(component.id) || !definition.instanceScopedRuntimeId
-      ? JSON.stringify({ ...props, id: component.id, name: component.name })
-      : `{...${JSON.stringify({ ...props, name: component.name })},id:JSON.stringify([this.instanceId,${quoted(component.id)}])}`;
+  const configuration = scopedId
+    ? `{...${JSON.stringify({ ...props, name: component.name })},id:JSON.stringify([this.instanceId,${quoted(component.id)}])}`
+    : JSON.stringify({ ...props, id: component.id, name: component.name });
   return `new ${typeName}(${configuration})${component.type === 'WebApiClient' ? '.withRequests()' : ''}`;
 }
 
@@ -779,9 +815,7 @@ function generateDocumentSource(
           : name,
       )
       .join(', ')} } from ${quoted(runtimeModule)};`,
-    ...(components.some((node) => registry.get(node.type)?.packageRuntime !== undefined)
-      ? [`import { getMountedPackageComponent } from ${quoted(runtimeModule)};`]
-      : []),
+    ...packageImports(components, registry, runtimeModule),
     '',
     ...menuDefinitionImports(page, options.menus, false),
     ...(kind === 'page' ? [...pageParameterDeclaration(page), ''] : []),

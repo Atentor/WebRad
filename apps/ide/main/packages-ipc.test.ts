@@ -40,7 +40,7 @@ describe('package IPC authorization and process ownership', () => {
     registerPackagesIpc({
       requireTrustedSender: () => {
         if (!trusted) throw new Error('untrusted sender');
-        return {} as BrowserWindow;
+        return { webContents: { id: 11 } } as BrowserWindow;
       },
       requireProject,
       beforeOperation: vi.fn(),

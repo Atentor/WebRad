@@ -1,16 +1,34 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import {
   NpmPackageNameSchema,
   NpmPackageVersionSchema,
+  ProjectDependencySchema,
   ProjectPackagesSchema,
+  hasUnsupportedComponentPattern,
+  parseNpmLockfile,
   parseProject,
+  type ProjectPackages,
   type WebRadProject,
 } from '@webrad/project-model';
 import { z } from 'zod';
-import { createProjectComponentRegistry } from '@webrad/component-registry';
-import { discoverComponentPackages } from './component-packages';
+import {
+  discoverComponentPackages,
+  installedExtensionIssue,
+  readPackageMetadata,
+} from './component-packages';
+import {
+  describeExtension,
+  extensionMetadataSchema,
+  registryExtension,
+  registryExtensionSelection,
+  type RegistryExtensionSelection,
+} from './extension-catalog';
+import { checkExtensionCompatibility, checkExtensionUsage } from './extension-compatibility';
+import type { LocalExtensionArchive } from './local-extensions';
+import { isNewerVersion, stableVersionSchema } from './update-release';
 import type {
   InstalledPackage,
   PackageOperationRequest,
@@ -18,8 +36,9 @@ import type {
   PackageProgress,
   PackageStatus,
 } from '../shared/package-contracts';
-import { assertOwnedPackageManifest } from './package-manifest';
-import { loadProjectFiles, resolveInsideProjectSecure, saveProjectFiles } from './project-files';
+import { assertCurrentPackages, packageRevision, projectSourceRevision } from './package-baseline';
+import { PackageTransaction } from './package-transaction';
+import { loadProjectFiles, resolveInsideProjectSecure } from './project-files';
 import { detectNpmToolchain, executeNpm, redactPackageLog } from './package-toolchain';
 import { latestPackageVersion } from './package-registry';
 import { invalidatePackageTypes } from './package-types';
@@ -76,6 +95,35 @@ export async function loadPackagesProject(
   throw new Error('Packages must belong to the active opened WebRAD project.');
 }
 
+async function checkExtensionUpdates(
+  dependency: InstalledPackage,
+  saved: NonNullable<ProjectPackages['components']>[string],
+  signal: AbortSignal,
+): Promise<InstalledPackage> {
+  try {
+    signal.throwIfAborted();
+    const extension = await registryExtension(dependency.name, signal, saved.publisher);
+    if (!extension)
+      return {
+        ...dependency,
+        extensionUpdateError: 'No compatible published release was found.',
+      };
+    return {
+      ...dependency,
+      extension,
+      latestVersion: extension.version,
+      extensionUpdate:
+        stableVersionSchema.safeParse(saved.version).success &&
+        isNewerVersion(extension.version, saved.version),
+    };
+  } catch {
+    return {
+      ...dependency,
+      extensionUpdateError: 'Unable to check npm for compatible updates. Refresh to retry.',
+    };
+  }
+}
+
 export async function packageStatus(
   rootPath: string,
   project: WebRadProject,
@@ -85,37 +133,74 @@ export async function packageStatus(
   for (const [name, requested] of Object.entries(project.packages?.dependencies ?? {}).sort(
     ([left], [right]) => left.localeCompare(right),
   )) {
-    let installedVersion: string | null = null;
+    let installedVersion: string | null;
     let description: string | undefined;
+    let extensionIssue: string | undefined;
+    let localMetadata: InstalledPackage['extension'];
+    const extension = project.packages?.components?.[name];
+    const requiresUpdate =
+      extension && !extension.files && hasUnsupportedComponentPattern(extension.manifest);
+    const local = project.packages?.localArchives?.[name] !== undefined;
     try {
       const manifestPath = await resolveInsideProjectSecure(
         rootPath,
         `node_modules/${name}/package.json`,
       );
+      const raw = await readPackageMetadata(manifestPath);
       const manifest = z
         .object({ name: z.string(), version: z.string(), description: z.string().optional() })
-        .parse(JSON.parse(await fs.readFile(manifestPath, 'utf8')) as unknown);
+        .parse(raw);
       if (manifest.name !== name)
         throw new Error(`Installed package ${name} has an unexpected manifest.`);
       installedVersion = manifest.version;
       description = manifest.description;
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+      if (extension) {
+        extensionIssue =
+          installedVersion !== extension.version
+            ? `Expected version ${extension.version}, found ${installedVersion}.`
+            : await installedExtensionIssue(rootPath, name, extension);
+        const metadata = extensionMetadataSchema.safeParse(raw);
+        if (!extensionIssue && metadata.success) {
+          const release = describeExtension(metadata.data, extension.manifest);
+          localMetadata = { name, ...release, releases: [release] };
+        }
+      }
+    } catch {
+      installedVersion = null;
+      if (extension)
+        extensionIssue = `Restore ${name}@${extension.version} from the project lockfile.`;
+      // An incomplete ordinary dependency must not suppress other extensions' recovery.
     }
-    dependencies.push({ name, requested, installedVersion, description });
+    dependencies.push({
+      name,
+      requested: local && extension ? extension.version : requested,
+      installedVersion,
+      description,
+      local,
+      extension: localMetadata,
+      extensionIssue: requiresUpdate
+        ? 'This release uses an unsupported text pattern. Choose a newer version or replace the local archive.'
+        : extensionIssue,
+      ...(requiresUpdate && { extensionRequiresUpdate: true }),
+    });
   }
   if (checkUpdates && dependencies.length > 0) {
     const signal = AbortSignal.timeout(8_000);
     let next = 0;
     await Promise.all(
       Array.from({ length: Math.min(4, dependencies.length) }, async () => {
-        while (next < dependencies.length && !signal.aborted) {
+        while (next < dependencies.length) {
           const index = next++;
           const dependency = dependencies[index];
-          if (dependency !== undefined) {
-            const latestVersion = await latestPackageVersion(dependency.name, signal);
-            if (latestVersion !== undefined) dependencies[index] = { ...dependency, latestVersion };
+          if (!dependency || dependency.local) continue;
+          const saved = project.packages?.components?.[dependency.name];
+          if (saved) {
+            dependencies[index] = await checkExtensionUpdates(dependency, saved, signal);
+            continue;
           }
+          if (signal.aborted) continue;
+          const latestVersion = await latestPackageVersion(dependency.name, signal);
+          if (latestVersion !== undefined) dependencies[index] = { ...dependency, latestVersion };
         }
       }),
     );
@@ -127,8 +212,8 @@ export async function packageStatus(
     revision: createHash('sha256')
       .update(
         JSON.stringify([
-          project.packages ?? null,
-          dependencies.map((pkg) => [pkg.name, pkg.installedVersion]),
+          { ...project.packages, localArchives: undefined },
+          dependencies.map((pkg) => [pkg.name, pkg.installedVersion, pkg.extensionIssue]),
         ]),
       )
       .digest('hex'),
@@ -139,6 +224,7 @@ export function npmOperationArguments(
   request: Pick<PackageOperationRequest, 'action' | 'name' | 'version'>,
   rootPath: string,
   hasLockfile: boolean,
+  localArchive?: LocalExtensionArchive,
 ): string[] {
   const flags = [
     '--ignore-scripts',
@@ -156,22 +242,101 @@ export function npmOperationArguments(
   const name = NpmPackageNameSchema.parse(request.name);
   if (request.action === 'remove') return ['uninstall', name, ...flags];
   const version = NpmPackageVersionSchema.parse(request.version ?? 'latest');
-  return ['install', `${name}@${version}`, '--save-exact', ...flags];
+  return ['install', localArchive?.spec ?? `${name}@${version}`, '--save-exact', ...flags];
+}
+
+function assertExtensionOperation(
+  request: PackageOperationRequest,
+  packages: ProjectPackages,
+  archive?: LocalExtensionArchive,
+  selection?: RegistryExtensionSelection,
+): void {
+  const previous = request.project.packages;
+  for (const [name, saved] of Object.entries(previous?.components ?? {})) {
+    if (request.name === name && request.action !== 'restore') {
+      if (request.action !== 'remove' && !packages.components?.[name])
+        throw new Error(`The selected version of ${name} no longer provides a WebRAD extension.`);
+      if (
+        request.action !== 'remove' &&
+        saved.publisher &&
+        !isDeepStrictEqual(saved.publisher, packages.components?.[name]?.publisher)
+      )
+        throw new Error(`The new version of ${name} changes or removes its GitHub publisher.`);
+      if (
+        request.action !== 'remove' &&
+        packages.components?.[name]?.version === saved.version &&
+        (!isDeepStrictEqual(saved.manifest, packages.components?.[name]?.manifest) ||
+          (saved.files && !isDeepStrictEqual(saved.files, packages.components?.[name]?.files)))
+      )
+        throw new Error(
+          'The same extension version has different contents. Increment its version first.',
+        );
+      continue;
+    }
+    const installed = packages.components?.[name];
+    // A restore of a legacy snapshot records file hashes for the first time.
+    const expected =
+      !saved.files && installed?.files
+        ? {
+            ...saved,
+            ...(!saved.publisher && installed.publisher && { publisher: installed.publisher }),
+            files: installed.files,
+          }
+        : saved;
+    if (!isDeepStrictEqual(installed, expected))
+      throw new Error(`The restored extension differs from the saved ${name}@${saved.version}.`);
+  }
+  if (!request.extension) return;
+  const name = NpmPackageNameSchema.parse(request.name);
+  const actual = packages.components?.[name];
+  if (!actual || actual.version !== request.version || !packages.lockfile)
+    throw new Error(`Expected a compatible WebRAD extension named ${name}@${request.version}.`);
+  const lock = parseNpmLockfile(packages.lockfile).packages as Record<
+    string,
+    { resolved?: string; integrity?: string }
+  >;
+  const entry = lock[`node_modules/${name}`];
+  if (
+    selection &&
+    ((selection.integrity && entry?.integrity !== selection.integrity) ||
+      !isDeepStrictEqual(actual.publisher, selection.release.publisher) ||
+      (actual.manifest.apiVersion ?? 1) !== selection.release.apiVersion)
+  )
+    throw new Error(
+      'The installed release differs from the selected npm metadata. Refresh Extensions.',
+    );
+  const trustedSource = archive
+    ? entry?.resolved === archive.spec && entry.integrity === archive.integrity
+    : entry?.resolved?.startsWith('https://registry.npmjs.org/') && !!entry.integrity;
+  if (!trustedSource)
+    throw new Error(
+      `The locked source or integrity for ${name} does not match the selected package.`,
+    );
 }
 
 export async function runPackageOperation(
   request: PackageOperationRequest,
   signal: AbortSignal,
   progress: (event: PackageProgress) => void,
+  archive?: LocalExtensionArchive,
+  rollback?: ProjectPackages,
 ): Promise<PackageOperationResult> {
   // Resolve the opened root once; a later change to an ancestor link cannot retarget npm.
   request = { ...request, rootPath: await fs.realpath(request.rootPath) };
   signal.throwIfAborted();
-  let project = parseProject(request.project);
-  const existing = await loadPackagesProject(request.rootPath, project.id);
-  if (JSON.stringify(existing.packages ?? null) !== JSON.stringify(project.packages ?? null))
+  const project = parseProject(request.project);
+  const projectFile = await resolveInsideProjectSecure(request.rootPath, project.name + '.wrproj');
+  if (path.relative(request.rootPath, path.dirname(projectFile)) !== '')
+    throw new Error('The project manifest must be in the opened project folder.');
+  const revision = await packageRevision(projectFile);
+  const existing = await loadProjectFiles(projectFile, { recoverPendingCleanup: false });
+  if (
+    existing.project.id !== project.id ||
+    !isDeepStrictEqual(existing.project.packages, project.packages) ||
+    projectSourceRevision(existing) !== projectSourceRevision(request)
+  )
     throw new Error(
-      'The package manifest changed. Refresh the project before starting another package operation.',
+      'Project files changed. Reopen the project before starting another package operation.',
     );
   if (
     request.action !== 'install' &&
@@ -179,111 +344,193 @@ export async function runPackageOperation(
     project.packages?.dependencies[request.name ?? ''] === undefined
   )
     throw new Error('Only direct installed project dependencies can be updated or removed.');
-  const previousRegistry = createProjectComponentRegistry(project.packages);
-  const packageInstances = [...project.pages, ...project.reusableElements, ...(project.menus ?? [])]
-    .flatMap((document) => document.components)
-    .filter((node) => previousRegistry.get(node.type)?.origin !== undefined);
   if (
-    request.action === 'remove' &&
-    packageInstances.some(
-      (node) => previousRegistry.get(node.type)?.origin?.package === request.name,
-    )
+    archive &&
+    (archive.extension.name !== request.name ||
+      archive.extension.version !== request.version ||
+      !request.extension)
   )
-    throw new Error(
-      `Remove the components from ${request.name} in Designer before uninstalling it.`,
-    );
+    throw new Error('The selected archive does not match the requested extension release.');
+  if (request.extension && !stableVersionSchema.safeParse(request.version).success)
+    throw new Error('An exact extension version is required.');
+  if (!!request.rollback !== !!rollback)
+    throw new Error('The previous dependency snapshot is unavailable. Reopen Extensions.');
+  if (
+    rollback &&
+    (!request.name ||
+      !rollback.lockfile ||
+      rollback.components?.[request.name]?.version !== request.version)
+  )
+    throw new Error('The previous extension version is unavailable.');
+  if (!rollback && request.name && (request.action === 'install' || request.action === 'update')) {
+    const pin = project.packages?.components?.[request.name]?.publisher;
+    if (
+      archive &&
+      project.packages?.components?.[request.name]?.version === archive.extension.version &&
+      project.packages?.dependencies[request.name] !== archive.spec
+    )
+      throw new Error(
+        'This version is already installed with different contents. Export a new version.',
+      );
+    if (pin && archive) {
+      if (!project.packages?.localArchives?.[request.name])
+        throw new Error('Use the npm release to update this GitHub-linked registry package.');
+      if (!isDeepStrictEqual(pin, archive.extension.publisher))
+        throw new Error('The local archive changes or removes the linked GitHub publisher.');
+    }
+  }
+  if (
+    !archive &&
+    !rollback &&
+    request.name &&
+    request.action !== 'remove' &&
+    project.packages?.localArchives?.[request.name]
+  )
+    throw new Error('Use Install from File in Extensions to update a local package.');
+  if (request.action === 'update' && request.name && !request.version) {
+    const saved = project.packages?.components?.[request.name];
+    if (saved) {
+      const released = await registryExtension(request.name, signal, saved.publisher);
+      if (
+        !released ||
+        !stableVersionSchema.safeParse(saved.version).success ||
+        !isNewerVersion(released.version, saved.version)
+      )
+        throw new Error('No newer compatible extension release is available.');
+      request = { ...request, version: released.version, extension: true };
+    }
+  }
+  let selection: RegistryExtensionSelection | undefined;
+  if (
+    !rollback &&
+    !archive &&
+    request.name &&
+    request.version &&
+    (request.extension ||
+      (project.packages?.components?.[request.name] &&
+        stableVersionSchema.safeParse(request.version).success))
+  ) {
+    const pin = project.packages?.components?.[request.name]?.publisher;
+    selection = await registryExtensionSelection(request.name, request.version, signal, pin);
+    if (!selection)
+      throw new Error('Choose a compatible release from the original publisher in Extensions.');
+    request = { ...request, extension: true };
+  }
+  const checkInstances = checkExtensionUsage(
+    project,
+    request.action === 'remove' ? request.name : undefined,
+  );
   const toolchain = await detectNpmToolchain(true);
   if (!toolchain.available) throw new Error(toolchain.message);
   signal.throwIfAborted();
   await assertSafePackageTree(request.rootPath, signal);
-  signal.throwIfAborted();
-  const originalPackages = project.packages;
-  const originalProject = project;
-  project = parseProject({
-    ...project,
-    packages: originalPackages ?? { version: 1, dependencies: {}, lockfile: null },
-  });
-  progress({
-    requestId: request.requestId,
-    phase: 'preparing',
-    message:
-      'Saving the project and preparing its isolated package manifest. NPM lifecycle scripts are disabled.',
-  });
-  await saveProjectFiles({ ...request, project });
-  const packagePath = await resolveInsideProjectSecure(request.rootPath, 'package.json');
-  const lockPath = await resolveInsideProjectSecure(request.rootPath, 'package-lock.json');
-  assertOwnedPackageManifest(await fs.readFile(packagePath, 'utf8'), project.id);
-  const originalManifest = await fs.readFile(packagePath, 'utf8');
-  const originalLock = originalPackages?.lockfile ?? null;
+  await assertCurrentPackages(request.rootPath, existing.project, project.packages, true);
+  const transaction = await PackageTransaction.create(request.rootPath);
+  const target = rollback ?? project.packages;
+  const stage = transaction.directory;
   let logTail = '';
-  let npmSucceeded = false;
   try {
-    if (originalLock === null) await fs.rm(lockPath, { force: true });
+    progress({
+      requestId: request.requestId,
+      phase: 'preparing',
+      message: 'Preparing a separate dependency tree. NPM lifecycle scripts are disabled.',
+    });
+    await transaction.prepare(
+      { ...project, packages: target },
+      archive,
+      signal,
+      request.action === 'remove' ? request.name : undefined,
+    );
+    const stagingRequest = rollback ? { action: 'restore' as const } : request;
     const result = await executeNpm(
       toolchain,
-      npmOperationArguments(request, request.rootPath, originalLock !== null),
-      request.rootPath,
+      npmOperationArguments(stagingRequest, stage, !!target?.lockfile, archive),
+      stage,
       signal,
       (stream, raw) => {
         const message = redactPackageLog(raw);
-        logTail = `${logTail}${message}`.slice(-12_000);
+        logTail = (logTail + message).slice(-12_000);
         progress({ requestId: request.requestId, phase: 'running', stream, message });
       },
     );
     signal.throwIfAborted();
     if (result.code !== 0)
-      throw new Error(
-        `NPM exited with code ${String(result.code)}${result.signal === null ? '' : ` (${result.signal})`}.\n${logTail}`,
-      );
-    npmSucceeded = true;
+      throw new Error(`NPM exited with code ${result.code} (${result.signal}).\n${logTail}`);
+
+    await assertSafePackageTree(stage, signal);
     const manifest = z
-      .object({ dependencies: z.record(NpmPackageNameSchema, NpmPackageVersionSchema).optional() })
-      .parse(JSON.parse(await fs.readFile(packagePath, 'utf8')) as unknown);
+      .object({ dependencies: z.record(NpmPackageNameSchema, ProjectDependencySchema).optional() })
+      .parse(JSON.parse(await fs.readFile(path.join(stage, 'package.json'), 'utf8')) as unknown);
+    const localArchives = { ...target?.localArchives };
+    if (archive) localArchives[archive.extension.name] = archive.bytes.toString('base64');
+    else if (!rollback && request.name) delete localArchives[request.name];
     const packages = ProjectPackagesSchema.parse({
       version: 1,
       dependencies: manifest.dependencies ?? {},
-      lockfile: await fs.readFile(lockPath, 'utf8'),
+      lockfile: await fs.readFile(path.join(stage, 'package-lock.json'), 'utf8'),
+      ...(Object.keys(localArchives).length ? { localArchives } : {}),
     });
-    const discovered = await discoverComponentPackages(request.rootPath, packages);
-    const registry = createProjectComponentRegistry(discovered);
-    for (const node of packageInstances) {
-      const definition = registry.get(node.type);
-      if (
-        definition === undefined ||
-        definition.origin?.package !== previousRegistry.get(node.type)?.origin?.package
-      )
-        throw new Error(
-          `The new package version no longer provides ${node.type}, which is used in this project.`,
-        );
-      const properties = new Map(
-        definition.properties.map((property) => [property.name, property]),
-      );
-      for (const name of previousRegistry.get(node.type)?.packageRuntime?.properties ?? []) {
-        if (!Object.hasOwn(node.props, name)) continue;
-        const property = properties.get(name);
-        if (property === undefined || property.validateValue?.(node.props[name]) === false)
-          throw new Error(
-            `The new package version cannot use the saved value of ${node.name}.${name}.`,
-          );
-      }
-      for (const event of Object.keys(node.events)) {
-        if (!definition.events.some(({ name }) => name === event))
-          throw new Error(`The new package version no longer provides ${node.name}.${event}.`);
-      }
-    }
-    const updated = parseProject({ ...project, packages: discovered });
-    const state = await packageStatus(request.rootPath, updated, false);
     if (
-      request.action !== 'remove' &&
-      state.dependencies.some((dependency) => dependency.installedVersion === null)
+      stagingRequest.action === 'restore' &&
+      target?.lockfile &&
+      packages.lockfile !== target.lockfile
     )
       throw new Error(
-        'NPM exited successfully but a direct package is still missing. Restore dependencies and inspect the operation log.',
+        'Restore changed the locked dependencies. The current installation was preserved.',
       );
+    const discovered = await discoverComponentPackages(stage, packages);
+    if (rollback) {
+      assertExtensionOperation(
+        {
+          ...request,
+          action: 'restore',
+          extension: false,
+          name: undefined,
+          project: { ...project, packages: rollback },
+        },
+        discovered,
+      );
+    } else {
+      assertExtensionOperation(request, discovered, archive, selection);
+    }
+    checkInstances(discovered);
+    const updated = parseProject({ ...project, packages: discovered });
+    const state = await packageStatus(stage, updated, false);
+    const invalid = state.dependencies.find(
+      (item) => !item.installedVersion || item.extensionIssue,
+    );
+    if (invalid)
+      throw new Error(invalid.extensionIssue ?? 'NPM did not install ' + invalid.name + '.');
     if (request.action === 'remove' && packages.dependencies[request.name ?? ''] !== undefined)
       throw new Error('NPM exited successfully but did not remove the requested dependency.');
-    signal.throwIfAborted();
-    await saveProjectFiles({ ...request, project: updated });
+    if (
+      request.name &&
+      project.packages?.components?.[request.name] &&
+      request.action !== 'remove'
+    ) {
+      progress({
+        requestId: request.requestId,
+        phase: 'running',
+        message: 'Checking project TypeScript and component APIs before switching versions…',
+      });
+      await checkExtensionCompatibility(
+        project,
+        updated,
+        request.userSources,
+        request.rootPath,
+        stage,
+        signal,
+      );
+    }
+
+    await transaction.commit({
+      projectFile,
+      revision,
+      previous: existing.project,
+      userSources: existing.userSources,
+      packages: discovered,
+      signal,
+    });
     invalidatePackageTypes(request.rootPath);
     progress({
       requestId: request.requestId,
@@ -292,44 +539,26 @@ export async function runPackageOperation(
     });
     return { success: true, project: updated, state };
   } catch (error) {
-    await fs.writeFile(packagePath, originalManifest, 'utf8');
-    if (originalLock === null) await fs.rm(lockPath, { force: true });
-    else await fs.writeFile(lockPath, originalLock, 'utf8');
-    await saveProjectFiles({ ...request, project: originalProject });
     const cancelled = signal.aborted;
-    let message = cancelled
-      ? 'Package operation cancelled. The manifest was preserved; restore dependencies before the next build if installation was interrupted.'
-      : redactPackageLog(error instanceof Error ? error.message : String(error));
-    if (npmSucceeded && originalLock !== null && !cancelled) {
-      try {
-        const restored = await executeNpm(
-          toolchain,
-          npmOperationArguments({ action: 'restore' }, request.rootPath, true),
-          request.rootPath,
-          AbortSignal.timeout(60_000),
-          (stream, raw) =>
-            progress({
-              requestId: request.requestId,
-              phase: 'running',
-              stream,
-              message: redactPackageLog(raw),
-            }),
-        );
-        if (restored.code !== 0)
-          throw new Error('NPM could not restore the previous dependency tree.', { cause: error });
-      } catch {
-        message +=
-          '\nThe previous lockfile was saved. Use Restore dependencies to recover the installed files.';
-      }
-    }
-    invalidatePackageTypes(request.rootPath);
+    const message =
+      cancelled && !(error instanceof AggregateError)
+        ? 'Package operation cancelled. The previous installation was preserved.'
+        : redactPackageLog(error instanceof Error ? error.message : String(error));
     progress({ requestId: request.requestId, phase: 'complete', message });
     return {
       success: false,
       cancelled,
       error: message,
-      project: originalProject,
-      state: await packageStatus(request.rootPath, originalProject, false),
+      project,
+      state: await packageStatus(request.rootPath, project, false),
     };
+  } finally {
+    await transaction.dispose().catch(() => {
+      progress({
+        requestId: request.requestId,
+        phase: 'complete',
+        message: 'Could not clean the temporary dependency folder at ' + stage + '.',
+      });
+    });
   }
 }

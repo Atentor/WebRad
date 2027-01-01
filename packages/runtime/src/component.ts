@@ -111,6 +111,27 @@ export class WebNonvisualComponent {
   }
 }
 
+/** Create one package service per page or reusable placement, without a DOM adapter. */
+export function createNonvisualPackageComponent<T extends WebNonvisualComponent>(
+  Component: new (identity: WebNonvisualComponentOptions) => T,
+  identity: WebNonvisualComponentOptions,
+  properties: Readonly<Partial<Record<Extract<keyof T, string>, unknown>>>,
+): T {
+  const component = new Component(identity);
+  if (!(component instanceof WebNonvisualComponent))
+    throw new TypeError(`${Component.name} must extend WebNonvisualComponent.`);
+  try {
+    for (const [name, value] of Object.entries(properties)) {
+      if (!(name in component) || !Reflect.set(component, name, structuredClone(value)))
+        throw new TypeError(`Cannot set ${Component.name}.${name}.`);
+    }
+    return component;
+  } catch (error) {
+    component.dispose();
+    throw error;
+  }
+}
+
 /** Browser-side wrapper shared by every visual WebRAD component. */
 export class WebComponent<TElement extends HTMLElement = HTMLElement> {
   readonly #eventDisposers = new Map<string, () => void>();

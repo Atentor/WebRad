@@ -9,6 +9,11 @@ fixture through the Welcome action and checks that the Designer loads.
 
 Both standard IDE runs require these interactions.
 
+- `renderer release notes passed: startup, version acknowledgement, Help and workspace tab`
+  opens Release Notes for the first launch of an isolated profile, waits for the
+  saved version acknowledgement, and closes the tab. It reopens the same notes
+  from the actual Help command and verifies the Workspace tab returns to Welcome.
+
 - `renderer empty Explorer passed:` opens Project Explorer before a project
   exists, verifies that deletion is disabled and returns to Builder.
 - `renderer Welcome guidance passed:` opens Add Page without a project and
@@ -56,6 +61,20 @@ using their toggles and use F2 on the duplicated page for inline rename.
 Both runners also require `renderer empty Packages folder and install context menu passed`.
 Check that the expanded empty folder has no inline controls, open its context
 menu, locate **Install package...** and dismiss it with Escape.
+
+## Extensions
+
+Both standard runners require `renderer Extensions navigation passed: activity bar, store, Tools and both templates`.
+Open the store beneath RestGo with no project, check the focused search and the
+disabled local installation action, select the nonvisual template and reopen
+the visual template from **Tools > Create Extension**.
+
+Both runners also require `renderer GitHub publisher navigation passed: My Extensions, account and publish controls`.
+Use the isolated signed-out profile. Open **My Extensions** from the store,
+inspect the public Client ID and sign-in controls, check the Tools entries and
+switch from **Create** to **GitHub** and **Publish**. In the package lifecycle
+return to the editor from **Link & Publish** after export. These interactions
+must work without credentials, a browser login, repository writes or publication.
 
 ## Monaco Find and Replace
 
@@ -774,7 +793,7 @@ authentication, model acceptance, reported quotas and inference remain separate.
 
 ## Activity bar update indicator (2026-11-19)
 
-The update action is now an icon directly above Project Settings, after the
+The update action appears directly above Codex, after the
 activity bar spacer. The existing update smoke requires the 32 x 34px rendered
 control, registered download SVG, visually hidden label, version tooltip and
 accent notification dot for a confirmed newer version. Preserve the availability,
@@ -815,13 +834,13 @@ model/effort selectors, draft recovery, usage tracks, header alignment and the
 existing panel evidence marker and screenshot. These styling changes have not
 been run or visually verified.
 
-## Codex activity icon placement (2026-11-19)
+## Codex activity icon placement (2027-01-01)
 
-The existing Codex panel interaction now requires its activity action immediately
-after RestGo and before the flexible spacer, including rendered vertical order.
-It also requires the Lucide `bot` SVG for the robot-face activity icon.
-Retain the existing Codex panel evidence marker and screenshot. This updated
-interaction has not been run.
+The Codex panel interaction checks that Extensions follows RestGo above the
+flexible spacer. The OpenAI button sits below the spacer, immediately above
+Project Settings. The update interaction checks that an available update
+appears directly above Codex. Retain the existing evidence markers and panel
+screenshot in both runners.
 
 ## Button palette icon (2026-11-19)
 
@@ -1693,8 +1712,23 @@ and independently scrolling lists),
 720px layout and native Monaco menu captured from actual marker-free frames),
 `renderer Packages Monaco passed`,
 `renderer Packages Preview passed`, `renderer Packages Debug passed`,
-`renderer Packages Web PWA passed`, `renderer Packages lifecycle passed` and
-`renderer Component packages passed`. The component package smoke opens an
+`renderer Packages Web PWA passed`, `renderer Packages lifecycle passed`,
+`renderer Extension rollback passed:`, `renderer Component packages passed` and
+`renderer Extension store lifecycle passed:`.
+The extension flow supplies temporary paths to the main-process file pickers.
+Create the nonvisual SmokeCounter 1.0.0, exercise its event in an isolated
+preview and install the exported archive. Confirm that a first install offers
+no rollback. Use the generator in a second folder to create 1.0.1, export it
+and choose **Replace from file**. For each version compare the embedded archive
+and the npm lock entry with the export. Check the saved SHA-256 values against
+the installed package metadata, component manifest, runtime and declarations.
+Use the rollback button in **Installed** and require the original 1.0.0 files,
+the complete previous dependency graph, the exact lockfile and the disappearance
+of the rollback button. Remove the exported and staged archives and installed
+modules, then reopen and restore from the project. Check Monaco completion
+and F9 for the service alongside a legacy visual extension without an explicit
+API version. Retain the legacy scenario when introducing new API versions.
+The component package smoke opens an
 isolated project with a locked npm fixture, inserts the component through the
 palette, saves its default property, checks Monaco completion and an invalid
 assignment, and runs F9. The browser checks that the page calls the typed

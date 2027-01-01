@@ -270,15 +270,21 @@ export async function runCodexPanelSmoke(
       const send = panel?.querySelector('button[aria-label="Send to Codex"]');
       const button = document.querySelector('button[aria-label="Codex assistant"]');
       const integration = document.querySelector('button[aria-label="RestGo integration"]');
+      const extensions = document.querySelector('button[aria-label="Extensions"]');
       const spacer = document.querySelector('.wr-activity-bar > .wr-activity-spacer');
+      const settings = document.querySelector('.wr-activity-bar [aria-label="Project Settings"]');
+      const update = document.querySelector('.wr-activity-bar .wr-activity-update');
       if (!(panel instanceof HTMLElement && prompt instanceof HTMLTextAreaElement &&
           model instanceof HTMLSelectElement && effort instanceof HTMLSelectElement &&
           send instanceof HTMLButtonElement && button instanceof HTMLButtonElement)) return false;
       const bounds = panel.getBoundingClientRect();
-      const inUpperGroup = integration instanceof HTMLButtonElement && spacer instanceof HTMLElement &&
-        integration.nextElementSibling === button && button.nextElementSibling === spacer &&
-        button.getBoundingClientRect().top >= integration.getBoundingClientRect().bottom &&
-        button.getBoundingClientRect().bottom <= spacer.getBoundingClientRect().top;
+      const inLowerGroup = integration instanceof HTMLButtonElement && spacer instanceof HTMLElement &&
+        extensions instanceof HTMLButtonElement && settings instanceof HTMLButtonElement &&
+        integration.nextElementSibling === extensions && extensions.nextElementSibling === spacer &&
+        (update ?? spacer).nextElementSibling === button && button.nextElementSibling === settings &&
+        extensions.getBoundingClientRect().bottom <= spacer.getBoundingClientRect().top &&
+        button.getBoundingClientRect().top >= spacer.getBoundingClientRect().bottom &&
+        button.getBoundingClientRect().bottom <= settings.getBoundingClientRect().top;
       const promptBounds = prompt.getBoundingClientRect();
       const composer = panel.querySelector('.wr-codex-composer');
       const suggestion = panel.querySelector('.wr-codex-suggestions button');
@@ -298,7 +304,7 @@ export async function runCodexPanelSmoke(
       const allowedModels = [...model.options].every((option) =>
         !option.value || /^gpt-6\\.(?:1-(?:terra|sol)|2-(?:sol|astra))(?:$|-)/i.test(option.value));
       return button.getAttribute('aria-pressed') === 'true' && send.disabled &&
-        allowedModels && aligned && usageVisible && inUpperGroup && minimalChrome &&
+        allowedModels && aligned && usageVisible && inLowerGroup && minimalChrome &&
         button.querySelector('svg')?.getAttribute('data-brand-icon') === 'openai' &&
         button.querySelector('svg')?.getAttribute('viewBox') === '1.5 1.5 13 13' &&
         panel.querySelectorAll('.wr-codex-suggestions button').length === 3 &&

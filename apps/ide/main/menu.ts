@@ -133,6 +133,7 @@ export function installApplicationMenu(window: BrowserWindow): void {
         commandItem(window, 'Styles', 'view.styles'),
         commandItem(window, 'RestGo Integration', 'view.restGo'),
         commandItem(window, 'Codex Assistant', 'view.codex'),
+        commandItem(window, 'Extensions', 'view.extensions'),
         { type: 'separator' },
         { role: 'toggleDevTools' },
       ],
@@ -167,7 +168,18 @@ export function installApplicationMenu(window: BrowserWindow): void {
         commandItem(window, 'Restart Debugging', 'debug.restart'),
       ],
     },
-    { label: 'Tools', submenu: [commandItem(window, 'Toggle Theme', 'view.toggleTheme')] },
+    {
+      label: 'Tools',
+      submenu: [
+        commandItem(window, 'Create Extension…', 'tools.createExtension'),
+        commandItem(window, 'Open Extension…', 'tools.openExtension'),
+        commandItem(window, 'My Extensions', 'tools.myExtensions'),
+        commandItem(window, 'Publish Extension…', 'tools.publishExtension'),
+        commandItem(window, 'GitHub Publisher Account…', 'tools.githubAccount'),
+        { type: 'separator' },
+        commandItem(window, 'Toggle Theme', 'view.toggleTheme'),
+      ],
+    },
     {
       label: 'Preferences',
       submenu: [
@@ -187,6 +199,7 @@ export function installApplicationMenu(window: BrowserWindow): void {
           },
         },
         commandItem(window, 'Check for Updates...', 'help.checkUpdates'),
+        commandItem(window, 'Release Notes', 'help.releaseNotes'),
         {
           label: 'Report a bug',
           click: () => {

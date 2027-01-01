@@ -18,6 +18,9 @@ interface ActivityBarProps {
   onOpenSettings: () => void;
   onOpenRestGo?: () => void;
   onToggleCodex: () => void;
+  onOpenExtensions: () => void;
+  extensionsActive: boolean;
+  missingExtensions: number;
   onToggleOutput: () => void;
   updateIndicator?: ReactNode;
 }
@@ -68,6 +71,26 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
         <Icon name="database" />
       </button>
       <button
+        className="wr-activity-extensions"
+        type="button"
+        aria-label="Extensions"
+        title={title(
+          props.missingExtensions
+            ? `Extensions (${props.missingExtensions} missing)`
+            : 'Extensions',
+          'view.extensions',
+        )}
+        aria-keyshortcuts={aria('view.extensions')}
+        aria-pressed={props.extensionsActive}
+        aria-haspopup="dialog"
+        onClick={props.onOpenExtensions}
+      >
+        <Icon name="blocks" />
+        {props.missingExtensions > 0 && <span aria-hidden="true" />}
+      </button>
+      <span className="wr-activity-spacer" />
+      {props.updateIndicator}
+      <button
         type="button"
         aria-label="Codex assistant"
         title={
@@ -80,8 +103,6 @@ export function ActivityBar(props: ActivityBarProps): ReactElement {
         <Icon name="openai" />
         {props.codexBusy && <span className="wr-codex-activity-dot" aria-hidden="true" />}
       </button>
-      <span className="wr-activity-spacer" />
-      {props.updateIndicator}
       <button
         type="button"
         aria-label="Project Settings"

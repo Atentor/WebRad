@@ -1,5 +1,80 @@
 # WebRAD delivery plan
 
+## Windows test battery (2027-01-01)
+
+- Preserved exception causes in extension and package operations and corrected lint and formatting failures.
+- Updated IPC fixtures to verify saved source revisions and package preservation. The mock editor now sends the project-relative source path used by the real editor.
+- Windows x64 validation passed with 1,801 tests passed and 43 skipped. Development and packaged Electron workflows, the updater, viewport and Report Builder passed. The example native build produced EXE, NSIS and MSI artifacts.
+
+## Extension reliability review (2027-01-01)
+
+- Staged npm operations and checked saved project and dependency revisions
+  before activation. Added compatibility checks for bound events and project
+  TypeScript, plus one-step reversion of the last eligible extension update.
+- Shared installed-file checks across Extensions, Monaco and compilation.
+  New snapshots record hashes of the declared files. Older projects stay
+  readable, including recovery of extensions with unsupported text patterns.
+- Bounded property matching, resolved generated handler name collisions and
+  checked component constructors against the actual host parameter types.
+- Added exact npm version search, bounded large histories, publisher labels
+  and release preflight checks. Authorized owners can repair linked sources
+  locally when remote content is damaged.
+- Updated the existing development and packaged smoke requirements for local
+  replacement and rollback. No tests, builds, live account operations or
+  release validation were run for this change.
+
+## Codex in the lower activity bar (2027-01-01)
+
+Moved Codex directly above Project Settings. Extensions follows RestGo in the
+upper group. When available, the update indicator appears above Codex.
+Updated the existing Codex panel and update smoke interactions to check this
+order. Validation was not requested or run.
+
+## GitHub ownership for component extensions
+
+- Added GitHub App device sign-in, the publisher account, **My Extensions**
+  and **Publish Extension**. Unlinked authoring remains available offline.
+- Bound visual and nonvisual extension sources to a personal repository,
+  its owner and the npm package. Added explicit sync, remote conflict checks
+  and publisher continuity for installed component versions.
+- Added a create-only GitHub Actions workflow and user-approved dispatch for npm
+  Trusted Publishing after the initial linked release. Registration, repository
+  access, npm ownership and CI configuration remain with the publisher.
+  See [the setup guide](docs/extension-authoring.md#connect-a-github-publisher-account).
+- Updated existing Electron smoke interactions and required evidence. No tests,
+  builds, live sign-in, remote writes or publication were requested or run.
+
+## Extension store and component authoring
+
+- Browse compatible npm releases from the activity bar or **View > Extensions**.
+  Keep the publisher allowlist empty until scopes have been reviewed.
+- Create and reopen visual and nonvisual component projects through **Tools >
+  Create Extension**. Preview them in an isolated browser and export portable
+  npm archives. See [Extension authoring](docs/extension-authoring.md).
+- Keep the manifest schema and the browser API independent from the IDE version.
+  Existing schema-1 manifests without an API version continue to use API 1.
+  Keep old contracts available as new API versions are introduced.
+- Preserve component metadata and exact versions when dependencies are absent.
+  Offer restoration on open, including embedded archives from local installs.
+  Preserve typed component instances across Designer, Monaco and browser builds.
+- Reserve separate extension kinds for future IDE integrations. Custom Designer
+  views and third-party IDE commands remain outside the component contract.
+- Updated the existing Electron smoke steps and evidence requirements.
+  No tests, builds or release validation were requested or run.
+
+## WebRAD 1.0 release notes and version suggestions
+
+- Prepare the first stable release announcement for `v1.0.0`.
+- Provide local version suggestions and a Markdown preview from Git history.
+- Generate GitHub draft notes from the exact verified tag and its previous
+  published stable ancestor. Resume existing drafts with their notes intact.
+- Embed the same Markdown in official installers. Show the Release Notes tab once
+  per installed version and reopen it through Help. Use the fixed Workspace label
+  beside Release Notes. Standard Electron smokes now
+  require startup, profile acknowledgement, and workspace navigation evidence.
+- The publication workflow still requires the exact-SHA checks and complete
+  installer integrity checks. No release validation was requested.
+
 ## Responsiveness on larger projects
 
 - Scope source dirty tracking to one document, reuse unchanged Monaco models and
@@ -803,7 +878,7 @@ Visual component packages are available through Project > Packages. The package
 manager discovers manifests and stores their metadata with the locked versions.
 The Designer palette and Inspector use the current project's definitions. Monaco
 and compiled applications use the package class and TypeScript declarations.
-The dedicated catalog and sandboxed custom Designer rendering remain open.
+The extension store now provides the catalog. Custom Designer rendering remains open.
 The native Packages smoke covers discovery, insertion, Monaco and F9. It was
 updated without running validation. See [Component packages](docs/component-packages.md).
 

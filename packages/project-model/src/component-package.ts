@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { compileComponentPattern } from './component-pattern.js';
+
+export { compileComponentPattern };
 
 /**
  * Manifest of an installable component package (`webrad.component.json`).
@@ -6,6 +9,10 @@ import { z } from 'zod';
  * points at the package's browser runtime, but never contains executable code.
  */
 export const COMPONENT_PACKAGE_MANIFEST_VERSION = 1 as const;
+
+/** Newest first. Keep earlier contracts readable when adding a browser API. */
+export const SUPPORTED_COMPONENT_PACKAGE_API_VERSIONS = [1] as const;
+export const COMPONENT_PACKAGE_API_VERSION = SUPPORTED_COMPONENT_PACKAGE_API_VERSIONS[0];
 
 const typeNameSchema = z
   .string()
@@ -98,125 +105,151 @@ const eventSchema = z
   })
   .strict();
 
-const componentSchema = z
-  .object({
-    type: typeNameSchema,
-    displayName: textSchema,
-    /** Prefix for generated names such as `Chart1`; defaults to the type. */
-    namePrefix: identifierSchema.optional(),
-    palette: z
-      .object({ category: textSchema.optional(), caption: textSchema.optional() })
-      .strict()
-      .optional(),
-    /** Version 1 packages provide visual components; nonvisual services come later. */
-    visual: z.literal(true),
-    defaultBounds: z
-      .object({ width: z.number().min(1).max(10_000), height: z.number().min(1).max(10_000) })
-      .strict()
-      .optional(),
-    defaultEvent: eventNameSchema.optional(),
-    properties: z.array(propertySchema).max(100),
-    events: z.array(eventSchema).max(50),
-    runtime: z
-      .object({
-        /** Browser ES module that exports the component class. */
-        module: packagePathSchema,
-        export: identifierSchema,
-        /** Declaration file that gives Monaco the typed class and event details. */
-        types: packagePathSchema.optional(),
-      })
-      .strict(),
-  })
-  .strict()
-  .superRefine((component, context) => {
-    const seen = new Set<string>();
-    component.properties.forEach((property, index) => {
-      if (seen.has(property.name))
-        context.addIssue({
-          code: 'custom',
-          path: ['properties', index, 'name'],
-          message: `Property "${property.name}" is declared more than once.`,
-        });
-      seen.add(property.name);
-      if (property.type === 'enum' && !property.options.includes(property.defaultValue))
-        context.addIssue({
-          code: 'custom',
-          path: ['properties', index, 'defaultValue'],
-          message: 'The default value must be one of the options.',
-        });
-      if (property.type === 'number') {
-        const { min, max, defaultValue, integer } = property;
-        if (
-          (min !== undefined && defaultValue < min) ||
-          (max !== undefined && defaultValue > max) ||
-          (integer === true && !Number.isInteger(defaultValue)) ||
-          (min !== undefined && max !== undefined && max < min)
-        )
+const componentSchema = (readSnapshot: boolean) =>
+  z
+    .object({
+      type: typeNameSchema,
+      displayName: textSchema,
+      /** Prefix for generated names such as `Chart1`; defaults to the type. */
+      namePrefix: identifierSchema.optional(),
+      palette: z
+        .object({ category: textSchema.optional(), caption: textSchema.optional() })
+        .strict()
+        .optional(),
+      /** Only visual components own an element in the generated application. */
+      visual: z.boolean(),
+      defaultBounds: z
+        .object({ width: z.number().min(1).max(10_000), height: z.number().min(1).max(10_000) })
+        .strict()
+        .optional(),
+      defaultEvent: eventNameSchema.optional(),
+      properties: z.array(propertySchema).max(100),
+      events: z.array(eventSchema).max(50),
+      runtime: z
+        .object({
+          /** Browser ES module that exports the component class. */
+          module: packagePathSchema,
+          export: identifierSchema,
+          /** Declaration file that gives Monaco the typed class and event details. */
+          types: packagePathSchema.optional(),
+        })
+        .strict(),
+    })
+    .strict()
+    .superRefine((component, context) => {
+      const seen = new Set<string>();
+      component.properties.forEach((property, index) => {
+        if (seen.has(property.name))
+          context.addIssue({
+            code: 'custom',
+            path: ['properties', index, 'name'],
+            message: `Property "${property.name}" is declared more than once.`,
+          });
+        seen.add(property.name);
+        if (property.type === 'enum' && !property.options.includes(property.defaultValue))
           context.addIssue({
             code: 'custom',
             path: ['properties', index, 'defaultValue'],
-            message: 'The default value must respect the declared range.',
+            message: 'The default value must be one of the options.',
           });
-      }
-      if (property.type === 'string') {
-        let valid: boolean;
-        try {
-          valid =
-            (property.pattern === undefined ||
-              new RegExp(property.pattern, 'u').test(property.defaultValue)) &&
-            (property.maxLength === undefined ||
-              property.defaultValue.length <= property.maxLength);
-        } catch {
-          valid = false;
+        if (property.type === 'number') {
+          const { min, max, defaultValue, integer } = property;
+          if (
+            (min !== undefined && defaultValue < min) ||
+            (max !== undefined && defaultValue > max) ||
+            (integer === true && !Number.isInteger(defaultValue)) ||
+            (min !== undefined && max !== undefined && max < min)
+          )
+            context.addIssue({
+              code: 'custom',
+              path: ['properties', index, 'defaultValue'],
+              message: 'The default value must respect the declared range.',
+            });
         }
-        if (!valid)
+        if (property.type === 'string') {
+          let matches: ((value: string) => boolean) | undefined;
+          try {
+            if (property.pattern !== undefined) matches = compileComponentPattern(property.pattern);
+          } catch {
+            if (!readSnapshot)
+              context.addIssue({
+                code: 'custom',
+                path: ['properties', index, 'pattern'],
+                message: 'Use literals, character classes, anchors and simple quantifiers.',
+              });
+          }
+          if (
+            (property.maxLength !== undefined &&
+              property.defaultValue.length > property.maxLength) ||
+            (matches && !matches(property.defaultValue))
+          )
+            context.addIssue({
+              code: 'custom',
+              path: ['properties', index, 'defaultValue'],
+              message: 'The default value must match the declared pattern and length.',
+            });
+        }
+      });
+      const events = new Set<string>();
+      component.events.forEach((event, index) => {
+        if (events.has(event.name))
           context.addIssue({
             code: 'custom',
-            path: ['properties', index, 'defaultValue'],
-            message: 'The default value must match the declared pattern and length.',
+            path: ['events', index, 'name'],
+            message: `Event "${event.name}" is declared more than once.`,
           });
-      }
-    });
-    const events = new Set<string>();
-    component.events.forEach((event, index) => {
-      if (events.has(event.name))
-        context.addIssue({
-          code: 'custom',
-          path: ['events', index, 'name'],
-          message: `Event "${event.name}" is declared more than once.`,
-        });
-      events.add(event.name);
-    });
-    if (component.defaultEvent !== undefined && !events.has(component.defaultEvent))
-      context.addIssue({
-        code: 'custom',
-        path: ['defaultEvent'],
-        message: 'The default event must be declared in events.',
+        events.add(event.name);
       });
-  });
-
-export const ComponentPackageManifestSchema = z
-  .object({
-    schemaVersion: z.literal(COMPONENT_PACKAGE_MANIFEST_VERSION),
-    components: z.array(componentSchema).min(1).max(50),
-  })
-  .strict()
-  .superRefine((manifest, context) => {
-    const types = new Set<string>();
-    manifest.components.forEach((component, index) => {
-      if (types.has(component.type))
+      if (component.defaultEvent !== undefined && !events.has(component.defaultEvent))
         context.addIssue({
           code: 'custom',
-          path: ['components', index, 'type'],
-          message: `Component type "${component.type}" is declared more than once.`,
+          path: ['defaultEvent'],
+          message: 'The default event must be declared in events.',
         });
-      types.add(component.type);
     });
-  });
 
+const manifestSchema = (readSnapshot: boolean) =>
+  z
+    .object({
+      schemaVersion: z.literal(COMPONENT_PACKAGE_MANIFEST_VERSION),
+      /** Initial v1 packages omitted this field. Preserve their serialized manifests. */
+      apiVersion: z.literal(SUPPORTED_COMPONENT_PACKAGE_API_VERSIONS).optional(),
+      components: z.array(componentSchema(readSnapshot)).min(1).max(50),
+    })
+    .strict()
+    .superRefine((manifest, context) => {
+      const types = new Set<string>();
+      manifest.components.forEach((component, index) => {
+        if (types.has(component.type))
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index, 'type'],
+            message: `Component type "${component.type}" is declared more than once.`,
+          });
+        types.add(component.type);
+      });
+    });
+
+export const ComponentPackageManifestSchema = manifestSchema(false);
+/** Read pre-hash project snapshots so an incompatible extension can be replaced in the IDE. */
+export const StoredComponentPackageManifestSchema = manifestSchema(true);
 export type ComponentPackageManifest = z.infer<typeof ComponentPackageManifestSchema>;
 export type ComponentPackageComponent = ComponentPackageManifest['components'][number];
 export type ComponentPackageProperty = ComponentPackageComponent['properties'][number];
+
+export function hasUnsupportedComponentPattern(manifest: ComponentPackageManifest): boolean {
+  for (const component of manifest.components) {
+    for (const property of component.properties) {
+      if (property.type !== 'string' || property.pattern === undefined) continue;
+      try {
+        compileComponentPattern(property.pattern);
+      } catch {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** Parses untrusted manifest JSON; the error lists every problem with its path. */
 export function parseComponentPackageManifest(

@@ -1,4 +1,4 @@
-import type { WebRadProject } from '@webrad/project-model';
+import type { GitHubExtensionPublisher, WebRadProject } from '@webrad/project-model';
 import type { SaveProjectRequest } from './contracts';
 
 export interface PackageProjectRequest {
@@ -11,6 +11,12 @@ export interface InstalledPackage {
   readonly installedVersion: string | null;
   readonly description?: string;
   readonly latestVersion?: string;
+  readonly local?: boolean;
+  readonly extension?: ExtensionPackage;
+  readonly extensionUpdate?: boolean;
+  readonly extensionUpdateError?: string;
+  readonly extensionIssue?: string;
+  readonly extensionRequiresUpdate?: boolean;
 }
 export interface PackageToolchain {
   readonly available: boolean;
@@ -19,6 +25,7 @@ export interface PackageToolchain {
   readonly message?: string;
 }
 export interface PackageStatus {
+  readonly rollback?: { readonly name: string; readonly version: string };
   readonly dependencies: readonly InstalledPackage[];
   readonly toolchain: PackageToolchain;
   readonly revision: string;
@@ -28,6 +35,9 @@ export interface PackageOperationRequest extends SaveProjectRequest {
   readonly action: 'install' | 'update' | 'remove' | 'restore';
   readonly name?: string;
   readonly version?: string;
+  readonly extension?: boolean;
+  readonly localToken?: string;
+  readonly rollback?: boolean;
 }
 export type PackageAction = PackageOperationRequest['action'];
 export interface PackageOperationResult {
@@ -60,6 +70,50 @@ export interface PackageSearchResult {
   readonly total: number;
   readonly offset: number;
 }
+export interface ExtensionSearchRequest {
+  readonly requestId: string;
+  readonly query?: string;
+  readonly offset?: number;
+}
+export interface ExtensionComponent {
+  readonly type: string;
+  readonly displayName: string;
+  readonly visual: boolean;
+  readonly properties: readonly {
+    readonly name: string;
+    readonly type: string;
+    readonly description?: string;
+  }[];
+  readonly events: readonly {
+    readonly name: string;
+    readonly description?: string;
+  }[];
+}
+export interface ExtensionRelease {
+  readonly version: string;
+  readonly description: string;
+  readonly author: string;
+  readonly verified: boolean;
+  readonly official?: boolean;
+  readonly publisher?: GitHubExtensionPublisher;
+  readonly license?: string;
+  readonly apiVersion: number;
+  readonly components: readonly ExtensionComponent[];
+}
+export interface ExtensionPackage extends ExtensionRelease {
+  readonly name: string;
+  readonly releases: readonly ExtensionRelease[];
+  /** Only a bounded window of npm releases could be inspected. */
+  readonly partialHistory?: boolean;
+}
+export interface LocalExtension extends ExtensionPackage {
+  readonly token: string;
+}
+export interface ExtensionSearchResult {
+  readonly extensions: readonly ExtensionPackage[];
+  readonly nextOffset: number | null;
+  readonly failed: number;
+}
 export interface PackageTypesRequest extends PackageProjectRequest {
   readonly imports: readonly string[];
 }
@@ -70,9 +124,13 @@ export interface PackageTypesSnapshot {
   readonly warnings: readonly string[];
 }
 export interface PackagesBridge {
-  status(request: PackageProjectRequest): Promise<PackageStatus>;
+  status(
+    request: PackageProjectRequest & { readonly checkUpdates?: boolean },
+  ): Promise<PackageStatus>;
   run(request: PackageOperationRequest): Promise<PackageOperationResult>;
   search(request: PackageSearchRequest): Promise<PackageSearchResult>;
+  extensions(request: ExtensionSearchRequest): Promise<ExtensionSearchResult>;
+  chooseExtension(): Promise<LocalExtension | null>;
   cancel(requestId: string): Promise<void>;
   types(request: PackageTypesRequest): Promise<PackageTypesSnapshot>;
   subscribe(listener: (progress: PackageProgress) => void): () => void;

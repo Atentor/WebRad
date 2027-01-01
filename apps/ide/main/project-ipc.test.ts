@@ -5,6 +5,7 @@ import { createProject } from '@webrad/project-model';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectSession, SaveProjectRequest } from '../shared/contracts';
+import { projectSourceRevision } from './package-baseline';
 import type * as ProjectFiles from './project-files';
 
 const mocks = vi.hoisted(() => ({
@@ -263,6 +264,7 @@ describe('deploy IPC', () => {
           settings: expect.objectContaining({ environment: 'development' }),
         }),
       }),
+      { preservePackages: true },
     );
     const events = webContents.send.mock.calls
       .filter(([channel]) => channel === 'webrad:deploy:progress')
@@ -328,6 +330,7 @@ describe('deploy IPC', () => {
           }),
         }),
       }),
+      { preservePackages: true },
     );
     await expect(fs.stat(path.join(output, 'index.html'))).rejects.toMatchObject({
       code: 'ENOENT',
@@ -406,10 +409,14 @@ describe('last project IPC', () => {
     mocks.saveProjectFiles.mockResolvedValue(restored);
     await register(path.join(os.tmpdir(), 'webrad-ipc-preferences'));
 
-    await expect(invoke('webrad:project:restore')).resolves.toBe(restored);
-    await expect(invoke('webrad:project:save', event, saveRequest(restored))).resolves.toBe(
-      restored,
-    );
+    await expect(invoke('webrad:project:restore')).resolves.toEqual({
+      ...restored,
+      sourceRevision: projectSourceRevision(restored),
+    });
+    await expect(invoke('webrad:project:save', event, saveRequest(restored))).resolves.toEqual({
+      ...restored,
+      sourceRevision: projectSourceRevision(restored),
+    });
     expect(mocks.remember).toHaveBeenCalledWith(restored.projectFilePath);
     expect(mocks.chooseDirectory).not.toHaveBeenCalled();
   });
@@ -557,7 +564,10 @@ describe('project selection ordering', () => {
     await expect(invoke('webrad:project:save', event, saveRequest(previous))).rejects.toThrow(
       'outside an opened project',
     );
-    await expect(invoke('webrad:project:save', event, saveRequest(latest))).resolves.toBe(latest);
+    await expect(invoke('webrad:project:save', event, saveRequest(latest))).resolves.toEqual({
+      ...latest,
+      sourceRevision: projectSourceRevision(latest),
+    });
 
     expect(mocks.remember.mock.calls).toEqual([[latest.projectFilePath], [latest.projectFilePath]]);
   });
@@ -582,7 +592,10 @@ describe('project selection ordering', () => {
     const firstOpening = invoke('webrad:project:open');
     await vi.waitFor(() => expect(mocks.loadProjectFiles).toHaveBeenCalledTimes(1));
 
-    await expect(invoke('webrad:project:open')).resolves.toBe(latest);
+    await expect(invoke('webrad:project:open')).resolves.toEqual({
+      ...latest,
+      sourceRevision: projectSourceRevision(latest),
+    });
     finishFirstOpen(previous);
     await expect(firstOpening).resolves.toBeNull();
 

@@ -55,6 +55,9 @@ function setup() {
     save: vi.fn(async () => session),
     saveAs: vi.fn(async () => session),
     replaceProject: vi.fn(update),
+    acceptSavedPackages: vi.fn((packages: WebRadProject['packages']) =>
+      update({ ...session.project, packages }),
+    ),
   } as unknown as ProjectController;
   let listener: ((event: PackageProgress) => void) | undefined;
   const operation = deferred<PackageOperationResult>();
@@ -62,6 +65,8 @@ function setup() {
     status: vi.fn(async () => emptyStatus),
     run: vi.fn<PackagesBridge['run']>(() => operation.promise),
     search: vi.fn<PackagesBridge['search']>(),
+    extensions: vi.fn<PackagesBridge['extensions']>(),
+    chooseExtension: vi.fn<PackagesBridge['chooseExtension']>(),
     types: vi.fn<PackagesBridge['types']>(),
     cancel: vi.fn<PackagesBridge['cancel']>(async () => undefined),
     subscribe: vi.fn((next: (event: PackageProgress) => void) => {
@@ -147,6 +152,7 @@ describe('Project package controller', () => {
     await running;
     expect(context.bridge.cancel).toHaveBeenCalledWith(requestId);
     expect(context.project.replaceProject).not.toHaveBeenCalled();
+    expect(context.project.acceptSavedPackages).not.toHaveBeenCalled();
     expect(context.project.getSnapshot().project?.packages).toBeUndefined();
   });
 

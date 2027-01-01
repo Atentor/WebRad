@@ -493,7 +493,10 @@ describe('project files', () => {
     const initial = await createProjectFiles(path.join(parent, 'Project1'), 'Project1');
     const page = initial.project.pages[0]!;
     const changed = updatePage(initial.project, page.id, { caption: 'Changed caption' });
-    await fs.appendFile(path.join(initial.rootPath, 'pages', 'index.generated.ts'), '\n// Stale.\n');
+    await fs.appendFile(
+      path.join(initial.rootPath, 'pages', 'index.generated.ts'),
+      '\n// Stale.\n',
+    );
     const rename = fs.rename.bind(fs);
     let injectedFailure = false;
     const renameSpy = vi.spyOn(fs, 'rename').mockImplementation(async (source, destination) => {

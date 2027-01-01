@@ -181,7 +181,10 @@ export function ProjectPackagesFolder({
                 <button
                   type="button"
                   role="menuitem"
-                  disabled={disabled}
+                  disabled={
+                    disabled ||
+                    dependencies.some((item) => item.name === contextMenu.name && item.local)
+                  }
                   onClick={() => {
                     closeMenu();
                     onRun?.('update', contextMenu.name);

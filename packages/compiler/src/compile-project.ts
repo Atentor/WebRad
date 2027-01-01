@@ -5,6 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 import {
+  componentPackageSpecifier,
   createProjectComponentRegistry,
   getComponentInternalProperties,
   type ComponentPropertyDefinition,
@@ -39,7 +40,7 @@ import {
   type ProjectGraphQLOperation,
 } from '@webrad/project-model';
 import type { BuildFailure } from 'esbuild';
-import { repeatingGroupForComponent } from '@webrad/language';
+import { collectExternalPackageImports, repeatingGroupForComponent } from '@webrad/language';
 
 import { bundleSources } from './bundle.js';
 import { fromEsbuildMessage } from './diagnostics.js';
@@ -52,7 +53,7 @@ import { assistantEventCheckSources } from './assistant-event-checks.js';
 import { selectApplicationSources, selectedComponentTypes } from './runtime-selection.js';
 import { selectProjectAssets } from './asset-selection.js';
 import { createPwaOutput, createPwaRetirementWorker } from './pwa.js';
-import { resolveComponentPackagePaths } from './package-resolution.js';
+import { resolveComponentPackagePaths, type ComponentPackagePaths } from './package-resolution.js';
 import type {
   CompileDiagnostic,
   CheckProjectTypesOptions,
@@ -100,8 +101,11 @@ function validateGraphQLListSource(
 function validateRegistry(
   project: WebRadProject,
   registry: ComponentRegistry,
+  packagePaths: ComponentPackagePaths,
+  userSources: Readonly<Record<string, string>>,
 ): readonly CompileDiagnostic[] {
   const diagnostics: CompileDiagnostic[] = [];
+  const missingPackages = new Set<string>();
   const graphQLOperationIds = new Set(project.settings.graphQLOperations?.map(({ id }) => id));
   const graphQLEndpoints = new Set(
     project.settings.graphQLOperations?.map(({ database, runtime }) =>
@@ -135,6 +139,19 @@ function validateRegistry(
           path: [...path, 'components', componentIndex, 'type'],
         });
         continue;
+      }
+      const { origin } = definition;
+      if (origin && !missingPackages.has(origin.package)) {
+        const specifier = componentPackageSpecifier(component.type);
+        if (!packagePaths.modules.has(specifier) || !packagePaths.declarations.has(specifier)) {
+          missingPackages.add(origin.package);
+          diagnostics.push({
+            category: 'error',
+            source: 'registry',
+            message: `${document.name}.${component.name} requires ${origin.package}@${origin.version}. Open Extensions to restore the project’s saved version.`,
+            path: [...path, 'components', componentIndex, 'type'],
+          });
+        }
       }
       if (!definition.canHaveChildren && component.children.length > 0) {
         diagnostics.push({
@@ -798,6 +815,35 @@ function validateRegistry(
       }
     }
   }
+  // A Unit can import an extension directly without placing it on any document.
+  // Block those imports too, but keep unused missing extensions recoverable on open.
+  const unresolved = Object.entries(project.packages?.components ?? {}).filter(
+    ([name, { manifest }]) =>
+      !missingPackages.has(name) &&
+      manifest.components.some(
+        ({ type }) => !packagePaths.modules.has(componentPackageSpecifier(type)),
+      ),
+  );
+  if (unresolved.length > 0) {
+    const imports = collectExternalPackageImports(userSources);
+    for (const [name, { version, manifest }] of unresolved) {
+      const aliases = new Set(
+        manifest.components.map(({ type }) => componentPackageSpecifier(type)),
+      );
+      if (
+        imports.some((id) => {
+          const specifier = id.toLowerCase();
+          return specifier === name || specifier.startsWith(name + '/') || aliases.has(id);
+        })
+      )
+        diagnostics.push({
+          category: 'error',
+          source: 'registry',
+          message: `An import requires ${name}@${version}. Open Extensions to restore the project’s saved version.`,
+          path: ['packages', 'components', name],
+        });
+    }
+  }
   for (const [styleIndex, style] of project.styles.entries()) {
     const definition = registry.get(style.componentType);
     if (definition === undefined) {
@@ -1000,7 +1046,12 @@ export function checkProjectTypes(
   } catch (error) {
     return failedResult('', [{ category: 'error', source: 'registry', message: String(error) }]);
   }
-  const diagnostics = [...validateRegistry(project, registry)];
+  const componentPaths = resolveComponentPackagePaths(
+    registry,
+    options.packageRoot,
+    project.packages?.components,
+  );
+  const diagnostics = [...validateRegistry(project, registry, componentPaths, options.userSources)];
   if (hasErrors(diagnostics)) return failedResult('', diagnostics);
   const graph = createVirtualSourceGraph(project, options.userSources, registry, '');
   const eventChecks = assistantEventCheckSources(
@@ -1020,7 +1071,7 @@ export function checkProjectTypes(
         names,
       ]),
     ),
-    resolveComponentPackagePaths(registry, options.packageRoot).declarations,
+    componentPaths.declarations,
   );
   diagnostics.push(
     ...graph.diagnostics,
@@ -1105,7 +1156,17 @@ export async function compileProject(
       { category: 'error', source: 'registry', message: String(error) },
     ]);
   }
-  const registryDiagnostics = validateRegistry(project, registry);
+  const componentPaths = resolveComponentPackagePaths(
+    registry,
+    options.packageRoot,
+    project.packages?.components,
+  );
+  const registryDiagnostics = validateRegistry(
+    project,
+    registry,
+    componentPaths,
+    options.userSources,
+  );
   if (hasErrors(registryDiagnostics)) return failedResult(outputDirectory, registryDiagnostics);
 
   options.onProgress?.('selection');
@@ -1162,7 +1223,6 @@ export async function compileProject(
     ]);
   }
   options.onProgress?.('typecheck');
-  const componentPaths = resolveComponentPackagePaths(registry, options.packageRoot);
   const checked = typecheckSources(
     graph.sources,
     graph.componentScopes,

@@ -13,6 +13,43 @@ incrementing or publishing. The local Windows installer is
 only in its temporary checkout and stages the official Setup as
 `WebRad-<version>-win32-<architecture>-Setup.exe`.
 
+## Release notes and version suggestions
+
+WebRAD `v1.0.0` is the first stable release after beta. Its launch introduction
+and selected highlights live in [the 1.0.0 announcement](release-notes/v1.0.0.md).
+Use a file named `docs/release-notes/<tag>.md` to add an editorial introduction
+to any future release. The changelog is generated independently from Git history.
+
+```sh
+npm run --silent release:version
+npm run --silent release:notes -- v1.0.0
+```
+
+Both commands read local Git history. The suggestion is `v1.0.0` during beta.
+After `1.0.0`, a breaking-change marker suggests a major increment, features
+suggest a minor increment, and other changes suggest a patch. The notes command
+uses the requested local tag when it exists and uses `HEAD` for a proposed tag.
+Run it without a tag to use the suggested version. To select a known published
+baseline for a local draft, pass it as the second positional argument after the
+target tag. The draft omits installer signing status until the artifacts exist.
+
+At publication, the workflow reads the exact verified tag and uses the highest
+earlier published stable tag on its history. Notes group changes from both
+direct commits and merged branches. Generic commit subjects include context
+from the affected project areas. The comparison link includes the full history.
+The notes also record installer availability, macOS signing status, and checksums.
+Retrying publication of an existing draft preserves its notes. Version suggestions
+and local drafts do not create tags or change `package.json`.
+
+The publishing run generates one Markdown bundle for the verified tag before
+packaging. Every installer embeds that bundle for offline reading and the GitHub
+draft uses the same content with installation notices determined at publication.
+On the first launch of a bundled version, WebRAD opens a **Release Notes** tab and
+records that version in the application profile after showing it. The tab stays
+separate from the project and can be reopened through **Help → Release Notes**.
+This also covers profiles created before release notes were introduced and fresh
+installations. Development builds expose the 1.0 announcement through Help.
+
 ## GitHub setup
 
 Keep the repository public with Actions enabled. Source archives and installers
@@ -140,7 +177,7 @@ publication script's subprocess output.
 - Public metadata is checked about 15 seconds after startup and every six hours.
   **Help → Check for Updates...** checks immediately without downloading, including
   with no project open.
-- **Update** appears beside Beta only after confirming a newer release. Clicking
+- **Update** appears only after confirming a newer release. Clicking
   downloads; the label stays Update, with tooltip progress and duplicate actions
   blocked. Before installation, the IDE saves the latest project edits. Unsaved
   changes in any window block restart; save failure leaves the update retryable.

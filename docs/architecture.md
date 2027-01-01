@@ -248,6 +248,23 @@ mutations. Only a discovered external Node executable and NPM CLI are spawned,
 with an argument array, no shell, redacted logs and disabled lifecycle scripts.
 Project application code receives none of these APIs.
 
+The package controller supplies the last saved document revision when saving
+before a dependency change. The main process compares the canonical model and
+authored sources, the saved package graph and its npm files. A per-root lock
+serializes operations. npm prepares a full dependency tree under a temporary
+project directory. A separate compiler process checks proposed extension
+updates against the same user sources and compares errors with the active tree.
+Activation rechecks the disk state, switches directories by rename and commits
+the manifest, generated sources and npm files. Failed activation attempts to
+restore the previous tree and retains the backup if that recovery fails.
+The renderer merges the committed packages into the current model. Any edits
+made while npm was running remain unsaved and visible in the editor.
+
+The main process keeps one prior graph per project window. A revert request
+names a package and version. It can use only the saved graph for that window,
+root and project ID with an unchanged current graph and publisher. A successful
+revert consumes the snapshot. Switching projects or closing the window clears it.
+
 `CompileProjectOptions.packageRoot` supplies the authorized project root to the
 existing compiler utility process. TypeScript and esbuild resolve external
 packages only under its `node_modules`; internal virtual modules retain their
@@ -262,6 +279,54 @@ isolated virtual `node_modules` filesystem and delegates module resolution to
 TypeScript. Package metadata is never parsed as authored TypeScript. No second
 completion engine, renderer filesystem access or runtime Node bridge is added.
 See [Packages / NPM](packages.md).
+
+### Component extensions
+
+The store consumes public npm metadata and selected local archives through the
+typed packages bridge. Only the main process holds the selected archive bytes.
+The renderer requests installation with an opaque window-bound token. An
+installed local archive becomes part of the versioned project for restoration.
+Reopening checks local files against the saved component definitions before
+offering a locked restore. Update discovery runs when the user opens the store.
+
+The store, Monaco and browser compiler share the installed-file inspector from
+`@webrad/compiler/component-packages`. New snapshots pin the package metadata,
+manifest, declared browser modules and types by SHA-256. Monaco checks the bytes
+before reusing cached declarations and excludes only invalid extensions. Builds
+report affected component instances and direct imports. The saved metadata
+remains available to the Designer during recovery.
+
+`webrad.kind` currently accepts `components`. The original manifest path implies
+the same kind. The manifest schema describes the stored data and the extension
+API version identifies the runtime contract. Neither depends on the IDE build
+number. Keep support for older APIs when evolving the registry, declaration
+generator and compiler. Each page or reusable placement owns its nonvisual
+instances and disposes them when released. Third-party IDE activation would
+require a separate kind and an explicit capability contract.
+
+The authoring bridge scopes each editor to a user-selected folder and a fixed
+set of files. The compiler utility process checks the TypeScript sources and
+the generated manifest contract against the bundled SDK. The example runs in
+a separate browser session without a preload bridge. Export produces an npm
+archive, and installation is a separate project operation. See
+[Component packages](component-packages.md) and [Authoring](extension-authoring.md).
+
+The same narrow authoring bridge supports GitHub App device authorization.
+Only the main process holds user access tokens and constructs GitHub requests.
+It resolves the signed-in account and the app installation against immutable
+personal repository IDs. Linked folders require a matching owner, repository
+and npm name. Sync uses an expected Git head and a single commit of the fixed
+source files. A native confirmation precedes each remote write operation.
+An authorized owner can repair a linked local copy when the remote files are
+malformed. Opening a remote copy, syncing or publishing requires valid content.
+
+For releases, the main process checks the npm binding, compares the installed
+workflow to its bundled template and dispatches a commit and archive digest.
+GitHub Actions authenticates to npm with Trusted Publishing. The renderer never
+receives a publishing credential. The extension catalog stays public and
+independent of the author's sign-in. Project metadata pins the declared
+publisher for future version changes. Badges require independent review of
+the registry scope, exact package and GitHub user and repository identities.
 
 Monaco syntax setup precedes model creation in both the project workspace and
 package-definition viewer. Project synchronization can run before the React
@@ -549,7 +614,7 @@ require the native menu to be absent in Preview and restored after Stop.
 
 ## Designer model
 
-The IDE workspace has an activity rail, a Builder/Responsive sidebar, a central canvas, and a full-height Inspector directly below the window title bar. Project Explorer opens documents. Design and Code switch the central authoring view and display document dirty indicators. Preview is first in the activity bar, followed by workspace actions including Project Explorer, Styles, Project Settings, RestGo, Codex, and Output. Output starts collapsed and opens below the editor for build diagnostics. The Design canvas fills the available editor area. Application menus and shortcuts provide project, history, build and debugger commands. The former main toolbar is absent.
+The IDE workspace has an activity rail, a Builder/Responsive sidebar, a central canvas, and a full-height Inspector directly below the window title bar. Project Explorer opens documents. Design and Code switch the central authoring view and display document dirty indicators. The upper activity bar contains Preview, Project Explorer, Styles, RestGo and Extensions. The lower group contains the optional update indicator, Codex, Project Settings and Output. Output starts collapsed and opens below the editor for build diagnostics. The Design canvas fills the available editor area. Application menus and shortcuts provide project, history, build and debugger commands. The former main toolbar is absent.
 
 Pages and reusable definitions list **Nonvisual Components** in the left sidebar alongside **Builder** and **Responsive**. Project Explorer opens from the activity bar. The right Inspector keeps **Visual** and **Interaction** available while the list stays open. Search the list by instance name or component type, then press Enter to select the first result. Use Up, Down, Home or End to move the selection. The list stays sorted by instance name. The sliders button selects one component and opens its properties. Double-click runs its registered designer action or opens its default event when available. Switch to Builder to browse the Element Tree.
 

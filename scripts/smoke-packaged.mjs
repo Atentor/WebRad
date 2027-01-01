@@ -156,7 +156,9 @@ function requiredEvidence(smokeVariant) {
         'renderer Packages Debug passed: shared F9 storage,',
         'renderer Packages Web PWA passed',
         'renderer Packages lifecycle passed',
+        'renderer Extension rollback passed:',
         'renderer Component packages passed',
+        'renderer Extension store lifecycle passed:',
       ]
     : updateSmoke
       ? [
@@ -208,6 +210,8 @@ function requiredEvidence(smokeVariant) {
                 'application icon resource passed:',
                 'renderer loaded:',
                 'renderer shell passed',
+                'renderer Extensions navigation passed: activity bar, store, Tools and both templates',
+                'renderer GitHub publisher navigation passed: My Extensions, account and publish controls',
                 'renderer Welcome guidance passed:',
                 'renderer empty Explorer passed:',
                 'renderer Explorer toggle passed:',
@@ -238,6 +242,7 @@ function requiredEvidence(smokeVariant) {
                 'renderer Builder sidebar passed:',
                 'renderer application menu cleanup passed: Component absent',
                 'renderer footer removal passed: full-height workbench',
+                'renderer release notes passed: startup, version acknowledgement, Help and workspace tab',
                 'renderer About WebRAD modal passed',
                 'renderer New Project template chooser passed: blank and Aurora Workspace / all visual components / Default styles / vertical left sidebar / progress bars, rings and circles / visible user profile / Nonvisual and PokeAPI / RestGO account lifecycle / shared AuroraMenu / Aurora, Prism, Flat, WebRAD and YouTube Light/Dark themes / WebRAD square controls / theme-aware previews / visible creation actions / HTML example / Flat white and graphite surfaces, softer blue and 8px cards/buttons / Flat brighter blue hover / centered template buttons / all-theme Roboto 15px normal button text and 22px icons / Prism brighter hover / WebRAD pressed state / scroll-free templates, enlarged theme preview and theme combobox / YouTube rounded controls / Flat CRM swatches, style variants and Overview bindings / Vivid CRM swatches, style variants and Overview bindings',
                 'renderer CRM buttons and icons passed: white Default Button and Icon Soft in both presets',

@@ -55,6 +55,7 @@ function fakeBridge(session: ProjectSession): WebRadBridge {
     codex: createCodexTestBridge(),
     updates: createUpdateTestBridge(),
     packages: createPackageTestBridge(),
+    extensionAuthoring: { execute: vi.fn<WebRadBridge['extensionAuthoring']['execute']>() },
     debugger: createDebugTestBridge(),
     restgoDevelopment: {
       status: vi.fn(),

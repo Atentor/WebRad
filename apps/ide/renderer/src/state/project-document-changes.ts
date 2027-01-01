@@ -89,8 +89,7 @@ export function dirtyDocumentsAfterSourceEdit(
   saved: ProjectDocumentBaseline | null,
   dirtyDocumentIds: ReadonlySet<string>,
 ): ReadonlySet<string> {
-  const document =
-    project === null ? undefined : projectDocuments(project).bySourcePath.get(path);
+  const document = project === null ? undefined : projectDocuments(project).bySourcePath.get(path);
   if (document === undefined) return dirtyDocumentIds;
   const previous =
     saved === null ? undefined : projectDocuments(saved.project).byId.get(document.id);

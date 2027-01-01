@@ -127,6 +127,21 @@
   flex: 1;
 }
 
+.wr-activity-extensions {
+  position: relative;
+}
+
+.wr-activity-extensions > span {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  background: var(--wr-warning);
+  border: 2px solid var(--wr-activity-bg);
+  border-radius: 50%;
+}
+
 .wr-activity-bar .wr-activity-update {
   position: relative;
   flex: none;

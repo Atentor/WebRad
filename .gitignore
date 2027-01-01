@@ -14,6 +14,7 @@ Thumbs.db
 .tmp/
 artifacts/
 release-downloads/
+release-notes-data.json
 
 # Local configuration and credentials; commit only sanitized examples
 .env

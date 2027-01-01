@@ -1,11 +1,13 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
+import type { ProjectPackages } from '@webrad/project-model';
 import {
   componentPackageDeclarationPath,
   componentPackageSpecifier,
   type ComponentRegistry,
 } from '@webrad/component-registry';
+import { inspectInstalledComponentPackage } from './component-packages.js';
 
 export interface ComponentPackagePaths {
   readonly modules: ReadonlyMap<string, string>;
@@ -15,45 +17,49 @@ export interface ComponentPackagePaths {
 export function resolveComponentPackagePaths(
   registry: ComponentRegistry,
   root?: string,
+  snapshots?: ProjectPackages['components'],
 ): ComponentPackagePaths {
   const modules = new Map<string, string>();
   const declarations = new Map<string, string>();
   const boundary = createPackageBoundary(root);
   if (boundary.root === undefined) return { modules, declarations };
-  for (const { type, origin, packageRuntime } of registry.list()) {
-    if (origin === undefined || packageRuntime === undefined) continue;
-    const packageRoot = path.join(boundary.root, 'node_modules', origin.package);
-    const metadataFile = path.join(packageRoot, 'package.json');
-    if (!boundary.contains(metadataFile)) continue;
-    let realPackageRoot: string;
+  // A package can provide several types. Resolve all of them from one verified snapshot.
+  const inspected = new Set<string>();
+  for (const { origin } of registry.list()) {
+    if (!origin || inspected.has(origin.package)) continue;
+    inspected.add(origin.package);
     try {
-      realPackageRoot = realpathSync(packageRoot);
-      if (!isWithinDirectory(realPackageRoot, realpathSync(metadataFile))) continue;
-      const metadata: unknown = JSON.parse(
-        readFileSync(metadataFile, 'utf8').replace(/^\uFEFF/u, ''),
+      const { version, manifest } = inspectInstalledComponentPackage(
+        boundary.root,
+        origin.package,
+        snapshots?.[origin.package],
       );
-      if (
-        typeof metadata !== 'object' ||
-        metadata === null ||
-        Reflect.get(metadata, 'name') !== origin.package ||
-        Reflect.get(metadata, 'version') !== origin.version
-      )
-        continue;
-    } catch {
-      continue;
-    }
-    const specifier = componentPackageSpecifier(type);
-    for (const [map, relative] of [
-      [modules, packageRuntime.module],
-      [declarations, componentPackageDeclarationPath(packageRuntime)],
-    ] as const) {
-      const file = path.join(packageRoot, relative);
-      if (!boundary.contains(file)) continue;
-      try {
-        if (isWithinDirectory(realPackageRoot, realpathSync(file))) map.set(specifier, file);
-      } catch {
-        // A file removed during package restoration is unresolved for this build.
+      if (version !== origin.version) continue;
+      const directory = path.join(boundary.root, 'node_modules', origin.package);
+      for (const component of manifest.components) {
+        const definition = registry.get(component.type);
+        const runtime = definition?.packageRuntime;
+        if (
+          !definition?.origin ||
+          !runtime ||
+          definition.origin.package !== origin.package ||
+          definition.origin.version !== version ||
+          definition.visual !== component.visual ||
+          runtime.module !== component.runtime.module ||
+          runtime.export !== component.runtime.export ||
+          componentPackageDeclarationPath(runtime) !==
+            componentPackageDeclarationPath(component.runtime)
+        )
+          continue;
+        const specifier = componentPackageSpecifier(component.type);
+        const module = path.join(directory, runtime.module);
+        const declaration = path.join(directory, componentPackageDeclarationPath(runtime));
+        if (!boundary.contains(module) || !boundary.contains(declaration)) continue;
+        modules.set(specifier, module);
+        declarations.set(specifier, declaration);
       }
+    } catch {
+      // Leave both paths unresolved. The compiler reports affected instances and imports.
     }
   }
   return { modules, declarations };

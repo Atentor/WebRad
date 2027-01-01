@@ -1,5 +1,6 @@
 import { checkProjectTypes, compileProject, compileTailwindStyles } from '@webrad/compiler';
 import type { CompilerProcessRequest, CompilerProcessResponse } from './compiler-process-contracts';
+import { compileExtensionSources } from './extension-authoring-compiler';
 
 const parent = process.parentPort;
 if (!parent) throw new Error('The compiler process requires its owned parent port.');
@@ -12,6 +13,10 @@ parent.on('message', (event: Electron.MessageEvent) => {
   const request = event.data as CompilerProcessRequest;
   queue = queue.then(async () => {
     try {
+      if (request.kind === 'extension') {
+        send({ kind: 'result', id: request.id, value: compileExtensionSources(request) });
+        return;
+      }
       const value =
         request.kind === 'styles'
           ? await compileTailwindStyles(request.styles)

@@ -1,10 +1,15 @@
 import type {
   PackageAction,
+  PackageOperationRequest,
   PackageProgress,
   PackageStatus,
   PackagesBridge,
 } from '../../../shared/package-contracts';
 import type { ProjectController } from './project-controller';
+
+export type ExtensionOperation = Pick<PackageOperationRequest, 'localToken' | 'rollback'> & {
+  readonly extension: true;
+};
 
 export interface PackageControllerSnapshot {
   readonly open: boolean;
@@ -33,6 +38,7 @@ export class PackageController {
   readonly #project: ProjectController;
   readonly #bridge: PackagesBridge;
   readonly #context: string;
+  readonly #sessionRevision: number;
   readonly #listeners = new Set<() => void>();
   #snapshot = INITIAL;
   #activeRequest: string | null = null;
@@ -40,10 +46,16 @@ export class PackageController {
   #statusRevision = 0;
   #active = false;
 
-  constructor(project: ProjectController, bridge: PackagesBridge, context: string) {
+  constructor(
+    project: ProjectController,
+    bridge: PackagesBridge,
+    context: string,
+    sessionRevision = project.sessionRevision,
+  ) {
     this.#project = project;
     this.#bridge = bridge;
     this.#context = context;
+    this.#sessionRevision = sessionRevision;
   }
 
   readonly getSnapshot = (): PackageControllerSnapshot => this.#snapshot;
@@ -61,7 +73,7 @@ export class PackageController {
         logs: [...this.#snapshot.logs, progress.message].slice(-1500),
       });
     });
-    void this.refresh();
+    void this.refresh(false);
     return () => {
       this.#active = false;
       this.#statusRevision += 1;
@@ -72,19 +84,28 @@ export class PackageController {
     };
   }
 
-  readonly refresh = async (): Promise<void> => {
+  readonly refresh = async (checkUpdates = true): Promise<void> => {
     const current = this.#project.getSnapshot();
-    if (!current.rootPath || !current.project || !this.#bridge || !this.#isCurrent()) return;
+    if (
+      this.#activeRequest ||
+      !current.rootPath ||
+      !current.project ||
+      !this.#bridge ||
+      !this.#isCurrent()
+    )
+      return;
     const revision = ++this.#statusRevision;
-    this.#publish({ refreshing: true });
+    this.#publish({ refreshing: true, error: null });
     try {
       const status = await this.#bridge.status({
         rootPath: current.rootPath,
         projectId: current.project.id,
+        checkUpdates,
       });
       if (revision === this.#statusRevision) this.#publish({ status });
     } catch (failure) {
-      if (revision === this.#statusRevision) this.#publish({ error: this.#error(failure) });
+      if (revision === this.#statusRevision)
+        this.#publish({ status: null, error: this.#error(failure) });
     } finally {
       if (revision === this.#statusRevision) this.#publish({ refreshing: false });
     }
@@ -100,18 +121,28 @@ export class PackageController {
     if (!this.#activeRequest) this.#publish({ open: false });
   };
 
-  readonly run = async (action: PackageAction, name?: string, version?: string): Promise<void> => {
+  readonly run = async (
+    action: PackageAction,
+    name?: string,
+    version?: string,
+    source?: ExtensionOperation,
+  ): Promise<void> => {
     if (this.#activeRequest || !this.#bridge || !this.#isCurrent()) return;
     const initial = this.#project.getSnapshot();
     if (!initial.project) return;
-    if (!window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true })))
+    if (!window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true }))) {
+      this.#publish({
+        error: 'Finish editing the pending fields before changing project packages.',
+      });
       return;
+    }
+    let refreshUpdates = false;
     const requestId = crypto.randomUUID();
     this.#activeRequest = requestId;
     this.#cancelRequested = false;
     this.#statusRevision += 1;
     this.#publish({
-      open: true,
+      open: !source,
       selectedName: name ?? this.#snapshot.selectedName,
       busy: true,
       refreshing: false,
@@ -120,7 +151,9 @@ export class PackageController {
       message: 'Preparing package operation...',
     });
     try {
-      const saved = initial.rootPath ? await this.#project.save() : await this.#project.saveAs();
+      const saved = initial.rootPath
+        ? await this.#project.save('packages')
+        : await this.#project.saveAs();
       if (!saved) throw new Error('Save the project before managing its packages.');
       if (!this.#isCurrent()) return;
       if (this.#cancelRequested) {
@@ -135,6 +168,7 @@ export class PackageController {
         action,
         name,
         version,
+        ...(source && (action === 'install' || action === 'update') ? source : {}),
         rootPath: current.rootPath,
         project: current.project,
         userSources: { ...current.userSources },
@@ -142,27 +176,26 @@ export class PackageController {
       if (!this.#isCurrent() || this.#activeRequest !== requestId) return;
       this.#publish({ status: result.state });
       const latest = this.#project.getSnapshot();
-      if (result.success && latest.project?.id === initial.project.id) {
-        this.#project.replaceProject({ ...latest.project, packages: result.project.packages });
-        await this.#project.save();
-      }
+      if (result.success && latest.project?.id === initial.project.id)
+        this.#project.acceptSavedPackages(result.project.packages, current.revision);
       if (result.cancelled)
-        this.#publish({
-          message:
-            'Package operation cancelled. Restore dependencies before compiling if files are incomplete.',
-        });
+        this.#publish({ message: result.error ?? 'Package operation cancelled.' });
       else if (!result.success)
         this.#publish({
           error: result.error ?? 'The package operation failed. See the operation log for details.',
           message: 'Package operation failed.',
         });
-      else this.#publish({ message: 'Package operation completed.' });
+      else {
+        this.#publish({ message: 'Package operation completed.' });
+        refreshUpdates = !!source;
+      }
     } catch (failure) {
       this.#publish({ error: this.#error(failure), message: 'Package operation failed.' });
     } finally {
       if (this.#activeRequest === requestId) {
         this.#activeRequest = null;
         this.#publish({ busy: false });
+        if (refreshUpdates) void this.refresh();
       }
     }
   };
@@ -186,7 +219,11 @@ export class PackageController {
   }
 
   #isCurrent(): boolean {
-    return this.#active && this.#context === this.#currentContext();
+    return (
+      this.#active &&
+      this.#sessionRevision === this.#project.sessionRevision &&
+      this.#context === this.#currentContext()
+    );
   }
   #error(failure: unknown): string {
     return failure instanceof Error ? failure.message : String(failure);

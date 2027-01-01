@@ -3,16 +3,25 @@ import { execFileSync } from 'node:child_process';
 import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import {
+  compareReleaseTags,
+  isStableReleaseTag,
+  localReleaseRef,
+  readReleaseChanges,
+  renderReleaseNotes,
+  suggestReleaseTag,
+  unsignedMacNotice,
+} from './release-notes.mjs';
 
-const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const repository =
   process.env.WEBRAD_RELEASE_REPOSITORY || process.env.GITHUB_REPOSITORY || 'Atentor/WebRad';
 const root = process.cwd();
 const command = process.argv[2];
 const tag = process.env.WEBRAD_RELEASE_TAG || process.env.GITHUB_REF_NAME;
+const bundledNotesPath = path.join(root, 'release-notes-data.json');
 
 function versionFromTag() {
-  if (!tag?.startsWith('v') || !versionPattern.test(tag.slice(1))) {
+  if (!isStableReleaseTag(tag)) {
     throw new Error(
       'Use a stable version tag in the form vMAJOR.MINOR.PATCH (for example v0.2.0).',
     );
@@ -27,6 +36,61 @@ function validateRepository() {
 
 function gh(arguments_) {
   return execFileSync('gh', arguments_, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function publishedReleaseTags() {
+  return gh([
+    'api',
+    `repos/${repository}/releases?per_page=100`,
+    '--paginate',
+    '--jq',
+    '.[] | select(.draft == false and .prerelease == false) | .tag_name',
+  ])
+    .split(/\r?\n/)
+    .filter(isStableReleaseTag);
+}
+
+async function previewReleaseNotes(targetTag, baseTag) {
+  validateRepository();
+  const target = targetTag ?? suggestReleaseTag(readReleaseChanges());
+  const history = readReleaseChanges({ ref: localReleaseRef(target), tag: target, baseTag });
+  process.stdout.write(await renderReleaseNotes({ tag: target, repository, history }));
+}
+
+async function generateReleaseNotesBundle() {
+  const version = versionFromTag();
+  validateRepository();
+  const history = readReleaseChanges({
+    ref: `refs/tags/${tag}`,
+    tag,
+    publishedTags: publishedReleaseTags(),
+  });
+  if (history.commit !== process.env.GITHUB_SHA)
+    throw new Error('The release notes must describe the exact verified tag commit.');
+  const markdown = await renderReleaseNotes({ tag, repository, history });
+  return { version, commit: history.commit, markdown };
+}
+
+async function readReleaseNotesBundle() {
+  let source;
+  try {
+    source = await fs.readFile(bundledNotesPath, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return generateReleaseNotesBundle();
+  }
+  const bundle = JSON.parse(source);
+  if (
+    bundle === null ||
+    typeof bundle !== 'object' ||
+    bundle.version !== versionFromTag() ||
+    bundle.commit !== process.env.GITHUB_SHA ||
+    typeof bundle.markdown !== 'string' ||
+    bundle.markdown.trim() === ''
+  ) {
+    throw new Error('The bundled release notes do not match the verified tag.');
+  }
+  return bundle;
 }
 
 async function hashFile(file, algorithm = 'sha256') {
@@ -362,7 +426,6 @@ async function publish() {
     throw new Error('Verification runs cannot publish a release.');
   await preflight();
   const directory = path.join(root, 'release-downloads');
-  const notesPath = path.join(root, 'release-notes.md');
   const manifest = JSON.parse(
     await fs.readFile(path.join(directory, 'webrad-update.json'), 'utf8'),
   );
@@ -382,13 +445,6 @@ async function publish() {
       (await checksumsFor(directory, assets))
   )
     throw new Error('Release checksums do not match the assembled assets.');
-  const unsignedMac = manifest.targets.some(
-    (target) => target.platform === 'darwin' && !target.signed,
-  );
-  await fs.writeFile(
-    notesPath,
-    `WebRad ${manifest.version}\n\nInstallers for Windows x64 and ARM64, Linux x64 and ARM64 (.deb/.rpm), macOS Intel and macOS Apple Silicon.\n\n${unsignedMac ? 'The macOS builds are unsigned. macOS may block opening them; automatic macOS installation is unavailable until Developer ID signing is configured.\n\n' : ''}SHA-256 checksums are included in SHA256SUMS.\n`,
-  );
   let existing;
   try {
     existing = JSON.parse(gh(['release', 'view', tag, '--repo', repository, '--json', 'isDraft']));
@@ -399,7 +455,16 @@ async function publish() {
     throw new Error(
       'This release is already public. Create a new version tag instead of overwriting it.',
     );
-  if (!existing)
+  if (!existing) {
+    const notesPath = path.join(root, 'release-notes.md');
+    const notes = await readReleaseNotesBundle();
+    const macUnsigned = manifest.targets.some(
+      (target) => target.platform === 'darwin' && !target.signed,
+    );
+    await fs.writeFile(
+      notesPath,
+      `${notes.markdown.trimEnd()}\n${macUnsigned ? `\n${unsignedMacNotice}\n` : ''}`,
+    );
     gh([
       'release',
       'create',
@@ -413,26 +478,12 @@ async function publish() {
       '--notes-file',
       notesPath,
     ]);
+  }
   const files = [...assets, 'SHA256SUMS'].sort().map((file) => path.join(directory, file));
   gh(['release', 'upload', tag, '--repo', repository, '--clobber', ...files]);
   // Advance latest only after the complete artifact set has been uploaded.
-  const publishedTags = gh([
-    'api',
-    `repos/${repository}/releases?per_page=100`,
-    '--paginate',
-    '--jq',
-    '.[] | select(.draft == false and .prerelease == false) | .tag_name',
-  ]).split(/\r?\n/);
-  const numeric = (value) => value.split('.').map(BigInt);
-  const newer = (candidate, installed) => {
-    const a = numeric(candidate);
-    const b = numeric(installed);
-    for (let index = 0; index < 3; index++) if (a[index] !== b[index]) return a[index] > b[index];
-    return false;
-  };
-  const newerPublished = publishedTags.some(
-    (publishedTag) =>
-      /^v\d+\.\d+\.\d+$/.test(publishedTag) && newer(publishedTag.slice(1), manifest.version),
+  const newerPublished = publishedReleaseTags().some(
+    (publishedTag) => compareReleaseTags(publishedTag, tag) > 0,
   );
   gh([
     'release',
@@ -452,7 +503,12 @@ try {
   else if (command === 'stage') await stage();
   else if (command === 'assemble') await assemble();
   else if (command === 'publish') await publish();
-  else throw new Error('Expected preflight, prepare, stage, assemble or publish.');
+  else if (command === 'bundle-notes')
+    await fs.writeFile(bundledNotesPath, `${JSON.stringify(await generateReleaseNotesBundle())}\n`);
+  else if (command === 'notes') await previewReleaseNotes(process.argv[3], process.argv[4]);
+  else if (command === 'suggest-version')
+    process.stdout.write(`${suggestReleaseTag(readReleaseChanges())}\n`);
+  else throw new Error('Unknown release command.');
 } catch (error) {
   // Never echo subprocess environments, credentials or GitHub CLI stderr.
   process.stderr.write(
