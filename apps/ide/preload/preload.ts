@@ -273,6 +273,8 @@ const bridge: WebRadBridge = {
       ipcRenderer.invoke('webrad:files:write', request) as Promise<void>,
   },
   build: {
+    navigatePreview: (sessionId, target) =>
+      ipcRenderer.invoke('webrad:build:navigate-preview', sessionId, target) as Promise<void>,
     run: (request: BuildRequest) =>
       ipcRenderer.invoke('webrad:build:run', request) as Promise<BuildResponse>,
   },

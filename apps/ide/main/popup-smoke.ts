@@ -303,6 +303,14 @@ async function runFloatingMenuSmoke(
       });
   };
   const grid = '[data-webrad-id="ResponsiveGrid"] .wr-data-grid-body-row';
+  const firstGridRow = {
+    width: 768,
+    trigger: `${grid}:nth-child(1) .wr-data-grid-button`,
+    menu: 'GridFloatingMenu',
+    index: 0,
+    id: 11,
+    name: 'Ana',
+  };
   const repeated =
     '[data-webrad-id="MenuRepeater"] [data-webrad-repeating-row="0"] [data-webrad-name="RepeatedMenuLabel"]';
   const cases = [
@@ -313,8 +321,20 @@ async function runFloatingMenuSmoke(
       index: 1,
       id: 0,
       name: 'Bruno',
+      item: 'action',
     },
-    { width: 320, trigger: repeated, menu: 'RowFloatingMenu', index: 0, id: 11, name: 'Ana' },
+    // Switch rows, choose Details, then reopen on the same row.
+    { ...firstGridRow, item: 'details' },
+    { ...firstGridRow, item: 'action' },
+    {
+      width: 320,
+      trigger: repeated,
+      menu: 'RowFloatingMenu',
+      index: 0,
+      id: 11,
+      name: 'Ana',
+      item: 'action',
+    },
   ];
   const evidence: unknown[] = [];
   session.attach('1.3');
@@ -332,10 +352,11 @@ async function runFloatingMenuSmoke(
       if (Date.now() >= deadline) throw new Error('Floating Menu fixture rows did not load.');
       await paint();
     }
-    for (const { width, trigger, menu, index, id, name } of cases) {
+    for (const { width, trigger, menu, index, id, name, item } of cases) {
       browser.setContentSize(width, 500);
       await paint();
-      if (menu === 'GridFloatingMenu') {
+      const firstGridOpen = menu === 'GridFloatingMenu' && index === 1;
+      if (firstGridOpen) {
         await click(`${grid}:nth-child(2) [data-webrad-data-grid-column="column-2"]`);
         if (await evaluate(`document.querySelector('.wr-webfloatingmenu:popover-open') !== null`))
           throw new Error('A different Data Grid column opened the Floating Menu.');
@@ -361,15 +382,28 @@ async function runFloatingMenuSmoke(
         return {
           viewport: innerWidth, fits: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
           anchored: Math.abs(m.left - left) < 1 && Math.abs(m.top - top) < 1,
-          focused: menu.contains(document.activeElement),
+          focused: document.activeElement === menu.querySelector('.wr-menu-item[data-menu-item="action"]'),
+          marked: [...menu.querySelectorAll('.wr-menu-item')]
+            .filter(item => item.hasAttribute('aria-current') || getComputedStyle(item).boxShadow.includes('inset'))
+            .map(item => item.dataset.menuItem),
+          scrollTop: menu.querySelector('.wr-menu-navigation')?.scrollTop,
         };
       })()`);
       if (
         JSON.stringify(open) !==
-        JSON.stringify({ viewport: width, fits: true, anchored: true, focused: true })
+        JSON.stringify({
+          viewport: width,
+          fits: true,
+          anchored: true,
+          focused: true,
+          marked: [],
+          scrollTop: 0,
+        })
       )
-        throw new Error(`Floating Menu placement failed: ${JSON.stringify(open)}`);
-      if (menu === 'GridFloatingMenu') {
+        throw new Error(
+          `Floating Menu opening failed for ${menu} on ${name}: ${JSON.stringify(open)}`,
+        );
+      if (firstGridOpen) {
         const visibility = await evaluate(`(() => {
           const menu = document.querySelector(${JSON.stringify(overlay)});
           const height = () => menu.getBoundingClientRect().height;
@@ -389,7 +423,7 @@ async function runFloatingMenuSmoke(
         })()`);
         evidence.push({ visibility });
       }
-      await click(`${overlay} [data-menu-item="action"]`);
+      await click(`${overlay} [data-menu-item="${item}"]`);
       const result = await evaluate(`(() => ({
         action: JSON.parse(document.querySelector('.wr-webpage').dataset.floatingMenuAction ?? 'null'),
         closed: !document.querySelector(${JSON.stringify(overlay)}),
@@ -398,7 +432,7 @@ async function runFloatingMenuSmoke(
       const expected = {
         action: {
           menu,
-          item: 'action',
+          item,
           index,
           row: { id, name },
           ...(menu === 'GridFloatingMenu' ? { value: id } : {}),
@@ -462,4 +496,5 @@ async function runFloatingMenuSmoke(
     }
   }
   log(`renderer Floating Menu compiled anchors passed: ${JSON.stringify(evidence)}`);
+  log('renderer Floating Menu reopen passed: no stale highlight on same or different rows');
 }

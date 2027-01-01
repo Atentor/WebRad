@@ -49,6 +49,13 @@ export type DebugExceptionMode = 'none' | 'uncaught' | 'all';
 export type DebugAction =
   'pause' | 'resume' | 'stepOver' | 'stepInto' | 'stepOut' | 'stop' | 'restart';
 
+export type DebugPauseCause =
+  | Extract<DebugAction, 'pause' | 'stepOver' | 'stepInto' | 'stepOut'>
+  | 'breakpoint'
+  | 'step'
+  | 'exception'
+  | 'promiseRejection';
+
 export interface DebugState {
   readonly previewPath?: string;
   /** Older Electron processes only understand horizontal clipping. */
@@ -57,7 +64,10 @@ export interface DebugState {
   readonly status: 'idle' | 'starting' | 'running' | 'paused' | 'stopped' | 'error';
   readonly frames: readonly DebugFrame[];
   readonly breakpoints: readonly ResolvedDebugBreakpoint[];
+  /** Raw protocol reason for diagnostics, even if it is just "other". */
   readonly reason?: string;
+  /** Session-confirmed cause. Breakpoint identifiers remain in the main process. */
+  readonly pauseCause?: DebugPauseCause;
   readonly message?: string;
   readonly exception?: DebugValue;
 }

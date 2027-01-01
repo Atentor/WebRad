@@ -1,13 +1,15 @@
 import {
   reportRepeaterColumnWidth,
+  reportRepeaterLayout,
+  reportRepeaterSectionLayout,
   reportElementChildren,
   reportRepeaterTemplateHeight,
   reportRepeaterSectionColumnWidth,
   type WebReportElement,
   type WebReportRepeaterElement,
-  type WebReportRepeaterLayout,
   type WebReportTemplate,
 } from '@webrad/runtime/report-template';
+export * from './report-builder-resize.js';
 
 export type ReportRepeaterSection = 'header' | 'row' | 'footer';
 export interface ReportSelection {
@@ -72,25 +74,23 @@ export function reportContainer(template: WebReportTemplate, selection: ReportSe
       : findReportElement(band?.elements ?? [], selection.parentId);
   const parent = element?.type === 'repeater' || element?.type === 'group' ? element : undefined;
   const section = selection.section ?? 'row';
+  const sectionItems =
+    parent?.type === 'repeater' && section !== 'row'
+      ? (parent[section]?.elements ?? [])
+      : undefined;
+  const width =
+    parent === undefined || parent.type === 'group'
+      ? parent?.width
+      : section === 'row'
+        ? reportRepeaterColumnWidth(parent)
+        : reportRepeaterSectionColumnWidth(parent, section);
   return {
     band,
     parent,
-    elements:
-      parent === undefined
-        ? (band?.elements ?? [])
-        : parent.type === 'group' || section === 'row'
-          ? parent.children
-          : (parent[section]?.elements ?? []).filter(
-              (element) => (element.column ?? 0) === (selection.column ?? 0),
-            ),
-    width:
-      parent === undefined
-        ? undefined
-        : parent.type === 'group'
-          ? parent.width
-          : section === 'row'
-            ? reportRepeaterColumnWidth(parent)
-            : reportRepeaterSectionColumnWidth(parent, section),
+    elements: sectionItems
+      ? sectionItems.filter((child) => (child.column ?? 0) === (selection.column ?? 0))
+      : (parent?.children ?? band?.elements ?? []),
+    width: width !== undefined && width >= 0.1 - 1e-10 && width < 0.1 ? 0.1 : width,
     height:
       parent === undefined
         ? band?.height
@@ -135,6 +135,70 @@ export function reportElementSelection(
   };
   return visit(template.bands.find((band) => band.id === bandId)?.elements ?? []);
 }
+/** Undo may remove a section or move a field to a different column. Keep redo's original target. */
+export function resolveReportSelection(
+  template: WebReportTemplate,
+  requested: ReportSelection,
+): ReportSelection {
+  const { band, parent } = reportContainer(template, requested);
+  if (!band)
+    return {
+      bandId:
+        template.bands.find((item) => item.kind === 'detail')?.id ?? template.bands[0]?.id ?? '',
+      elementId: null,
+    };
+  if (requested.parentId !== undefined && !parent) return { bandId: band.id, elementId: null };
+  let selection = requested;
+  if (parent?.type === 'repeater') {
+    const kind = requested.section ?? 'row';
+    if (kind !== 'row' && !parent[kind])
+      return (
+        reportElementSelection(template, band.id, parent.id) ?? { bandId: band.id, elementId: null }
+      );
+    const columns =
+      kind === 'row'
+        ? reportRepeaterLayout(parent).columns
+        : reportRepeaterSectionLayout(parent[kind]).columns;
+    if ((requested.column ?? 0) >= columns)
+      selection = { ...selection, column: 0, canvasPath: undefined };
+  }
+  if (selection.elementId === null) return selection;
+  const child = reportContainer(template, selection).elements.find(
+    (item) => item.id === selection.elementId,
+  );
+  if (child) return selection;
+  return (
+    reportElementSelection(template, band.id, selection.elementId) ?? {
+      ...selection,
+      elementId: null,
+    }
+  );
+}
+
+/** Return from a nested selection to the same visible copy of its owner. */
+export function reportOwnerSelection(
+  template: WebReportTemplate,
+  selection: ReportSelection,
+): ReportSelection {
+  const { bandId, parentId, canvasPath } = selection;
+  const owner = parentId && reportElementSelection(template, bandId, parentId);
+  if (!owner) return { bandId, elementId: null };
+  if (!canvasPath) return owner;
+  const suffix =
+    selection.section === undefined
+      ? JSON.stringify([parentId, 'group'])
+      : JSON.stringify([parentId, selection.section, selection.column ?? 0]);
+  if (!canvasPath.endsWith(suffix)) return owner;
+  const path = canvasPath.slice(0, -suffix.length);
+  if (owner.section === 'row') {
+    for (let column = 0; column < 24; column++) {
+      if (path.endsWith(JSON.stringify([owner.parentId, 'row', column])))
+        return { ...owner, column, canvasPath: path };
+    }
+  }
+  return { ...owner, canvasPath: path };
+}
+
 export function reportRowSource(
   template: WebReportTemplate,
   selection: ReportSelection,
@@ -152,95 +216,9 @@ export function reportRowSource(
   if (parent.source.scope !== 'row') return parent.source;
   const owner = reportElementSelection(template, selection.bandId, parent.id);
   const outer = owner === undefined ? undefined : reportRowSource(template, owner);
-  return outer === undefined
+  return outer === undefined || outer.scope === 'fixed'
     ? undefined
     : { ...outer, listPath: `${outer.listPath}/*${parent.source.listPath}` };
-}
-
-/** Column changes resize the authored template instead of leaving its children outside the cell. */
-export function resizeReportRepeaterLayout(
-  element: WebReportRepeaterElement,
-  layout: WebReportRepeaterLayout,
-): WebReportRepeaterElement {
-  const next = { ...element, layout };
-  const ratio = reportRepeaterColumnWidth(next) / reportRepeaterColumnWidth(element);
-  if (!Number.isFinite(ratio) || ratio <= 0) return next;
-  return { ...next, children: scaleReportElementsWidth(element.children, ratio) };
-}
-
-function scaleReportElementsWidth(
-  items: readonly WebReportElement[],
-  ratio: number,
-): WebReportElement[] {
-  return items.map((child) => {
-    const base = { ...child, x: child.x * ratio, width: child.width * ratio };
-    return base.type === 'group'
-      ? { ...base, children: scaleReportElementsWidth(base.children, ratio) }
-      : base.type !== 'repeater'
-        ? base
-        : {
-            ...base,
-            children: scaleReportElementsWidth(base.children, ratio),
-            ...(base.header === undefined
-              ? {}
-              : {
-                  header: {
-                    ...base.header,
-                    ...(base.header.columnGap === undefined
-                      ? {}
-                      : { columnGap: base.header.columnGap * ratio }),
-                    elements: scaleReportElementsWidth(base.header.elements, ratio),
-                  },
-                }),
-            ...(base.footer === undefined
-              ? {}
-              : {
-                  footer: {
-                    ...base.footer,
-                    ...(base.footer.columnGap === undefined
-                      ? {}
-                      : { columnGap: base.footer.columnGap * ratio }),
-                    elements: scaleReportElementsWidth(base.footer.elements, ratio),
-                  },
-                }),
-            ...(base.layout === undefined
-              ? {}
-              : { layout: { ...base.layout, columnGap: base.layout.columnGap * ratio } }),
-          };
-  });
-}
-
-export function resizeReportRepeaterSectionColumns(
-  element: WebReportRepeaterElement,
-  section: 'header' | 'footer',
-  layout: { readonly columns: number; readonly columnGap: number },
-): WebReportRepeaterElement {
-  const original = element[section];
-  if (original === undefined) return element;
-  const next = { ...element, [section]: { ...original, ...layout } };
-  const ratio =
-    reportRepeaterSectionColumnWidth(next, section) /
-    reportRepeaterSectionColumnWidth(element, section);
-  if (
-    !Number.isInteger(layout.columns) ||
-    layout.columns < 1 ||
-    !Number.isFinite(ratio) ||
-    ratio <= 0
-  )
-    return next;
-  const elements = scaleReportElementsWidth(original.elements, ratio).map((child) => ({
-    ...child,
-    y: child.y + Math.floor((child.column ?? 0) / layout.columns) * original.height,
-    ...(child.column === undefined ? {} : { column: child.column % layout.columns }),
-  }));
-  const height = Math.max(
-    original.height,
-    ...elements.map(
-      (child) =>
-        child.y + (child.type === 'repeater' ? reportRepeaterTemplateHeight(child) : child.height),
-    ),
-  );
-  return { ...next, [section]: { ...original, ...layout, height, elements } };
 }
 
 /** Adding sections grows their owning containers without moving adjacent authored elements. */
@@ -249,14 +227,20 @@ export function fitReportContainers(
   selection: ReportSelection,
 ): WebReportTemplate {
   const container = reportContainer(template, selection);
+  const section = selection.section ?? 'row';
+  const elements =
+    container.parent?.type === 'repeater' && section !== 'row'
+      ? (container.parent[section]?.elements ?? [])
+      : container.elements;
   const height = Math.max(
     container.height ?? 0,
-    ...container.elements.map(
+    ...elements.map(
       (element) =>
         element.y +
         (element.type === 'repeater' ? reportRepeaterTemplateHeight(element) : element.height),
     ),
   );
+  if (height === container.height) return template;
   if (container.parent === undefined)
     return {
       ...template,
@@ -265,7 +249,6 @@ export function fitReportContainers(
       ),
     };
   const parent = container.parent;
-  const section = selection.section ?? 'row';
   const bands = template.bands.map((band) =>
     band.id !== selection.bandId
       ? band

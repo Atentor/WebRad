@@ -1,0 +1,81 @@
+.wr-report-dialog .wr-row-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.wr-row-fields .wr-report-hint {
+  margin: 0;
+}
+
+.wr-row-choices {
+  max-height: min(34vh, 320px);
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--wr-border);
+  border-radius: 5px;
+}
+
+.wr-row-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 3px 8px;
+}
+
+.wr-row-choice + .wr-row-choice {
+  border-top: 1px solid var(--wr-border);
+}
+
+.wr-row-choice:has(:checked) {
+  background: color-mix(in srgb, var(--wr-accent) 7%, transparent);
+}
+
+.wr-row-choice .wr-report-checkbox {
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wr-row-choice input {
+  flex: none;
+}
+
+.wr-row-choice .wr-report-checkbox span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wr-report-dialog .wr-row-choice select {
+  width: min(48%, 124px);
+  min-height: 26px;
+  font-size: 11px;
+}
+
+.wr-row-choice small {
+  color: var(--wr-muted-text);
+  font-size: 11px;
+}
+
+.wr-report-dialog .wr-row-insert,
+.wr-report-dialog .wr-row-quick-add button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--wr-report-accent-text);
+}
+
+.wr-report-dialog .wr-row-insert:enabled {
+  background: color-mix(in srgb, var(--wr-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--wr-accent) 45%, var(--wr-border));
+}
+
+.wr-row-quick-add .wr-icon,
+.wr-row-insert .wr-icon {
+  width: 14px;
+  height: 14px;
+}

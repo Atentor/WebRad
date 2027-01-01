@@ -27,9 +27,9 @@ function setup(focusField: 'items' | 'values' = 'items') {
 
 it('accepts newline-separated labels and values as one saved draft', async () => {
   const { user, onSave } = setup();
-  expect(document.activeElement).toBe(screen.getByLabelText('ComboBox Items'));
-  await user.type(screen.getByLabelText('ComboBox Items'), 'Ana{Enter}Bruno{Enter}');
-  await user.type(screen.getByLabelText('ComboBox Values'), '1{Enter}2{Enter}');
+  expect(document.activeElement).toBe(screen.getByLabelText('Combo Box Items'));
+  await user.type(screen.getByLabelText('Combo Box Items'), 'Ana{Enter}Bruno{Enter}');
+  await user.type(screen.getByLabelText('Combo Box Values'), '1{Enter}2{Enter}');
   expect(onSave).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(['Ana', 'Bruno'], ['1', '2']);
@@ -37,15 +37,16 @@ it('accepts newline-separated labels and values as one saved draft', async () =>
 
 it('requires one value per item, supports text as the value, and cancels drafts', async () => {
   const { user, onSave, onClose } = setup('values');
-  expect(document.activeElement).toBe(screen.getByLabelText('ComboBox Values'));
-  await user.type(screen.getByLabelText('ComboBox Items'), 'Ana{Enter}Bruno');
-  await user.type(screen.getByLabelText('ComboBox Values'), '1');
+  expect(document.activeElement).toBe(screen.getByLabelText('Combo Box Values'));
+  await user.type(screen.getByLabelText('Combo Box Items'), 'Ana{Enter}Bruno');
+  await user.type(screen.getByLabelText('Combo Box Values'), '1');
   expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-  await user.clear(screen.getByLabelText('ComboBox Values'));
+  await user.clear(screen.getByLabelText('Combo Box Values'));
   await user.click(screen.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(['Ana', 'Bruno'], []);
   onSave.mockClear();
   await user.keyboard('{Escape}');
+  await user.click(screen.getByText('Discard changes'));
   expect(onClose).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
 });

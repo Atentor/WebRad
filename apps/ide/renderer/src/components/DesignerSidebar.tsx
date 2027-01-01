@@ -3,6 +3,8 @@ import { DESIGNER_VIEWPORTS, type DesignerViewportName } from '@webrad/designer'
 import type { PageModel, ResolvedThemeMode } from '@webrad/project-model';
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { ComponentIcon } from './ComponentIcon';
+import { DesignerOverflow } from './DesignerOverflow';
+import type { DesignerMetrics } from './DesignerViewControls';
 import { Icon, type IconName } from './Icon';
 
 export const NONVISUAL_TAB_ID = 'wr-sidebar-tab-nonvisual';
@@ -15,6 +17,8 @@ interface DesignerSidebarProps {
   onModeChange: (mode: DesignerSidebarMode) => void;
   page: PageModel | null;
   viewport: DesignerViewportName;
+  metrics?: DesignerMetrics;
+  onInspectOverflow?: (id: string, member?: string) => void;
   onViewportChange: (viewport: DesignerViewportName) => void;
   onInspectPage: () => void;
   tree: ReactNode;
@@ -45,6 +49,8 @@ function ResponsivePanel({
   previewTheme = 'light',
   onPreviewThemeChange,
   onInspectPage,
+  metrics,
+  onInspectOverflow,
 }: DesignerSidebarProps): ReactElement {
   const id = useId();
   const root = page?.components.find((node) => node.id === page.rootComponentId);
@@ -98,6 +104,9 @@ function ResponsivePanel({
             : 'Try a different width without changing the saved page size.'}
         </p>
       </div>
+      {page && metrics && onInspectOverflow && (
+        <DesignerOverflow page={page} metrics={metrics} onInspect={onInspectOverflow} />
+      )}
       {onPreviewThemeChange !== undefined && (
         <label className="wr-designer-theme-select">
           <span>

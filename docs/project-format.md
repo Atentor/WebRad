@@ -4,15 +4,26 @@
 
 `WebDataGrid.props.autoLoad` is a per-instance boolean. It defaults to `true`
 when absent. An explicit `false` defers loading for a bound GraphQL query and
-for a bound API Client request. With an API Client source the grid runs the
-selected request once per binding when that request has no result yet; later
-loads use `Refresh()` or the client's own `execute`.
+for a bound API Client request. With an API Client source, the grid can run
+an idle request once per binding. Later loads use `Refresh()` or the client's
+own `execute`.
+
+For methods other than GET, HEAD and OPTIONS, automatic execution also requires
+the optional version 2 field `dataGridConfig.autoLoadRequest`. It records a
+version, method and local change fingerprint over the client ID, connection,
+base URL, operation ID, path and API version. The grid stores no extra copy of
+the URL, request body, authorization or query parameters. Existing projects
+without an approval therefore require manual execution for POST and other
+potentially mutating methods until the developer opts in for that operation.
+This setting prevents accidental sends by the grid. The server remains
+responsible for access control and user-authored requests run independently.
 
 ## Data Grid labels
 
 Data Grid configuration version 2 accepts optional `labels`, `editorFieldLabels`,
-and `showSaveButton` properties. `labels` maps built-in GraphQL UI label keys to
-overrides. `editorFieldLabels` maps mutation input JSON Pointers to captions.
+and `showSaveButton` properties. `labels` maps built-in loading, request error
+and GraphQL UI label keys to overrides. `editorFieldLabels` maps mutation input
+JSON Pointers to captions.
 Missing overrides use the built-in or field-derived labels. `showSaveButton`
 opts into a toolbar action for pending changes and defaults to false.
 
@@ -331,6 +342,15 @@ the complete project. Template construction also rejects an incomplete visual
 catalogue so newly registered visuals cannot be silently omitted from the demo.
 
 ## Persisted component metadata
+
+`WebCrudToolbar` keeps the selected HTTP or GraphQL operation names or IDs
+and mappings in the original `queryOperation`, `queryMappings` and equivalent
+Insert, Update and Delete properties. When changing sources, the Designer
+can store inactive bindings under `props.webradCrudRequests.http` and
+`props.webradCrudRequests.graphql`. Only operation and mapping keys are
+accepted. This optional metadata is omitted from the compiled visual model.
+Older event-mode projects retain existing bindings on first selection of a
+client mode. Switching modes and restoring bindings is one undoable change.
 
 The additive `menus` collection stores shared Menu definitions inline in the
 format-2 manifest. Each definition has the visual-document shape and exactly one
@@ -735,7 +755,32 @@ Readers validate the complete document before it enters the model. Only the curr
 Bindings for `OnStart`, `OnFinished`, and `OnPercentChange` use the standard
 `events` map. The URL, file, and percentage are runtime state.
 
-`WebReportBuilder` is another nonvisual version-2 component. Its `props` contain `previewMode` (`modal`, `new-tab`, `download`), `fileName` and `reportTemplate`. The report template has its own `schemaVersion: 1`, independent of the project version: a name, A4/Letter paper settings and millimetre margins, typed parameter definitions/defaults, and bands with stable IDs. Each band has a kind, height and positioned Text, Image, Line or Repeater elements. Text/image value sources are discriminated as static, parameter, ApiClient response field, current row field or system page value. Repeaters reference a client, operation and list JSON Pointer. Optional `source.scope: 'row'` selects a list relative to the enclosing record instead; omitted/`api` uses the loaded API response. Recursive `children` use coordinates relative to one record column; optional `header`/`footer` store a height and an `elements` tree relative to that section. Optional `layout` stores integer `columns`/`rows`, `columnGap` and `fill: 'rows' | 'columns'`; zero rows means automatic. Optional `appearance` stores nullable background color, border color/width/style, row/column divider flags and line color/width. Repeater heights, spacing and stroke widths use millimetres. Missing optional fields preserve the original one-column, unpainted layout without extra sections. Validation caps nesting at 16 levels, validates every section's local geometry and retains global ID uniqueness. Fixed page bands cannot contain repeaters. Names and IDs of all saved elements survive property edits.
+`WebReportBuilder` is another nonvisual version-2 component. Its `props` contain `previewMode` (`modal`, `new-tab`, `download`), `fileName` and `reportTemplate`. The report template has its own `schemaVersion: 1`, independent of the project version: a name, A4/Letter paper settings and millimetre margins, typed parameter definitions/defaults, and bands with stable IDs. Each band has a kind, height and positioned Label, Memo, Image, Line, BarCode, Group or Repeater elements. Label, Memo, Image and BarCode value sources are discriminated as static, parameter, ApiClient response field, current row field or system page value. Repeaters reference a client, operation and list JSON Pointer. Optional `source.scope: 'row'` selects a list relative to the enclosing record instead; omitted/`api` uses the loaded API response. Recursive `children` use coordinates relative to one record column; optional `header`/`footer` store a height and an `elements` tree relative to that section. Optional `layout` stores integer `columns`/`rows`, `columnGap` and `fill: 'rows' | 'columns'`; zero rows means automatic. Optional `appearance` stores nullable background color, border color/width/style, row/column divider flags and line color/width. Repeater heights, spacing and stroke widths use millimetres. Missing optional fields preserve the original one-column, unpainted layout without extra sections. Validation caps nesting at 16 levels, validates every section's local geometry and retains global ID uniqueness. Fixed page bands cannot contain repeaters. Names and IDs of all saved elements survive property edits.
+
+Repeaters can also use `source.scope: "fixed"` with an integer `source.count` from
+1 to 100,000. The parser normalizes `apiClientId`, `operationId` and `listPath` to
+empty strings for that source. The row binding `{ "kind": "row", "path": "" }`
+returns its one-based record number. A fixed record has no subfields or lists.
+Its child Repeaters can use an independent API or fixed source. The expansion
+limit of 100,000 records per band includes nested sources.
+
+Optional `layout.responsive` controls whether width edits in the designer resize
+the Repeater contents. New Repeaters opt in. Existing templates with no flag
+retain fixed widths. Optional `layout.repeatHeader` defaults to false and repeats
+a top-level Repeater's header on continuation pages. Section `backgroundColor`
+and `appearance.alternateBackgroundColor` can hold a hex color or explicit
+`null` for transparency. Omitted colors inherit `appearance.backgroundColor`.
+Alternating colors apply to physical rows and continue across page breaks.
+
+Label retains `type: "text"` and accepts an optional `format` with `kind` set to
+`currency`, `number`, `percent`, `date`, `cpf`, `cnpj`, `cep`, `phone`, or `custom`.
+Its optional attributes are `locale`, `currency`, `decimals` (0–12), `grouping`
+and `pattern`. Omitting the object preserves plain text. Memo uses `type: "memo"`,
+the same value binding, format and typography, and a Boolean `autoGrow` defaulting to true.
+Only the authored height is stored. Expanded geometry and sample data are transient.
+Both elements use the existing version-1 report schema.
+
+BarCode stores `type: "barcode"`, `format`, `value`, `color`, `padding`, `barHeight`, `showText`, `textSize` and QR `errorCorrection`. The background is always transparent. The parser ignores legacy BarCode `backgroundColor` values. The symbol is regenerated from the bound value. No SVG or preview sample is persisted.
 
 Header/Footer sections additionally support optional `columns` (integer 1–24) and `columnGap` (millimetres). Their direct elements may store a zero-based `column`; omitted means the first column. Each section column owns distinct content and local X/Y coordinates, validated against that column's width. Column counts/gaps are independent of the record grid. These additive fields retain template version 1 and preserve existing single-column sections.
 
@@ -786,7 +831,7 @@ Format-v2 project and manifest loading restores a missing protected `Default Vid
 
 # Empty event handlers on save
 
-Save, Save All and Save As prune bound event-handler methods whose bodies contain only whitespace from authored page and reusable TypeScript classes. AST ranges identify the declarations; unrelated source bytes are preserved. Every event referencing a removed method in that document is persisted as `null`, so the Inspector returns to its unbound state. Component IDs do not change and the project format remains version 2.
+Save Project (both shortcuts) and Save As prune bound event-handler methods whose bodies contain only whitespace from authored page and reusable TypeScript classes. AST ranges identify the declarations; unrelated source bytes are preserved. Every event referencing a removed method in that document is persisted as `null`, so the Inspector returns to its unbound state. Component IDs do not change and the project format remains version 2.
 
 Methods containing statements or comments, unbound helpers, decorated/static methods, overloads and methods with parameter initializers are preserved. Malformed source is left unchanged. Cleanup is prepared in the existing transactional save payload; failed saves and canceled Save As operations retain the in-memory source and bindings. Edits made while saving are reconciled through the existing revision loop before the project is marked saved.
 

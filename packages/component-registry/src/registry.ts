@@ -94,11 +94,14 @@ function copyDefinition(definition: ComponentDefinition): ComponentDefinition {
           },
     defaultBounds: { ...definition.defaultBounds },
     defaults: structuredClone(definition.defaults),
+    designerProperties: definition.designerProperties?.map((property) => ({ ...property })),
     properties: definition.properties.map((property) => ({
       ...property,
       defaultValue:
         property.defaultValue === undefined ? undefined : structuredClone(property.defaultValue),
       options: property.options === undefined ? undefined : [...property.options],
+      optionLabels: property.optionLabels && { ...property.optionLabels },
+      optionSamples: property.optionSamples && { ...property.optionSamples },
       componentTypes:
         property.componentTypes === undefined ? undefined : [...property.componentTypes],
       operationPicker:
@@ -229,7 +232,10 @@ export function validateComponentDefinition(definition: ComponentDefinition): vo
     );
   }
 
-  assertUniqueNames(definition.properties, 'Property');
+  assertUniqueNames(
+    [...definition.properties, ...(definition.designerProperties ?? [])],
+    'Property',
+  );
   assertUniqueNames([...definition.events, ...(definition.contextualEvents ?? [])], 'Event');
   if (definition.styleEditor !== undefined) {
     assertUniqueNames(

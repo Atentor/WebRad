@@ -50,7 +50,7 @@ export async function assertPreviewBuildErrorSmoke(
           (row.getAttribute('data-project-resource-id') === expectedId)) &&
         tabs.every(tab => (tab.getAttribute('data-document-dirty') === 'true') ===
           (tab.getAttribute('data-document-id') === expectedId)) &&
-        document.querySelectorAll('.wr-view-tabs .wr-unsaved-dot').length === (expectedId === null ? 0 : 2);
+        document.querySelectorAll('.wr-view-tabs .wr-unsaved-dot').length === (expectedId === null ? 0 : 1);
     })()`,
     );
   };
@@ -92,6 +92,17 @@ export async function assertPreviewBuildErrorSmoke(
     window,
     "document.querySelector('.wr-view-tabs [aria-selected=\"true\"]')?.getAttribute('aria-label') === 'Code' && document.querySelector('.monaco-editor')?.getAttribute('data-cursor-position')?.startsWith('Line 1,') === true && document.querySelector('.wr-bottom-slot') !== null",
   );
+  await waitForPreviewState(
+    window,
+    `(() => {
+    const message = document.querySelector('.wr-problem-error .wr-problem-message');
+    const path = document.querySelector('.wr-problem-error .wr-problem-location');
+    const file = document.querySelector('.wr-code-breadcrumb nav > span:last-child');
+    return message?.clientWidth > 100 && message.getBoundingClientRect().bottom <= path?.getBoundingClientRect().top &&
+      path.title.includes('index.ts') && file?.scrollWidth <= file?.clientWidth &&
+      !!document.querySelector('.wr-problem-copy');
+  })()`,
+  );
   await focusEditor();
   sendKey(process.platform === 'darwin' ? 'Up' : 'Home', [command]);
   sendKey('Down', ['shift']);
@@ -101,7 +112,7 @@ export async function assertPreviewBuildErrorSmoke(
     "![...document.querySelectorAll('.monaco-editor .view-line')].some(line => line.textContent?.includes('uxPreviewFailure'))",
   );
   await assertDocumentIndicators(entry.id);
-  window.webContents.send('webrad:menu-command', 'file.save');
+  sendKey('S', [command, 'shift']);
   await waitForPreviewState(
     window,
     "document.querySelector('[data-project-save-state]')?.getAttribute('data-project-save-state') === 'Saved'",

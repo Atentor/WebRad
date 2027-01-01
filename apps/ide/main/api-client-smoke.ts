@@ -339,9 +339,9 @@ async function exerciseRestGoGraphQL(
     window,
     `document.querySelector('${workspace} [aria-label="Enable Delete"]')?.disabled === true`,
   );
-  const comboBox = `${workspace} input[aria-label="ComboBox for name"]`;
-  const optionLabel = `${workspace} input[aria-label="ComboBox option 1 label"]`;
-  const optionValue = `${workspace} input[aria-label="ComboBox option 1 value"]`;
+  const comboBox = `${workspace} input[aria-label="Combo Box for name"]`;
+  const optionLabel = `${workspace} input[aria-label="Combo Box option 1 label"]`;
+  const optionValue = `${workspace} input[aria-label="Combo Box option 1 value"]`;
   await openTab('Insert');
   await ready(
     window,
@@ -418,7 +418,7 @@ async function exerciseRestGoGraphQL(
   );
   await openTab('Insert');
   await ready(window, `document.querySelector(${JSON.stringify(comboBox)})?.checked === true`);
-  await click(window, `${workspace} button[aria-label="Configure ComboBox for name"]`);
+  await click(window, `${workspace} button[aria-label="Configure Combo Box for name"]`);
   await ready(
     window,
     `document.querySelector(${JSON.stringify(optionLabel)})?.value === 'Guest account' &&
@@ -464,7 +464,7 @@ async function exerciseRestGoGraphQL(
   await clickText(window, 'Close', workspace);
   await click(window, `${workspace} .wr-restgo-endpoint-list-item`);
   await openTab('Insert');
-  await click(window, `${workspace} button[aria-label="Configure ComboBox for name"]`);
+  await click(window, `${workspace} button[aria-label="Configure Combo Box for name"]`);
   await ready(
     window,
     `document.querySelector(${JSON.stringify(optionsSource)})?.value === 'graphql' &&
@@ -831,10 +831,10 @@ async function exerciseGraphQLBindings(
     },
     {
       caption: 'Combo Box',
-      label: 'ComboBox',
+      label: 'Combo Box',
       fields: [
-        ['ComboBox display field', '/name'],
-        ['ComboBox key field', '/id'],
+        ['Combo Box display field', '/name'],
+        ['Combo Box key field', '/id'],
       ],
     },
   ] as const) {
@@ -842,10 +842,10 @@ async function exerciseGraphQLBindings(
     const componentId = isDataGrid ? dataGridId : await insert(control.caption);
     const configure = `button[aria-label="Configure ${control.label}"]`;
     const close = `button[aria-label="Close ${control.label} configuration"]`;
-    const source = isDataGrid ? graphQLSource : '[aria-label="ComboBox data source"]';
+    const source = isDataGrid ? graphQLSource : '[aria-label="Combo Box data source"]';
     const operation = isDataGrid
       ? '[aria-label="Data Grid GraphQL endpoint"]'
-      : '[aria-label="ComboBox operation"]';
+      : '[aria-label="Combo Box operation"]';
     const value = isDataGrid ? customerValue : tierValue;
     await click(window, configure);
     const treeItem = `[role="treeitem"][data-component-id=${JSON.stringify(componentId)}]`;
@@ -856,6 +856,55 @@ async function exerciseGraphQLBindings(
     const responseList = '[aria-label="Data Grid response list"]';
     if (isDataGrid) {
       const restSource = '[aria-label="Data Grid API Client"]';
+      const gridDialog = '.wr-data-grid-configuration-dialog';
+      const approval = '.wr-grid-request-approval input';
+      await clickText(window, 'Create API Client', gridDialog);
+      await setControl(window, '[aria-label="Base URL"]', project.settings.restGo.baseUrl);
+      await setControl(window, '[aria-label="Path"]', '/grid-discovery-smoke');
+      window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+      await click(window, '.wr-draft-confirmation button:first-child');
+      await ready(
+        window,
+        `document.querySelector('[aria-label="Path"]')?.value === '/grid-discovery-smoke'`,
+      );
+      await setControl(window, '[aria-label="Method"]', 'POST');
+      await clickText(window, 'Save API Client');
+      await ready(
+        window,
+        `document.querySelector('${approval}')?.checked === false &&
+          document.querySelector('.wr-grid-source-target')?.textContent.includes('POST') &&
+          document.querySelector('.wr-grid-source-target')?.textContent.includes('/grid-discovery-smoke')`,
+      );
+      await clickText(window, 'Fetch fields from endpoint', gridDialog);
+      await ready(
+        window,
+        `document.querySelector('.wr-grid-request-confirmation')?.textContent.includes('Send POST once')`,
+      );
+      await clickText(window, 'Cancel request', gridDialog);
+      await clickText(window, 'Import JSON', gridDialog);
+      await setControl(
+        window,
+        '[aria-label="Data Grid JSON sample"]',
+        '{"items":[{"name":"Ada"}]}',
+      );
+      await clickText(window, 'Use JSON fields', gridDialog);
+      await clickText(window, 'Use saved fields', gridDialog);
+      await ready(
+        window,
+        `document.querySelector('${responseList}')?.value === '/items' &&
+          document.querySelector('${approval}')?.checked === false`,
+      );
+      await click(window, approval);
+      await ready(window, `document.querySelector('${approval}')?.checked === true`);
+      await clickText(window, 'Configure API Client', gridDialog);
+      await setControl(window, '[aria-label="Method"]', 'PATCH');
+      await clickText(window, 'Save API Client');
+      await ready(
+        window,
+        `document.querySelector('.wr-grid-source-target')?.textContent.includes('PATCH') &&
+          document.querySelector('${approval}')?.checked === false`,
+      );
       await setControl(window, restSource, client.id);
       await ready(
         window,
@@ -872,6 +921,7 @@ async function exerciseGraphQLBindings(
           document.querySelector(${JSON.stringify(operation)})?.options.length === 1`,
       );
       await click(window, close);
+      await click(window, '.wr-draft-confirmation button:last-child');
       await click(window, graphQLClientTree);
       await click(window, configureGraphQLClient);
       await setControl(window, graphQLSearch, 'DEMO SMOKE CUSTOMERS INSERT');
@@ -990,6 +1040,7 @@ async function exerciseGraphQLBindings(
       await ready(window, `document.querySelector(${JSON.stringify(columnField)})?.value === ''`);
     }
     await click(window, close);
+    if (isDataGrid) await click(window, '.wr-draft-confirmation button:last-child');
     await click(window, graphQLClientTree);
     await click(window, configureGraphQLClient);
     await setControl(window, graphQLStatus, 'active');
@@ -1085,6 +1136,7 @@ async function exerciseGraphQLBindings(
         `document.querySelector('.wr-data-grid-graphql-actions [aria-label="Insert"]')?.disabled === true`,
       );
       await click(window, close);
+      await click(window, '.wr-draft-confirmation button:last-child');
     } else {
       await setControl(window, graphQLSearch, '');
       await ready(
@@ -2720,6 +2772,12 @@ export async function runApiClientDesignerSmoke(
     await exerciseRestGoGraphQL(window, projectPath, `${screenshotRoot}-restgo-graphql.png`);
     const graphQLClientEvidence = `${screenshotRoot}-graphql-client.png`;
     await exerciseGraphQLBindings(window, projectPath, graphQLClientEvidence);
+    if (calls.some(({ path }) => path.endsWith('/grid-discovery-smoke'))) {
+      throw new Error('Data Grid sent an unconfirmed request while discovering fields.');
+    }
+    log(
+      'renderer Data Grid request consent passed: create client, import JSON and use saved fields offline, cancel POST, clear Auto load approval on method change',
+    );
     if (calls.some((call) => call.path.includes('/graphql-admin/') && call.method !== 'GET')) {
       throw new Error('GraphQL operation authoring wrote to the RestGO instance.');
     }

@@ -380,7 +380,7 @@ export function RestGoGraphQLMutationInputs({
                 <label className="wr-restgo-graphql-check">
                   <input
                     type="checkbox"
-                    aria-label={`ComboBox for ${input.field}`}
+                    aria-label={`Combo Box for ${input.field}`}
                     checked={editorChoice !== undefined}
                     onChange={(event) => {
                       const enabled = event.currentTarget.checked;
@@ -391,14 +391,14 @@ export function RestGoGraphQLMutationInputs({
                       setOpenOptions(enabled ? input.field : null);
                     }}
                   />
-                  ComboBox
+                  Combo Box
                 </label>
                 {supportsChoices && editorChoice !== undefined && (
                   <button
                     type="button"
                     className="wr-restgo-button is-quiet"
                     title="Configure options"
-                    aria-label={`Configure ComboBox for ${input.field}`}
+                    aria-label={`Configure Combo Box for ${input.field}`}
                     aria-expanded={optionsOpen}
                     aria-controls={optionsOpen ? inputOptionsId : undefined}
                     onClick={() => setOpenOptions(optionsOpen ? null : input.field)}

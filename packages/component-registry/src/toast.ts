@@ -81,7 +81,7 @@ export const webToast: ComponentDefinition = {
         'bottom-right',
       ],
     },
-    icon('sucessIcon', 'Sucess icon', 'check-circle'),
+    icon('sucessIcon', 'Success icon', 'check-circle'),
     icon('alertIcon', 'Alert icon', 'warning'),
     icon('dangerIcon', 'Danger icon', 'alert-circle'),
     icon('notifierIcon', 'Notifier icon', 'info'),

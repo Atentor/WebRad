@@ -780,7 +780,7 @@ export class PageDetails extends PageDetailsGenerated {
     expect(result.diagnostics).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          message: 'WebDataGrid listPath must reference a saved list response field.',
+          message: expect.stringContaining('→ Data source — Select a response list from'),
         }),
       ]),
     );
@@ -1255,9 +1255,9 @@ export class index extends indexGenerated {
     };
     const result = await compileProjectToMemory(invalidProject, { userSources: {} });
     expect(result.success).toBe(false);
-    expect(result.diagnostics.some((diagnostic) => diagnostic.message.includes('visible'))).toBe(
-      true,
-    );
+    expect(
+      result.diagnostics.find((diagnostic) => diagnostic.path?.at(-1) === 'visible')?.message,
+    ).toContain('Behavior → Visible: invalid boolean value.');
     expect(
       result.diagnostics.some((diagnostic) => diagnostic.message.includes('mysteryProperty')),
     ).toBe(true);

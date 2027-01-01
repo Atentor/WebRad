@@ -23,6 +23,7 @@ import { VisualStyleEditor } from './VisualStyleEditor';
 import { StylesThemesPanel } from './StylesThemesPanel';
 import { ProjectThemeContext } from '../project-theme';
 import { styleEditorInheritance } from './style-editor-inheritance';
+import './style-preview-scope.css';
 
 interface StyleStateDefinition {
   readonly key: ComponentStyleStateName;
@@ -238,7 +239,13 @@ export function StylesWorkspace({
   const [editingThemes, setEditingThemes] = useState(false);
   const [editLayer, setEditLayer] = useState<'shared' | ResolvedThemeMode>('shared');
   const [localPreviewTheme, setLocalPreviewTheme] = useState<ResolvedThemeMode>('light');
-  const previewTheme = controlledPreviewTheme ?? localPreviewTheme;
+  const [followEdits, setFollowEdits] = useState(false);
+  const previewTheme =
+    followEdits && editLayer !== 'shared'
+      ? editLayer
+      : (controlledPreviewTheme ?? localPreviewTheme);
+  const comparingThemes = editLayer !== 'shared' && previewTheme !== editLayer;
+  const editThemeLabel = editLayer === 'light' ? 'Light' : 'Dark';
   const changePreviewTheme = (mode: ResolvedThemeMode): void => {
     setLocalPreviewTheme(mode);
     onPreviewThemeChange?.(mode);
@@ -565,7 +572,8 @@ export function StylesWorkspace({
 
                 <div className="wr-style-editor-layout">
                   <VisualStyleEditor
-                    key={`${selectedStyle.id}-${activeState}-${editLayer}`}
+                    key={`${selectedStyle.id}-${activeState}`}
+                    editLayer={editLayer}
                     componentType={selectedStyle.componentType}
                     stateName={activeState}
                     inheritance={styleEditorInheritance(
@@ -611,7 +619,12 @@ export function StylesWorkspace({
                       <select
                         className="wr-style-preview-theme"
                         aria-label="Styles preview theme"
-                        title="Preview theme"
+                        title={
+                          followEdits && editLayer !== 'shared'
+                            ? 'Turn off Follow edits to compare themes.'
+                            : 'Preview theme'
+                        }
+                        disabled={followEdits && editLayer !== 'shared'}
                         value={previewTheme}
                         onChange={(event) =>
                           changePreviewTheme(event.target.value as ResolvedThemeMode)
@@ -633,6 +646,38 @@ export function StylesWorkspace({
                             </option>
                           ))}
                         </select>
+                      )}
+                    </div>
+                    <div
+                      className="wr-style-preview-scope"
+                      data-comparing={comparingThemes || undefined}
+                    >
+                      <span role="status">
+                        {editLayer === 'shared'
+                          ? 'Shared values apply to both themes unless overridden.'
+                          : comparingThemes
+                            ? `Editing ${editThemeLabel} · Previewing ${previewTheme === 'light' ? 'Light' : 'Dark'}`
+                            : `Editing ${editThemeLabel} only. Clear a value to inherit Shared.`}
+                      </span>
+                      {editLayer !== 'shared' && (
+                        <>
+                          {comparingThemes && (
+                            <button type="button" onClick={() => changePreviewTheme(editLayer)}>
+                              View {editThemeLabel}
+                            </button>
+                          )}
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={followEdits}
+                              onChange={(event) => {
+                                setFollowEdits(event.target.checked);
+                                if (event.target.checked) changePreviewTheme(editLayer);
+                              }}
+                            />
+                            Follow edits
+                          </label>
+                        </>
                       )}
                     </div>
                     <div className="wr-style-preview-canvas">

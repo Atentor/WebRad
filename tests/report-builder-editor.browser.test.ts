@@ -42,6 +42,7 @@ it.runIf(browser !== undefined)(
         bundle: true,
         write: false,
         outdir: 'bundle',
+        loader: { '.woff': 'dataurl', '.woff2': 'dataurl' },
         platform: 'browser',
         format: 'esm',
         define: { 'process.env.NODE_ENV': '"production"' },
@@ -82,7 +83,7 @@ it.runIf(browser !== undefined)(
         });
         const click = async (text: string): Promise<void> => {
           await evaluate(
-            `document.querySelector('[aria-label=' + ${JSON.stringify(JSON.stringify(text))} + ']')?.click() ?? [...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(text)})?.click()`,
+            `(document.querySelector('[aria-label=' + ${JSON.stringify(JSON.stringify(text))} + ']') ?? [...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(text)}))?.click()`,
           );
         };
         const setValue = async (label: string, value: string): Promise<void> => {
@@ -94,6 +95,7 @@ it.runIf(browser !== undefined)(
           evaluate(
             `document.querySelector('[aria-label=' + ${JSON.stringify(JSON.stringify(label))} + ']').value`,
           );
+        await setValue('Report canvas zoom', '1');
         await click('Select Customer name');
         await evaluate(`document.querySelector('[aria-label="Select Customer name"]').focus()`);
         await send('Input.dispatchKeyEvent', {
@@ -225,7 +227,10 @@ it.runIf(browser !== undefined)(
             const count = await evaluate<number>(
               `document.querySelectorAll('.wr-report-element').length`,
             );
-            await click(`Add report ${type}`);
+            const palette = `[aria-label="Add report ${type === 'text' ? 'label' : type}"]`;
+            await evaluate(
+              `document.querySelector('${palette}').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`,
+            );
             expect(
               await evaluate<number>(`document.querySelectorAll('.wr-report-element').length`),
             ).toBe(count);
@@ -239,7 +244,7 @@ it.runIf(browser !== undefined)(
               scroll.scrollLeft = ${zoom === 1.25 ? 40 : 0};
             })()`);
             const source = await evaluate<{ x: number; y: number }>(
-              `(() => { const box = document.querySelector('[aria-label="Add report ${type}"]').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`,
+              `(() => { const box = document.querySelector('${palette}').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`,
             );
             await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...source });
             await send('Input.dispatchMouseEvent', {
@@ -315,6 +320,7 @@ it.runIf(browser !== undefined)(
         await evaluate('window.reportEditorReview.open("dark")');
         await setValue('Report template name', 'Discarded edits');
         await click('Cancel');
+        await click('Discard changes');
         await evaluate('window.reportEditorReview.open("dark")');
         expect(await value('Report template name')).toBe('Clientes');
         await click('Import URL');
@@ -402,6 +408,7 @@ it.runIf(browser !== undefined)(
           Buffer.from(footerScreenshot.data as string, 'base64'),
         );
         await click('Cancel');
+        await click('Discard changes');
         for (const width of [1280, 1000])
           for (const theme of ['dark', 'light']) {
             await send('Emulation.setDeviceMetricsOverride', {

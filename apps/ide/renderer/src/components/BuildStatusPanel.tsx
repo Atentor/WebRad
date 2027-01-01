@@ -1,7 +1,11 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import type { NativeApplicationSettings } from '@webrad/project-model';
 import type { BuildApplicationController, BuildApplicationState } from '../use-build-application';
-import { BUILD_PLATFORM_LABELS, BUILD_STAGE_LABELS } from '../build-application-labels';
+import {
+  BUILD_PLATFORM_LABELS,
+  BUILD_STAGE_LABELS,
+  isPreviousBuildTarget,
+} from '../build-application-labels';
 import { Icon } from './Icon';
 
 export function BuildStatusPanel({
@@ -25,12 +29,7 @@ export function BuildStatusPanel({
   const missing =
     state.result?.prerequisites?.checks.filter((check) => check.status !== 'available').length ?? 0;
   const target = state.target;
-  const previousTarget =
-    target !== undefined &&
-    (target.platform !== currentTarget.platform ||
-      target.configuration !== currentTarget.configuration ||
-      target.architecture !== currentTarget.architecture ||
-      target.bundleFormat !== currentTarget.bundleFormat);
+  const previousTarget = isPreviousBuildTarget(state, currentTarget);
   const description =
     state.stage === 'idle'
       ? 'Your build activity and generated files will appear here.'

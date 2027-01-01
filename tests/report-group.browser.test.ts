@@ -44,6 +44,7 @@ it.runIf(browser !== undefined)(
         bundle: true,
         write: false,
         outdir: 'bundle',
+        loader: { '.woff': 'dataurl', '.woff2': 'dataurl' },
         platform: 'browser',
         format: 'esm',
         define: { 'process.env.NODE_ENV': '"production"' },
@@ -87,14 +88,17 @@ it.runIf(browser !== undefined)(
             `(() => { const input = document.querySelector('[aria-label=' + ${JSON.stringify(JSON.stringify(label))} + ']'); const proto = input.tagName === 'SELECT' ? HTMLSelectElement.prototype : input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); if (input.type === 'color') input.dispatchEvent(new Event('change', { bubbles: true })); })()`,
           );
         };
-        await click('Add report group');
+        await setValue('Report canvas zoom', '1');
+        await evaluate(
+          `document.querySelector('[aria-label="Add report group"]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`,
+        );
         expect(await evaluate('document.querySelectorAll(".wr-report-element-group").length')).toBe(
           3,
         );
         await send('Input.setInterceptDrags', { enabled: true });
         const drag = async (type: string, target: string, offset = 10): Promise<void> => {
           const source = await evaluate<{ x: number; y: number }>(
-            `(() => { const box = document.querySelector('[aria-label="Add report ${type}"]').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`,
+            `(() => { const box = document.querySelector('[aria-label="Add report ${type === 'text' ? 'label' : type}"]').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`,
           );
           await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...source });
           await send('Input.dispatchMouseEvent', {

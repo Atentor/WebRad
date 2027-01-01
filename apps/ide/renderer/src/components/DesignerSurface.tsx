@@ -73,6 +73,9 @@ import {
   type DesignerInsertionPreview,
 } from './DesignerInsertionFeedback';
 import { designerInsertionBounds } from './designer-insertion-bounds';
+import { DesignerPopupClose } from './DesignerPopupClose';
+import { DESIGNER_ZOOM_LEVELS } from './designer-zoom';
+import type { DesignerMetrics } from './DesignerViewControls';
 import { useDesignerAvailableWidth } from './useDesignerAvailableWidth';
 import { useDesignerPointerInteraction } from './useDesignerPointerInteraction';
 import { measureDesignerChildrenHost, measureDesignerNodeMargins } from './designer-host-geometry';
@@ -96,6 +99,8 @@ interface DesignerSurfaceProps {
   selectedPaletteType: string | null;
   onCancelInsertion?: () => void;
   zoom: number;
+  fitWidth?: boolean;
+  onMetricsChange?: (metrics: DesignerMetrics) => void;
   onSelect: (ids: readonly string[], primaryId?: string) => void;
   onAddComponent: (
     type: string,
@@ -1475,6 +1480,8 @@ export function DesignerSurface({
   selectedPaletteType,
   onCancelInsertion,
   zoom,
+  fitWidth = false,
+  onMetricsChange,
   onSelect,
   onAddComponent,
   onAddReusableElement,
@@ -1511,6 +1518,7 @@ export function DesignerSurface({
     () => ({
       page,
       zoom,
+      fitWidth,
       viewportName,
       availableWidth,
       settings,
@@ -1520,6 +1528,7 @@ export function DesignerSurface({
     [
       page,
       zoom,
+      fitWidth,
       viewportName,
       availableWidth,
       settings,
@@ -1545,7 +1554,6 @@ export function DesignerSurface({
   if (floatingContainerEditorNodeId === undefined && canvasViewport !== undefined) {
     setCanvasViewport(undefined);
   }
-  const scale = zoom / 100;
   const viewport = VIEWPORTS[viewportName];
   const root = byId.get(page.rootComponentId);
   const rootSurface =
@@ -1559,9 +1567,9 @@ export function DesignerSurface({
     viewport.width === null &&
     rootSurface?.width === undefined &&
     root?.layout.item.width === 'fixed';
+  // Stretch follows the dock in logical pixels. Zoom changes only the painted frame.
   const responsiveWidth =
-    viewport.width ??
-    (fixedPageWidth || availableWidth === undefined ? page.width : availableWidth / scale);
+    viewport.width ?? (fixedPageWidth ? page.width : (availableWidth ?? page.width));
   const previewWidth = Number(viewport.width ?? rootSurface?.width ?? responsiveWidth);
 
   const rootFitContentSize = root === undefined ? undefined : fitContentSizes.get(root.id);
@@ -1575,6 +1583,13 @@ export function DesignerSurface({
       ? rootFitContentSize.height
       : (rootSurface?.height ?? page.height),
   );
+  // Fit only the presentation. A narrow canvas must not change the breakpoint
+  // or the size used to project fixed, flow and anchored children.
+  const fitScale =
+    availableWidth !== undefined && viewportWidth > 0
+      ? Math.min(1, availableWidth / viewportWidth)
+      : 1;
+  const scale = fitWidth ? fitScale : zoom / 100;
   const reusableElementsById = useMemo(
     () => new Map(reusableElements.map((reusableElement) => [reusableElement.id, reusableElement])),
     [reusableElements],
@@ -1623,6 +1638,56 @@ export function DesignerSurface({
         : layout.filter(({ node }) => floatingEditorIds.has(node.id)),
     [floatingEditorIds, layout],
   );
+  const simulatedWidth = viewport.width ?? viewportWidth;
+  const lastMetrics = useRef<DesignerMetrics | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!onMetricsChange || interaction) return;
+    const overflow = layout.flatMap(({ node, absoluteBounds }) => {
+      if (floatingEditorIds?.has(node.id)) return [];
+      const left = Math.max(0, Math.round(-absoluteBounds.x));
+      const right = Math.max(
+        0,
+        Math.round(absoluteBounds.x + absoluteBounds.width - simulatedWidth),
+      );
+      return left || right ? [{ id: node.id, left, right }] : [];
+    });
+    // A frame can move within the viewport without changing the header or report.
+    const previous = lastMetrics.current;
+    if (
+      previous &&
+      previous.pageId === page.id &&
+      previous.viewport === viewportName &&
+      previous.scale === scale &&
+      previous.fitScale === fitScale &&
+      previous.width === simulatedWidth &&
+      previous.overflow.length === overflow.length &&
+      overflow.every(({ id, left, right }, index) => {
+        const prior = previous.overflow[index];
+        return prior && prior.id === id && prior.left === left && prior.right === right;
+      })
+    ) {
+      return;
+    }
+    lastMetrics.current = {
+      pageId: page.id,
+      viewport: viewportName,
+      scale,
+      fitScale,
+      width: simulatedWidth,
+      overflow,
+    };
+    onMetricsChange(lastMetrics.current);
+  }, [
+    fitScale,
+    floatingEditorIds,
+    interaction,
+    layout,
+    onMetricsChange,
+    page.id,
+    scale,
+    simulatedWidth,
+    viewportName,
+  ]);
   const hoveredButton = useMemo(() => {
     if (readOnly || selectedPaletteType !== null || interaction !== null) return undefined;
     const node = canvasTargets.find(({ node }) => node.id === hoveredButtonId)?.node;
@@ -2668,12 +2733,18 @@ export function DesignerSurface({
     }
   };
 
+  const closePopupEditor = (): void => {
+    if (pointerInteraction.get() !== null) return;
+    surfaceRef.current?.focus({ preventScroll: true });
+    onSelect([page.rootComponentId], page.rootComponentId);
+  };
+
   const handleKeyboard = (event: KeyboardEvent<HTMLElement>): void => {
     if (pointerInteraction.get() !== null) return;
     const selectionOnCanvas = canvasSelectedIds.length === selectedIds.length;
     if (event.key === 'Escape' && floatingEditorIds !== undefined) {
       event.preventDefault();
-      onSelect([page.rootComponentId], page.rootComponentId);
+      closePopupEditor();
     } else if (event.key.startsWith('Arrow') && positionMovableSelectedIds.length > 0) {
       const distance = event.shiftKey ? 8 : 1;
       const deltas: Record<string, Point> = {
@@ -2781,7 +2852,7 @@ export function DesignerSurface({
           <label>
             Zoom
             <select value={zoom} onChange={(event) => onZoomChange(Number(event.target.value))}>
-              {[50, 75, 100, 125, 150].map((value) => (
+              {DESIGNER_ZOOM_LEVELS.map((value) => (
                 <option value={value} key={value}>
                   {value}%
                 </option>
@@ -2807,12 +2878,15 @@ export function DesignerSurface({
               ? ''
               : undefined
           }
-          style={{
-            width: viewportWidth * scale,
-            height: viewportHeight * scale,
-            left: -workspaceLeft * scale,
-            top: -workspaceTop * scale,
-          }}
+          style={
+            {
+              '--wr-designer-scale': scale,
+              width: viewportWidth * scale,
+              height: viewportHeight * scale,
+              left: -workspaceLeft * scale,
+              top: -workspaceTop * scale,
+            } as CSSProperties
+          }
         >
           <div
             ref={surfaceRef}
@@ -2834,6 +2908,9 @@ export function DesignerSurface({
               {
                 width: viewportWidth,
                 height: viewportHeight,
+                // A transform can expand, but never shrink, scrollable overflow.
+                // Put unscaled excess before the scroll origin for every zoom below 100%.
+                ...(scale < 1 ? { inset: 'auto 0 0 auto', transformOrigin: 'bottom right' } : {}),
                 transform: `scale(${scale})`,
                 '--wr-designer-scale': scale,
               } as CSSProperties
@@ -3077,6 +3154,17 @@ export function DesignerSurface({
           </div>
         </div>
       </div>
+      {!readOnly && floatingContainerEditorNode && (
+        <DesignerPopupClose
+          popup={floatingContainerEditorNode.bounds}
+          viewport={canvasViewport}
+          scale={scale}
+          resizing={
+            interaction?.kind === 'resize' && interaction.id === floatingContainerEditorNode.id
+          }
+          onClose={closePopupEditor}
+        />
+      )}
     </div>
   );
 }

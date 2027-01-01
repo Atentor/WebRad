@@ -173,7 +173,14 @@ function validateRegistry(
           diagnostics.push({
             category: 'error',
             source: 'registry',
-            message: `Property "${propertyName}" has an invalid ${property.type} value for ${component.type}.`,
+            message: `${[
+              document.name,
+              component.name,
+              property.category,
+              property.label ?? propertyName,
+            ]
+              .filter(Boolean)
+              .join(' → ')}: invalid ${property.type} value.`,
             path: [...path, 'components', componentIndex, 'props', propertyName],
           });
         }
@@ -327,7 +334,7 @@ function validateRegistry(
             if (element.type === 'group') {
               validateElements(element.children, [...itemPath, 'children']);
             } else if (element.type === 'repeater') {
-              if (element.source.scope !== 'row')
+              if ((element.source.scope ?? 'api') === 'api')
                 validateSource(element.source.apiClientId, element.source.operationId, [
                   ...itemPath,
                   'source',
@@ -507,13 +514,14 @@ function validateRegistry(
         const configuration = DataGridConfigurationSchema.safeParse(component.props.dataGridConfig);
         if (!configuration.success) continue;
         const dataGridPath = [...path, 'components', componentIndex, 'props', 'dataGridConfig'];
+        const gridSource = `${document.name} → ${component.name} → Data source`;
         const graphql = configuration.data.graphql;
         if (graphql !== undefined) {
           const report = (field: string, message: string): void => {
             diagnostics.push({
               category: 'error',
               source: 'registry',
-              message,
+              message: `${gridSource} — ${message}`,
               path: [...dataGridPath, ...field.split('.')],
             });
           };
@@ -535,7 +543,7 @@ function validateRegistry(
               diagnostics.push({
                 category: 'error',
                 source: 'registry',
-                message: 'Choose a column field selected in the GraphQL query.',
+                message: `${document.name} → ${component.name} → Columns — Choose a field selected in the GraphQL query for column ${String(index + 1)}.`,
                 path: [...dataGridPath, 'columns', index, 'fieldPath'],
               });
             }
@@ -569,7 +577,7 @@ function validateRegistry(
             diagnostics.push({
               category: 'error',
               source: 'registry',
-              message: 'WebDataGrid must reference a WebApiClient.',
+              message: `${gridSource} — Select an API Client or click Create API Client to configure a request.`,
               path: [...dataGridPath, 'apiClientId'],
             });
             continue;
@@ -581,7 +589,7 @@ function validateRegistry(
             diagnostics.push({
               category: 'error',
               source: 'registry',
-              message: 'WebDataGrid apiClientId must reference a WebApiClient on the same page.',
+              message: `${gridSource} — The linked API Client is unavailable. Select a client in this document or create one.`,
               path: [...dataGridPath, 'apiClientId'],
             });
             continue;
@@ -598,8 +606,7 @@ function validateRegistry(
             diagnostics.push({
               category: 'error',
               source: 'registry',
-              message:
-                'WebDataGrid operationId must reference an operation of the selected WebApiClient.',
+              message: `${gridSource} — Select an operation from ${apiClient.name} or open Configure API Client to add one.`,
               path: [...dataGridPath, 'operationId'],
             });
             continue;
@@ -625,7 +632,7 @@ function validateRegistry(
             diagnostics.push({
               category: 'error',
               source: 'registry',
-              message: 'WebDataGrid listPath must reference a saved list response field.',
+              message: `${gridSource} — Select a response list from ${apiClient.name}.${operation.name}. Use saved fields or import JSON containing an array of records.`,
               path: [...dataGridPath, 'listPath'],
             });
           }
@@ -819,6 +826,7 @@ function isValidPropertyValue(
   reusableElements: WebRadProject['reusableElements'],
   menus: WebRadProject['menus'],
 ): boolean {
+  if (property.type === 'number' && value === null) return property.nullable === true;
   if (property.validateValue) return property.validateValue(value);
   switch (property.type) {
     case 'menu-definition':

@@ -1,5 +1,6 @@
-import type { WebReportTemplate } from '@webrad/runtime/report-template';
+import { reportPaperSize, type WebReportTemplate } from '@webrad/runtime/report-template';
 import type { ReactElement } from 'react';
+import { ReportNumberField } from './ReportNumberField';
 
 export function ReportPageSetup({
   template,
@@ -8,8 +9,35 @@ export function ReportPageSetup({
   readonly template: WebReportTemplate;
   readonly onChange: (template: WebReportTemplate) => void;
 }): ReactElement {
+  const { width, height } = reportPaperSize(template);
+  const { top, right, bottom, left } = template.paper.margins;
+  const innerWidth = width - left - right;
+  const innerHeight = height - top - bottom;
+  const printable = innerWidth >= 10 && innerHeight >= 10;
   return (
     <div className="wr-report-page-setup">
+      <figure className="wr-report-paper-diagram">
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Printable area">
+          <rect width={width} height={height} fill="white" />
+          {printable && (
+            <rect
+              x={left}
+              y={top}
+              width={innerWidth}
+              height={innerHeight}
+              stroke="currentColor"
+              strokeDasharray="3 2"
+              fill="currentColor"
+              fillOpacity=".09"
+            />
+          )}
+        </svg>
+        <figcaption>
+          {printable
+            ? `Printable area · ${+innerWidth.toFixed(2)} × ${+innerHeight.toFixed(2)} mm`
+            : 'Reduce the margins to leave a printable area.'}
+        </figcaption>
+      </figure>
       <h3>Page setup</h3>
       <p>Paper size, orientation and margins apply to PDF preview and download.</p>
       <div className="wr-report-page-fields">
@@ -56,31 +84,23 @@ export function ReportPageSetup({
         <legend>Margins (mm)</legend>
         <div className="wr-report-page-fields">
           {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
-            <label key={side}>
-              <span>
-                {side[0]?.toUpperCase()}
-                {side.slice(1)}
-              </span>
-              <input
-                aria-label={`Report ${side} margin`}
-                type="number"
-                min="0"
-                max="200"
-                step="0.5"
-                value={template.paper.margins[side]}
-                onChange={(event) => {
-                  const value = Number(event.currentTarget.value);
-                  if (Number.isFinite(value))
-                    onChange({
-                      ...template,
-                      paper: {
-                        ...template.paper,
-                        margins: { ...template.paper.margins, [side]: value },
-                      },
-                    });
-                }}
-              />
-            </label>
+            <ReportNumberField
+              key={side}
+              label={`${side[0]?.toUpperCase()}${side.slice(1)}`}
+              ariaLabel={`Report ${side} margin`}
+              max={200}
+              step={0.5}
+              value={template.paper.margins[side]}
+              onChange={(value) =>
+                onChange({
+                  ...template,
+                  paper: {
+                    ...template.paper,
+                    margins: { ...template.paper.margins, [side]: value },
+                  },
+                })
+              }
+            />
           ))}
         </div>
       </fieldset>

@@ -159,6 +159,14 @@ async function runMenuSmokeWorkflow(
   );
   await input('Label', 'Faturas mensais');
   await ready(`${field('Stable item ID')}?.value === 'faturas-mensais'`);
+  await evaluate(`${field('Label')}.focus()`);
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  await ready(`document.querySelector('.wr-draft-confirmation')?.open === true`);
+  await click('.wr-draft-confirmation button:first-child');
+  await ready(
+    `!document.querySelector('.wr-draft-confirmation') && ${field('Label')}?.value === 'Faturas mensais'`,
+  );
   await evaluate(`${field('Stable item ID')}.focus()`);
   await ready(
     `${field('Stable item ID')}.selectionStart === 0 && ${field('Stable item ID')}.selectionEnd === 'faturas-mensais'.length`,
@@ -1597,6 +1605,22 @@ async function runMenuSmokeWorkflow(
   await click('button[aria-label="Configure Floating Menu"]');
   await ready(
     `document.querySelector('.wr-menu-configuration-dialog h2')?.textContent === 'Configure Floating Menu'`,
+  );
+  await evaluate(
+    `[...document.querySelectorAll('.wr-menu-editor-actions button')].find(e => e.textContent.trim() === 'Add item').click()`,
+  );
+  await input('Label', 'Temporary action');
+  await ready(`${field('Stable item ID')}?.value === 'temporary-action'`);
+  await click('.wr-menu-configuration-dialog .wr-modal-close');
+  await click('.wr-draft-confirmation button:last-child');
+  await ready(`!document.querySelector('.wr-menu-configuration-dialog')`);
+  await click('button[aria-label="Configure Floating Menu"]');
+  await ready(
+    `document.querySelector('.wr-menu-configuration-dialog') !== null &&
+      !document.querySelector('[data-menu-editor-item="temporary-action"]')`,
+  );
+  options.log(
+    'renderer Menu draft protection passed: Escape retains edits, explicit discard restores Floating Menu',
   );
   const tab = (label: string): string =>
     `[...document.querySelectorAll('.wr-menu-editor-tabs button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`;

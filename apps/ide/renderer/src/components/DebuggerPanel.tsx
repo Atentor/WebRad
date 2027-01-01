@@ -16,6 +16,7 @@ import type {
   DebugExceptionMode,
   DebugFrame,
   DebugLocation,
+  DebugPauseCause,
   DebugState,
   DebugValue,
 } from '../../../shared/debugger-contracts';
@@ -55,6 +56,53 @@ interface ConsoleEntry {
 function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
+
+const pauseLabels: Record<DebugPauseCause, string> = {
+  breakpoint: 'Breakpoint',
+  pause: 'Manual pause',
+  step: 'Step',
+  stepInto: 'Step into',
+  stepOver: 'Step over',
+  stepOut: 'Step out',
+  exception: 'Exception',
+  promiseRejection: 'Promise rejection',
+};
+
+function pauseLabel(state: DebugState): string {
+  const location = state.frames[0]?.location;
+  const file = location?.path.split(/[\\/]/u).at(-1);
+  const position = location && file ? `${file}:${location.line}` : undefined;
+  const cause =
+    state.pauseCause ??
+    (state.reason === 'exception' || state.reason === 'promiseRejection'
+      ? state.reason
+      : undefined);
+  const label = cause && pauseLabels[cause];
+  return [label, position].filter(Boolean).join(' · ') || 'Paused';
+}
+
+function WatchHeading({
+  expanded,
+  onToggle,
+}: {
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+}): ReactElement {
+  return (
+    <div className="wr-debug-section-heading">
+      <h3>Watch</h3>
+      <button
+        type="button"
+        className="wr-debug-remove"
+        aria-label={expanded ? 'Restore Watch width' : 'Expand Watch'}
+        onClick={onToggle}
+      >
+        {expanded ? 'Restore' : 'Expand'}
+      </button>
+    </div>
+  );
+}
+
 function locationLabel(location: DebugLocation): string {
   return `${location.path}:${String(location.line)}:${String(location.column)}`;
 }
@@ -156,12 +204,14 @@ function PausedInspector({
   bridge,
   frame,
   watches,
+  watchHeading,
   onWatchesChange,
 }: {
   readonly state: DebugState;
   readonly bridge: DebugBridge;
   readonly frame: DebugFrame;
   readonly watches: readonly string[];
+  readonly watchHeading: ReactElement;
   readonly onWatchesChange: (watches: readonly string[]) => void;
 }): ReactElement {
   const [watchResults, setWatchResults] = useState<ReadonlyMap<string, DebugEvaluation>>(new Map());
@@ -225,7 +275,7 @@ function PausedInspector({
         )}
       </section>
       <section className="wr-debug-section" aria-label="Watch expressions">
-        <h3>Watch</h3>
+        {watchHeading}
         <form className="wr-debug-inline-form" onSubmit={addWatch}>
           <input
             aria-label="New watch expression"
@@ -300,6 +350,10 @@ export function DebuggerPanel({
   const paused = state.status === 'paused';
   const active = paused || state.status === 'running' || state.status === 'starting';
   const frame = state.frames.find((item) => item.id === selectedFrameId) ?? state.frames[0];
+  const [wideWatch, setWideWatch] = useState(false);
+  const watchHeading = (
+    <WatchHeading expanded={wideWatch} onToggle={() => setWideWatch(!wideWatch)} />
+  );
   const [consoleEntries, setConsoleEntries] = useState<readonly ConsoleEntry[]>([]);
   const [consoleExpression, setConsoleExpression] = useState('');
   const [evaluating, setEvaluating] = useState(false);
@@ -499,7 +553,7 @@ export function DebuggerPanel({
           {busy
             ? 'Working…'
             : state.status === 'paused'
-              ? `Paused${state.reason ? `: ${state.reason}` : ''}`
+              ? pauseLabel(state)
               : state.status[0]?.toUpperCase() + state.status.slice(1)}
         </span>
         <label className="wr-debug-exceptions">
@@ -534,9 +588,18 @@ export function DebuggerPanel({
           {state.exception.description}
         </div>
       )}
-      <div className="wr-debug-layout">
+      <div className="wr-debug-layout" data-wide-watch={wideWatch || undefined}>
         <section className="wr-debug-section" aria-label="Call stack">
           <h3>Call stack</h3>
+          {paused && state.reason && (
+            <details className="wr-debug-pause-details">
+              <summary>Pause details</summary>
+              <span>
+                Protocol reason <code>{state.reason}</code>
+              </span>
+              {state.frames[0]?.location && <div>{locationLabel(state.frames[0].location)}</div>}
+            </details>
+          )}
           {paused ? (
             <ol className="wr-debug-stack">
               {state.frames.map((item) => (
@@ -575,6 +638,7 @@ export function DebuggerPanel({
             bridge={bridge}
             frame={frame}
             watches={watches}
+            watchHeading={watchHeading}
             onWatchesChange={onWatchesChange}
           />
         ) : (
@@ -584,7 +648,7 @@ export function DebuggerPanel({
               <p className="wr-debug-empty">Variables are available while paused.</p>
             </section>
             <section className="wr-debug-section" aria-label="Watch expressions">
-              <h3>Watch</h3>
+              {watchHeading}
               <form className="wr-debug-inline-form" onSubmit={addInactiveWatch}>
                 <input
                   aria-label="New watch expression"

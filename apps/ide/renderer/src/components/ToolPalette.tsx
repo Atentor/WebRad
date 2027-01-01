@@ -4,7 +4,14 @@ import {
   type ComponentDefinition,
   type ComponentRegistry,
 } from '@webrad/component-registry';
-import { useMemo, useState, type DragEvent, type KeyboardEvent, type ReactElement } from 'react';
+import {
+  useId,
+  useMemo,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactElement,
+} from 'react';
 import { ComponentIcon } from './ComponentIcon';
 import { Icon } from './Icon';
 import { Panel } from './Panel';
@@ -24,6 +31,8 @@ export interface ToolPaletteProps {
   canInsert?: boolean;
   registry?: ComponentRegistry;
   compact?: boolean;
+  destination?: string;
+  placementWarning?: string;
 }
 
 interface PaletteCategory {
@@ -82,7 +91,11 @@ export function ToolPalette({
   canInsert = true,
   registry = defaultComponentRegistry,
   compact = false,
+  destination,
+  placementWarning,
 }: ToolPaletteProps): ReactElement {
+  const destinationId = useId();
+  const [focusedType, setFocusedType] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const { ref: list, onScroll, resetScroll } = useSidebarListScroll(search);
   const [collapsed, setCollapsed] = useState(() => new Set<string>());
@@ -90,6 +103,12 @@ export function ToolPalette({
   const collapsedCategories = search.trim() ? searchCollapsed : collapsed;
   const setCollapsedCategories = search.trim() ? setSearchCollapsed : setCollapsed;
   const definitions = registry.list();
+  const active = definitions.find(({ type }) => type === (focusedType ?? selectedType));
+  const target =
+    active && resolveComponentDesignerPresentation(active) === 'tray'
+      ? 'Nonvisual Components'
+      : destination;
+  const showDestination = compact && canInsert && target;
   const categories = useMemo(
     () => groupByCategory(definitions, search, allowNonvisual),
     [allowNonvisual, definitions, search],
@@ -133,6 +152,7 @@ export function ToolPalette({
         value={search}
         count={categories.reduce((total, group) => total + group.components.length, 0)}
         onChange={(value) => {
+          setFocusedType(null);
           setSearch(value);
           setSearchCollapsed(new Set());
         }}
@@ -149,6 +169,21 @@ export function ToolPalette({
           />
         )}
       </SidebarSearch>
+
+      {showDestination && (
+        <div className="wr-palette-target" role="status">
+          <div id={destinationId}>
+            {focusedType ? 'Enter inserts into' : 'Insert into'}
+            <strong title={target}>{target}</strong>
+          </div>
+          {placementWarning && (
+            <div className="wr-placement-warning">
+              <Icon name="warning" />
+              {placementWarning}
+            </div>
+          )}
+        </div>
+      )}
 
       <div
         ref={list}
@@ -193,6 +228,7 @@ export function ToolPalette({
                           disabled={!canInsert}
                           aria-pressed={selected}
                           aria-keyshortcuts="Enter"
+                          aria-describedby={showDestination ? destinationId : undefined}
                           title={
                             canInsert
                               ? `Select ${definition.displayName}; drag, double-click or press Enter to insert`
@@ -222,13 +258,19 @@ export function ToolPalette({
                       if (!compact) return item;
                       const action = `Insert ${definition.palette.caption}`;
                       return (
-                        <div className="wr-palette-entry" key={definition.type}>
+                        <div
+                          className="wr-palette-entry"
+                          key={definition.type}
+                          onFocus={() => setFocusedType(definition.type)}
+                          onBlur={() => setFocusedType(null)}
+                        >
                           {item}
                           {canInsert && (
                             <button
                               type="button"
                               className="wr-palette-insert"
                               aria-label={action}
+                              aria-describedby={showDestination ? destinationId : undefined}
                               title={action}
                               onClick={(event) => {
                                 if (event.detail < 2) insert(definition.type);

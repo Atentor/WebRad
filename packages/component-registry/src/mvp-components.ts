@@ -7,6 +7,11 @@ import {
   crudToolbarRequestKinds,
 } from '@webrad/runtime/crud-toolbar-model';
 import { webToast } from './toast.js';
+import {
+  crudInspectorProperties,
+  crudRequestDrafts,
+  switchCrudSource,
+} from './crud-toolbar-inspector.js';
 import { webMessageDialog } from './message-dialog.js';
 import {
   automaticMenuLayout,
@@ -2057,7 +2062,9 @@ const webProgressBar: ComponentDefinition = {
       source: 'props',
       defaultValue: 'bars',
       options: ['bars', 'dunnet', 'circus'],
-      description: 'bars: horizontal bar; dunnet: donut ring; circus: filled circle.',
+      optionLabels: { bars: 'Bar', dunnet: 'Ring', circus: 'Filled circle' },
+      optionSamples: { bars: 'bar', dunnet: 'ring', circus: 'disc' },
+      description: 'Display progress as a horizontal bar, a ring or a filled circle.',
     },
     ...(['min', 'max', 'value'] as const).map((name) => ({
       name,
@@ -2738,7 +2745,7 @@ const webDataGrid: ComponentDefinition = {
       source: 'props',
       defaultValue: true,
       description:
-        'Automatically load the bound API Client request when the page opens, or the GraphQL query when the source, session, or client parameters change.',
+        'Load the API request on page open or refresh a GraphQL query when the source, session or parameters change. Requests that can change data also need approval in Data source.',
     },
   ],
   events: [
@@ -2807,6 +2814,8 @@ const webCrudToolbar: ComponentDefinition = {
   defaultBounds: crudToolbarBounds,
   styleEditor: containerStyleEditor,
   defaults: { placement: 'in-flow', dataSource: 'event', loadMode: 'memory' },
+  designerProperties: [crudRequestDrafts],
+  inspectorProperties: crudInspectorProperties,
   properties: [
     ...geometryProperties(crudToolbarBounds),
     {
@@ -2852,7 +2861,12 @@ const webCrudToolbar: ComponentDefinition = {
       defaultValue: true,
     },
     ...crudToolbarButtons.flatMap(({ action, label, icon }) => {
-      const property = { source: 'props', category: 'Buttons', inspectorGroup: label } as const;
+      const property = {
+        source: 'props',
+        category: 'Buttons',
+        inspectorGroup: label,
+        inspectorGroupPicker: 'Button',
+      } as const;
       return [
         {
           ...property,
@@ -2885,6 +2899,8 @@ const webCrudToolbar: ComponentDefinition = {
       label: 'Data source',
       type: 'enum',
       options: ['event', 'http', 'graphql'],
+      optionLabels: { event: 'Event handlers', http: 'HTTP', graphql: 'GraphQL' },
+      propsOnChange: switchCrudSource,
       category: 'Data',
       source: 'props',
       defaultValue: 'event',
@@ -2962,7 +2978,12 @@ const webCrudToolbar: ComponentDefinition = {
     },
     ...crudToolbarRequestKinds.flatMap((kind) => {
       const group = { query: 'Query', insert: 'Insert', update: 'Update', delete: 'Delete' }[kind];
-      const property = { source: 'props', category: 'Requests', inspectorGroup: group } as const;
+      const property = {
+        source: 'props',
+        category: 'Requests',
+        inspectorGroup: group,
+        inspectorGroupPicker: 'Request',
+      } as const;
       return [
         {
           ...property,

@@ -3,6 +3,18 @@
 The Project Model remains the source of truth for applied project changes.
 Form drafts are temporary editing state and do not replace the saved project.
 
+## Start a project
+
+**Explore an example** opens the project creator with **Examples & Tutorial**
+selected. Choose a name and folder for your copy. If an action such as
+**Project > Add Page** requires a project, the creator explains the prerequisite.
+Cancel to open an existing project. Switching projects clears the palette search.
+
+On the tutorial's **Data** page, use the local tabs to compare Forms and Media.
+The main menu and Quick links open the destination as a full page. This
+example sets **Open host menu in tabs** off on its own Page Tabs component.
+Existing projects keep their settings.
+
 ## Find in Project
 
 Open **Search > Find in Project** with **Ctrl+Shift+F** (Command+Shift+F on macOS).
@@ -30,6 +42,26 @@ Designer and keeps Monaco's local Find command in the TypeScript editor.
 Escape closes the dialog. Reopening it restores the query, filters and
 result position for this project session. The list shows up to 500 matches.
 Narrow the scope or categories if results are truncated or a pattern times out.
+
+## Find a property or event
+
+Select a component in the Designer. In **Object Inspector**, search in
+**Visual** for a property or **Interaction** for an event or handler. A
+matching item in the other tab appears as a shortcut. For example, search
+for `click` on a Button in Visual and choose **1 event in Interaction · OnClick**.
+Enter opens the shortcut when the current tab has no matches. The new tab
+shows the same search and focuses the first editable result. Escape in the
+search field clears the filter. Ordinary tab changes retain separate filters.
+
+## Understand a debugger pause
+
+The debugger shows a confirmed breakpoint, a manual pause, a step or an
+exception beside the source location. For example, **Breakpoint · index.ts:14**
+identifies a hit on line 14. When the cause is uncertain, only the available
+source position appears. Open **Call stack > Pause details** for the original
+protocol reason and the mapped path, line and column. Use **Watch > Expand**
+to give long expressions and values more space, then **Restore** to return
+to the normal layout.
 
 ## Fonts
 
@@ -70,7 +102,7 @@ of Ctrl. Preferences are available even before opening a project.
 
 | Command                                    | Default                   |
 | ------------------------------------------ | ------------------------- |
-| Save / Save All                            | Ctrl+S / Ctrl+Shift+S     |
+| Save Project / alternate shortcut          | Ctrl+S / Ctrl+Shift+S     |
 | Find / Find in Project                     | Ctrl+F / Ctrl+Shift+F     |
 | Switch Designer / Code                     | F12                       |
 | Show Designer / Code directly              | Alt+1 / Alt+2             |
@@ -94,8 +126,21 @@ commands remain local to their respective controls.
 
 ## Applying and saving changes
 
+**File > Save Project** writes all applied changes across the open project
+to disk. Either save shortcut performs the same operation. A dot on the
+active Design or Code tab identifies an edited document. Project Explorer
+marks each edited item. Output reports when the project has been written.
+
+Inside a component editor, the save action applies an undoable project change.
+When configuring a client from Data Grid, **Save API Client** or **Save GraphQL
+Client** returns the edits to the grid draft. **Save Data Grid** applies the
+changes together. Use **Save Project** afterwards to write them to disk.
+When closing an edited configuration with Escape, Cancel or the close button,
+choose **Keep editing** or **Discard changes**. Intact configurations close
+immediately. Escape dismisses a nested picker first.
+
 Project Settings uses **Apply changes**. RestGo connection settings use
-**Apply configuration**. Both actions update the project; use **Save** or
+**Apply configuration**. Both actions update the project. Use **Save Project** or
 Ctrl+S afterwards to persist it. Endpoint edits are saved to the selected
 RestGo server through their own editor.
 
@@ -113,6 +158,9 @@ invalid name for correction; use the visible apply/cancel actions or Enter/Escap
 
 ## Keyboard and precise editing
 
+Press **Ctrl+Shift+E** to view Project Explorer. Press it again to return
+to Builder, Responsive or Nonvisual. Selecting Builder restores the elements tree.
+
 - Explorer uses one tab stop. Up/Down move between visible entries, Right/Left
   expand or collapse folders, Home/End jump to the first/last entry, and typing
   selects matching names. F2 renames a supported document. The Explorer
@@ -121,7 +169,25 @@ invalid name for correction; use the visible apply/cancel actions or Enter/Escap
   tabs use Left/Right and Home/End.
 - Focus a workbench divider and use the arrow keys to resize its panel. Shift
   changes the step; Home/End use the minimum/maximum size.
-- Enter inserts the focused palette component into the selected container.
+- Enter in the component search focuses the first result. Enter on the result
+  inserts it in the destination shown below the search field. Selecting a
+  container targets its content. Selecting a leaf targets its parent. In a
+  fixed layout, Enter, double-click and **Insert** look for free space and
+  warn if the item exceeds the container or overlaps a sibling. Row and column
+  layouts append in flow order. Drag a control to place it explicitly.
+- The canvas header shows the simulated width on the left. Choose **50%**,
+  **75%**, **100%**, **125%** or **150%** from the zoom list on the right.
+  **100%** restores actual size. For example, a 1178 px page at 75% takes
+  about 884 px on screen and keeps the same responsive layout.
+  **Fit to width** scales the page down when needed and follows changes
+  in the available space. The list shows the current fit percentage.
+  **Page fits** means the current zoom already matches the fitted size.
+  Choose a percentage to return to manual zoom. Zoom leaves project
+  dimensions and coordinates intact.
+  Click the width to open **Responsive**. Each overflowing component shows
+  the excess on each side. Open **Responsive width** or **Anchors** to edit
+  its sizing and positioning. For fixed or flow parents, open **Parent layout**
+  and choose `align-to-parent` to enable anchors.
 - Numeric editors retain incomplete text while typing and identify invalid
   values beside the field. Component Width and Height require a value greater
   than zero. For example, a grid with Responsive width set to `stretch` can
@@ -137,6 +203,11 @@ invalid name for correction; use the visible apply/cancel actions or Enter/Escap
   a native menu shortcut. Invalid numeric text keeps the editor open with an
   inline error, and a mixed selection retains its individual values on Escape.
 - Resize handles retain a usable pointer area at every Designer zoom level.
+- To finish editing a Popup, click **Close popup** just above it or press
+  **Esc** on the canvas. Both actions return to the page even when a child
+  is selected. On a short canvas, look for the **×** beside the Popup or
+  the close button at the top of the canvas. This control appears only
+  in the Designer.
 
 Explorer search reports matching counts, hides empty groups and explains empty
 results with a clear action. Clearing search restores the existing folder state.
@@ -154,6 +225,19 @@ The build dialog identifies the target/configuration that produced its result,
 even after selecting a different target for the next build.
 
 ## Problems and Preview
+
+The first line of a problem contains its message. The next line shows the
+file, position and diagnostic code. Hover over the location to see the full
+path or copy the diagnostic with the adjacent button. Activate the message
+to navigate to the affected code or component.
+
+**F9** starts at the application entry page. **Run > Preview Current Page**
+opens the page being edited. Use the **Page** button in Preview to choose
+another route or **Restart at entry**. Declared parameters appear in the
+dialog. Required fields without defaults must be filled in. Values are
+visible in the URL, so keep credentials out of the form. Sign-in and
+application initialization still apply. If a route needs prior steps, start
+at the entry page and follow the normal flow.
 
 Live TypeScript diagnostics update the issue count without reopening Problems
 while typing. The issues button opens Problems on demand; explicit failed

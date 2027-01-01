@@ -106,8 +106,9 @@ have their undo history in the definition document.
 - **Behavior & layout**: orientation, collapse behavior, accordion, search,
   initial selection, text and closure after selection. Mobile layout is automatic.
 
-The preview switches between desktop and mobile. Save Menu records one command;
-Cancel and Escape discard the draft. F9 runs the compiled application.
+The preview switches between desktop and mobile. Save Menu records one command.
+Cancel, Escape and the close button ask before discarding changes. Choose
+**Keep editing** to return to the draft. F9 runs the compiled application.
 
 ### Restrict an item by RestGO privilege
 

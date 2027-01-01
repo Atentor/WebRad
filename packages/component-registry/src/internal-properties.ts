@@ -21,7 +21,8 @@ const noInternalProperties: readonly ComponentPropertyDefinition[] = Object.free
 
 /** Persisted metadata is validated separately from the public authoring API. */
 export function getComponentInternalProperties(
-  definition: Pick<ComponentDefinition, 'visual'>,
+  definition: Pick<ComponentDefinition, 'visual' | 'designerProperties'>,
 ): readonly ComponentPropertyDefinition[] {
-  return definition.visual ? visualInternalProperties : noInternalProperties;
+  const common = definition.visual ? visualInternalProperties : noInternalProperties;
+  return definition.designerProperties ? [...common, ...definition.designerProperties] : common;
 }

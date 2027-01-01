@@ -102,6 +102,12 @@ export const webVideoUpload: ComponentDefinition = {
       source: 'props',
       defaultValue: null,
       nullable: true,
+      validateValue: (value) =>
+        value === null ||
+        (typeof value === 'number' &&
+          Number.isFinite(value) &&
+          value > 0 &&
+          value <= Number.MAX_SAFE_INTEGER / (1024 * 1024)),
       description:
         'Optional local limit, 1 MB = 1024² bytes. Leave empty for no local limit; server limits still apply.',
     },
@@ -113,6 +119,8 @@ export const webVideoUpload: ComponentDefinition = {
       source: 'props',
       defaultValue: null,
       nullable: true,
+      validateValue: (value) =>
+        value === null || (typeof value === 'number' && Number.isFinite(value) && value > 0),
       description:
         'Optional positive limit. The browser must be able to read the duration; leave empty to disable.',
     },

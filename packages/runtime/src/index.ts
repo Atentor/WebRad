@@ -38,6 +38,7 @@ export * from './charts-render.js';
 export * from './charts.js';
 export * from './repeating-group.js';
 export * from './report-template.js';
+export * from './report-format.js';
 export * from './report-builder.js';
 export * from './file-upload.js';
 export * from './file-download.js';

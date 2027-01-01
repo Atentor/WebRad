@@ -9,6 +9,7 @@ interface RestGoSidebarProps {
   readonly onSelect: (section: RestGoSection) => void;
   readonly enabled: boolean;
   readonly baseUrl: string;
+  readonly gridReturn?: { readonly name: string; readonly open: () => void };
 }
 
 const SECTIONS: readonly {
@@ -48,6 +49,7 @@ export function RestGoSidebar({
   onSelect,
   enabled,
   baseUrl,
+  gridReturn,
 }: RestGoSidebarProps): ReactElement {
   return (
     <aside className="wr-restgo-sidebar">
@@ -56,6 +58,15 @@ export function RestGoSidebar({
         <strong>RestGO</strong>
       </div>
       <nav aria-label="RestGO integration">
+        {gridReturn && (
+          <button type="button" onClick={gridReturn.open}>
+            <Icon name="table" />
+            <span>
+              <strong>Back to {gridReturn.name}</strong>
+              <small>Continue configuring your Data Grid</small>
+            </span>
+          </button>
+        )}
         {SECTIONS.map((item) => (
           <button
             key={item.id}

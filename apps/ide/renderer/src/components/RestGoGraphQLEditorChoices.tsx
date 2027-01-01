@@ -67,7 +67,7 @@ export function RestGoGraphQLEditorChoices({
                     <input
                       required
                       maxLength={256}
-                      aria-label={`ComboBox option ${index + 1} label`}
+                      aria-label={`Combo Box option ${index + 1} label`}
                       value={item.label}
                       onChange={(event) => editItem({ ...item, label: event.currentTarget.value })}
                     />
@@ -77,7 +77,7 @@ export function RestGoGraphQLEditorChoices({
                     {field.enumValues.length > 0 ? (
                       <select
                         required
-                        aria-label={`ComboBox option ${index + 1} value`}
+                        aria-label={`Combo Box option ${index + 1} value`}
                         value={item.value}
                         onChange={(event) =>
                           editItem({ ...item, value: event.currentTarget.value })
@@ -91,7 +91,7 @@ export function RestGoGraphQLEditorChoices({
                     ) : (
                       <input
                         required
-                        aria-label={`ComboBox option ${index + 1} value`}
+                        aria-label={`Combo Box option ${index + 1} value`}
                         inputMode={
                           field.kind === 'integer'
                             ? 'numeric'
@@ -109,7 +109,7 @@ export function RestGoGraphQLEditorChoices({
                   <button
                     type="button"
                     className="wr-restgo-button is-quiet is-danger"
-                    aria-label={`Remove ComboBox option ${index + 1}`}
+                    aria-label={`Remove Combo Box option ${index + 1}`}
                     disabled={configuration.items.length === 1}
                     onClick={() =>
                       onChange({

@@ -4,6 +4,8 @@ Add **Floating Menu** from the Navigation palette and select it in the tray.
 Use **Configure Floating Menu** to edit items, submenus, icons, links, search,
 brand and appearance. The Floating Menu has no account profile or account
 settings. Items can use the same optional RestGO privilege rules as Menu.
+When you have edits, Escape, Cancel and the close button ask you to choose
+**Keep editing** or **Discard changes**. Switching tabs alone needs no confirmation.
 
 Use `findItem(id)` to change an item while the application is running. For
 example, assigning `item.visible = false` removes its row and collapses its
@@ -35,6 +37,15 @@ near a viewport edge. It closes when scrolling hides the anchor.
 Its Inspector width and maximum height apply to the opened menu. Escape,
 clicking outside, or selecting an action with **Close navigation after
 selection** enabled closes it.
+
+Each opening starts with an empty search field, the list scrolled to the top
+and the configured submenus expanded. With **Initially selected item** set to
+**None**, no action is highlighted. For example, choosing **Edit** on one row
+leaves **Edit** unmarked the next time you open the menu on that row or another.
+An explicit `selectedItemId` assignment sets the opening selection. Assign
+`''` to clear it. Clicks still update the current `selectedItemId` and raise
+the usual events. The `configuration` snapshot keeps the opening selection
+when you reuse it for another anchor.
 
 Set **Offset X** and **Offset Y** under **Size & position** to move the menu
 from its normal anchor position. Positive values move it right or down.

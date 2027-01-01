@@ -20,6 +20,7 @@ import {
   type ReactElement,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import { useRowConfigurationDialog } from './useRowConfigurationDialog';
 import './PageTabsConfigurationDialog.css';
@@ -39,7 +40,6 @@ export function PageTabsConfigurationDialog({
   onClose,
 }: PageTabsConfigurationDialogProps): ReactElement {
   const titleId = useId();
-  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(onClose, '.wr-modal-close');
   const listRef = useRef<HTMLUListElement>(null);
   const focusSelectionRef = useRef(false);
   const initial = useMemo(
@@ -49,6 +49,11 @@ export function PageTabsConfigurationDialog({
   const [tabs, setTabs] = useState(initial.tabs);
   const [activeKey, setActiveKey] = useState(initial.activeKey);
   const [layout, setLayout] = useState(initial.layout ?? DEFAULT_PAGE_TABS_LAYOUT);
+  const { requestClose, confirmation } = useDraftClose(
+    useChangedDraft({ tabs, activeKey, layout }),
+    onClose,
+  );
+  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(requestClose, '.wr-modal-close');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selectedTab = tabs[selectedIndex];
   const pageNames = new Map(pages.map(({ id, name }) => [id, name]));
@@ -161,7 +166,7 @@ export function PageTabsConfigurationDialog({
             type="button"
             className="wr-modal-close"
             aria-label="Close Page Tabs configuration"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -398,7 +403,7 @@ export function PageTabsConfigurationDialog({
             )}
           </div>
           <footer className="wr-modal-actions wr-data-grid-configuration-actions">
-            <button type="button" className="wr-page-tabs-cancel" onClick={onClose}>
+            <button type="button" className="wr-page-tabs-cancel" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={error !== null}>
@@ -406,6 +411,7 @@ export function PageTabsConfigurationDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

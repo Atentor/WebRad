@@ -23,6 +23,7 @@ import './theme.css';
 import './layout.css';
 import './panels.css';
 import './designer-chrome.css';
+import './designer-placement.css';
 import './workbench-ux.css';
 
 const iconLink = document.createElement('link');

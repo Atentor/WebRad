@@ -88,7 +88,7 @@ describe('page browser titles', () => {
       expect.arrayContaining([
         expect.objectContaining({
           source: 'registry',
-          message: 'Property "browserTitle" has an invalid string value for WebPage.',
+          message: expect.stringContaining('Identity → Browser title: invalid string value.'),
           path: ['pages', 0, 'components', 0, 'props', 'browserTitle'],
         }),
       ]),

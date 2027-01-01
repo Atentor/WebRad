@@ -11,6 +11,14 @@ File URLs and other non-HTTP protocols always use Hash, including local native d
 
 ## Page paths
 
+**Run > Preview Current Page** builds the project and starts at a declared
+page. The Preview **Page** picker navigates within that compiled snapshot.
+The IDE sends a page ID and parameter values. The main process checks the
+owning window and session and derives the URL from the page definitions and
+routing mode. History uses a path and query string. Hash uses the equivalent
+fragment. Page selection does not change the project's entry page. Restart
+loads the entry document and retains project browser storage.
+
 Every project has a mandatory initial page named `index`, with fixed route `/index`. Its name is read-only, and the page cannot be deleted or replaced as the entry page. The mandatory `404` page also has a read-only name and disabled deletion; its route is fixed at `/404`. Other page paths are derived automatically from the page name in lowercase: `PageCustomers` becomes `/pagecustomers`. Renaming a page changes its route. There is no Route path setting in the Inspector. The `assets` path is reserved. Duplicate or invalid automatic paths fail compilation with a model diagnostic.
 
 Project loading removes legacy root `props.routePath` values; custom paths are no longer used. The authored root exposes the actual automatic path as read-only `this.routePath: string`. Use `Navigate` to navigate. Existing Hash links using page names or IDs remain readable in Hash mode.

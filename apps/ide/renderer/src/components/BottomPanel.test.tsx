@@ -108,11 +108,12 @@ describe('BottomPanel', () => {
     const onProblemActivate = vi.fn();
     render(<BottomPanel {...props({ onProblemActivate })} />);
     const row = screen.getByRole('button', {
-      name: /Error\. Cannot find name 'MissingType'\.\. pages\/PageMain\.ts:4:3\. typescript 2304/,
+      name: /Error\. Cannot find name 'MissingType'\.\. .*pages\/PageMain\.ts:4:3\. TS2304/,
     });
 
-    expect(row.textContent).toContain('typescript 2304');
-    expect(row.textContent).toContain('pages/PageMain.ts:4:3');
+    expect(row.textContent).toContain('TS2304');
+    expect(row.textContent).toContain('pages/PageMain.ts');
+    expect(row.textContent).toContain('Ln 4, Col 3');
     await user.click(row);
     expect(onProblemActivate).toHaveBeenLastCalledWith(problems[0]);
 

@@ -1,3 +1,4 @@
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
@@ -38,6 +39,10 @@ export function ComboBoxItemsDialog({
   );
   const [itemsText, setItemsText] = useState(() => listText(component.props.items));
   const [valuesText, setValuesText] = useState(() => listText(component.props.values));
+  const { requestClose, confirmation } = useDraftClose(
+    useChangedDraft({ itemsText, valuesText }),
+    onClose,
+  );
   const items = lines(itemsText);
   const values = lines(valuesText);
   const error = items.some((item) => item.trim() === '')
@@ -58,7 +63,7 @@ export function ComboBoxItemsDialog({
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      requestClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -88,14 +93,14 @@ export function ComboBoxItemsDialog({
       >
         <header className="wr-modal-header">
           <div>
-            <span className="wr-modal-eyebrow">ComboBox / {component.name}</span>
-            <h2 id={titleId}>Edit ComboBox items</h2>
+            <span className="wr-modal-eyebrow">Combo Box / {component.name}</span>
+            <h2 id={titleId}>Edit Combo Box items</h2>
           </div>
           <button
             type="button"
             className="wr-modal-close"
-            aria-label="Close ComboBox items"
-            onClick={onClose}
+            aria-label="Close Combo Box items"
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -113,7 +118,7 @@ export function ComboBoxItemsDialog({
                 <span>Items</span>
                 <textarea
                   ref={itemsRef}
-                  aria-label="ComboBox Items"
+                  aria-label="Combo Box Items"
                   className="wr-inspector-input"
                   rows={6}
                   spellCheck={false}
@@ -126,7 +131,7 @@ export function ComboBoxItemsDialog({
                 <span>Values</span>
                 <textarea
                   ref={valuesRef}
-                  aria-label="ComboBox Values"
+                  aria-label="Combo Box Values"
                   className="wr-inspector-input"
                   rows={6}
                   spellCheck={false}
@@ -143,7 +148,7 @@ export function ComboBoxItemsDialog({
             {error !== null && <p role="alert">{error}</p>}
           </div>
           <footer className="wr-modal-actions wr-data-grid-configuration-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={error !== null}>
@@ -151,6 +156,7 @@ export function ComboBoxItemsDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

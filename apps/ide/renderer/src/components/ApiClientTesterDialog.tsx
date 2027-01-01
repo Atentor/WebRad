@@ -1,4 +1,5 @@
 import { Icon } from './Icon';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import {
   describeApiClientFetchFailure,
   getApiClientTemplateParameters,
@@ -70,6 +71,7 @@ interface ParameterListProps {
 }
 
 export interface ApiClientTesterDialogProps {
+  readonly inGrid?: boolean;
   readonly component: ComponentNode;
   readonly restGoSettings?: RestGoProjectSettings;
   readonly onClose: () => void;
@@ -324,6 +326,7 @@ function testResultBody(
 }
 
 export function ApiClientTesterDialog({
+  inGrid = false,
   component,
   restGoSettings,
   onClose,
@@ -352,6 +355,16 @@ export function ApiClientTesterDialog({
       ? new Set<string>()
       : collectInferredNodeIds(schema.root);
   });
+  const currentSchema = configuration.operations.find(
+    (item) => item.id === selectedOperationId,
+  )?.responseSchema;
+  const draftChanged = useChangedDraft({ baseUrl, configuration });
+  const { requestClose, confirmation } = useDraftClose(
+    draftChanged ||
+      (currentSchema != null &&
+        selectedSchemaIds.size !== collectInferredNodeIds(currentSchema.root).size),
+    onClose,
+  );
   const [sending, setSending] = useState(false);
   const [testResult, setTestResult] = useState<ApiTestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -611,7 +624,7 @@ export function ApiClientTesterDialog({
     if (showRestGoPicker) return;
     if (event.key === 'Escape' && !sending) {
       event.preventDefault();
-      onClose();
+      requestClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -734,7 +747,7 @@ export function ApiClientTesterDialog({
               className="wr-modal-close"
               aria-label="Close API Client tester"
               disabled={sending}
-              onClick={onClose}
+              onClick={requestClose}
             >
               <Icon name="close" />
             </button>
@@ -955,7 +968,12 @@ export function ApiClientTesterDialog({
             </div>
           </div>
           <footer className="wr-modal-actions wr-api-client-actions">
-            <button type="button" disabled={sending} onClick={onClose}>
+            <span className="wr-draft-scope">
+              {inGrid
+                ? 'Returns to the grid. Save Data Grid to apply both changes.'
+                : 'Applies to the project. Use Save Project to write to disk.'}
+            </span>
+            <button type="button" disabled={sending} onClick={requestClose}>
               Cancel
             </button>
             <button type="button" className="primary" disabled={sending} onClick={save}>
@@ -964,6 +982,7 @@ export function ApiClientTesterDialog({
           </footer>
         </section>
       </div>
+      {confirmation}
       {showRestGoPicker && (
         <RestGoApiPickerDialog
           restGoSettings={restGoSettings}

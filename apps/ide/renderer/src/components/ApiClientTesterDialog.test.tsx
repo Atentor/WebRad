@@ -97,6 +97,7 @@ describe('ApiClientTesterDialog', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Remove operation' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByText('Discard changes'));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
     expect(apiClientComponent.props.apiClientConfig).toEqual(createDefaultApiClientConfiguration());

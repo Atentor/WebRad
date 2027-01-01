@@ -118,13 +118,19 @@ const reportBuilderTypingsPath = path.join(
 );
 const reportSourceNames = [
   'report-template.ts',
+  'report-format.ts',
+  'report-barcode.ts',
   'report-pdf-layout.ts',
   'report-pdf.ts',
   'report-builder.ts',
 ];
 const reportBuilderTypings =
   JSON.stringify(
-    createApiClientDeclarations(repositoryRoot, ['report-template.ts', 'report-builder.ts']),
+    createApiClientDeclarations(repositoryRoot, [
+      'report-template.ts',
+      'report-format.ts',
+      'report-builder.ts',
+    ]),
     null,
     2,
   ) + '\n';
@@ -264,6 +270,7 @@ const sourceFiles = [
   'crud-toolbar-source.ts',
   'crud-toolbar.ts',
   'data-grid-labels.ts',
+  'data-grid-request.ts',
   'data-grid-graphql.ts',
   'data-grid-graphql-controls.ts',
   'data-grid-editor-choices.ts',
@@ -696,7 +703,33 @@ async function collectVendorDeclarations(directory, prefix = '') {
 }
 
 const pdfLibraryRoot = path.join(repositoryRoot, 'node_modules', 'pdf-lib');
+const barcodeRoot = path.join(repositoryRoot, 'node_modules', '@bwip-js', 'browser');
+const barcodeSource = await fs.readFile(path.join(barcodeRoot, 'dist', 'bwip-js.mjs'), 'utf8');
+const barcodeNotices = [
+  barcodeSource.slice(0, barcodeSource.indexOf('"use strict"')),
+  barcodeSource.slice(
+    barcodeSource.indexOf('// JavaScript implementation of stb_truetype.h'),
+    barcodeSource.indexOf('var STBTT ='),
+  ),
+]
+  .map((notice) => notice.replace(/^\/\/ ?/gm, '').trim())
+  .join('\n\n');
+const barcodeBundle = await (
+  await import('esbuild')
+).build({
+  entryPoints: [path.join(barcodeRoot, 'dist', 'bwip-js.mjs')],
+  platform: 'browser',
+  format: 'esm',
+  bundle: true,
+  minify: true,
+  write: false,
+});
 const pdfSources = {
+  barcode: {
+    javascript: barcodeBundle.outputFiles[0].text,
+    declarations: await fs.readFile(path.join(barcodeRoot, 'dist', 'bwip-js.d.ts'), 'utf8'),
+    license: barcodeNotices,
+  },
   version: JSON.parse(await fs.readFile(path.join(pdfLibraryRoot, 'package.json'), 'utf8')).version,
   javascript: await fs.readFile(path.join(pdfLibraryRoot, 'dist', 'pdf-lib.esm.min.js'), 'utf8'),
   license: await fs.readFile(path.join(pdfLibraryRoot, 'LICENSE.md'), 'utf8'),

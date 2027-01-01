@@ -247,6 +247,7 @@
 }
 
 .wr-designer-workspace {
+  position: relative;
   background: var(--wr-bg);
 }
 
@@ -256,6 +257,60 @@
 
 .wr-designer-scroll {
   padding: 0;
+}
+
+/* The last grid row is the canvas, with or without the Designer toolbar. */
+.wr-designer-popup-close {
+  position: absolute;
+  grid-row: -2 / -1;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100% - 12px);
+  padding: 0 8px;
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 5px;
+  background: var(--wr-panel-bg);
+  color: var(--wr-text);
+  font: 500 12px var(--wr-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wr-designer-popup-close[data-placement='above'] {
+  transform: translate(-100%, -100%);
+}
+
+.wr-designer-popup-close[data-placement='beside'] {
+  padding: 0;
+}
+
+/* Reserve space only when the popup leaves no room above or beside it. */
+.wr-designer-workspace:has(> .wr-designer-popup-close[data-placement='docked'])
+  > .wr-designer-scroll {
+  margin-top: 40px;
+  height: calc(100% - 40px);
+}
+
+.wr-designer-popup-close .wr-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.wr-designer-popup-close kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 3px;
+  color: var(--wr-muted-text);
+  font: 400 11px var(--wr-font-ui);
+}
+
+.wr-designer-popup-close:hover,
+.wr-designer-popup-close:focus-visible {
+  background: var(--wr-surface-hover);
+  border-color: var(--wr-accent);
 }
 
 .wr-page-surface,

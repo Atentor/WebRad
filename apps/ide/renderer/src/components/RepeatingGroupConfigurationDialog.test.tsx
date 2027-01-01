@@ -106,6 +106,7 @@ it('blocks impossible row constraints and discards canceled edits', async () => 
   expect(screen.getByRole('alert').textContent).toContain('Maximum row height');
   expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
   await user.keyboard('{Escape}');
+  await user.click(screen.getByText('Discard changes'));
   expect(onClose).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
 });

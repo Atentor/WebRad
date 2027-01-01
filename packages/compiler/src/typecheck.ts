@@ -102,6 +102,7 @@ export function typecheckSources(
         virtualAbsolutePath('__vendor/shaka/shaka-player.ui.d.ts'),
       ],
       'pdf-lib': [virtualAbsolutePath('__vendor/pdf-lib/index.d.ts')],
+      '@bwip-js/browser': [virtualAbsolutePath('__vendor/barcode/index.d.ts')],
       '@pdf-lib/standard-fonts': [virtualAbsolutePath('__vendor/pdf-standard-fonts/index.d.ts')],
     },
     skipLibCheck: true,
@@ -130,9 +131,12 @@ export function typecheckSources(
     paths: Object.fromEntries(
       Object.entries(compilerOptions.paths ?? {}).filter(
         ([specifier]) =>
-          !['pdf-lib', '@pdf-lib/standard-fonts', 'shaka-player/dist/shaka-player.ui.js'].includes(
-            specifier,
-          ),
+          ![
+            'pdf-lib',
+            '@bwip-js/browser',
+            '@pdf-lib/standard-fonts',
+            'shaka-player/dist/shaka-player.ui.js',
+          ].includes(specifier),
       ),
     ),
   };

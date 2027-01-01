@@ -1,0 +1,55 @@
+.wr-grid-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wr-grid-source-tools,
+.wr-grid-request-confirmation {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--wr-border);
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.wr-grid-source-tools p {
+  margin: 0;
+}
+
+.wr-grid-source-tools textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  margin-top: 6px;
+  border: 1px solid var(--wr-control-border);
+  border-radius: 5px;
+  color: var(--wr-text);
+  background: var(--wr-input-bg);
+}
+
+.wr-grid-source-target strong {
+  margin-right: 6px;
+}
+
+.wr-grid-request-confirmation {
+  border-inline-start: 3px solid var(--wr-danger, #c47536);
+}
+
+.wr-grid-request-approval {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wr-grid-request-approval input {
+  flex: 0 0 auto;
+  margin: 3px 0 0;
+}

@@ -1,5 +1,6 @@
 .wr-debugger {
   display: flex;
+  container: debugger / inline-size;
   flex-direction: column;
   min-height: 100%;
   font-size: 12px;
@@ -61,6 +62,17 @@
 }
 .wr-debug-status-paused {
   color: var(--wr-warning);
+  overflow-wrap: anywhere;
+}
+.wr-debug-pause-details {
+  margin-bottom: 6px;
+  color: var(--wr-muted-text);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.wr-debug-pause-details summary {
+  cursor: pointer;
+  color: var(--wr-text);
 }
 .wr-debug-status-running {
   color: var(--wr-success);
@@ -76,6 +88,19 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   flex: 1;
   min-height: 110px;
+}
+.wr-debug-layout[data-wide-watch] [aria-label='Watch expressions'] {
+  grid-column: 1 / -1;
+}
+@container debugger (min-width: 800px) {
+  .wr-debug-layout[data-wide-watch] {
+    grid-template-columns:
+      minmax(160px, 1fr) minmax(140px, 1fr) minmax(300px, 2fr)
+      minmax(170px, 1fr);
+  }
+  .wr-debug-layout[data-wide-watch] [aria-label='Watch expressions'] {
+    grid-column: 3;
+  }
 }
 .wr-debug-section {
   padding: 6px 8px;

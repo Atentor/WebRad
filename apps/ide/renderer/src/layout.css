@@ -1,10 +1,14 @@
+:root {
+  --wr-window-titlebar-height: 32px;
+}
+
 .wr-window-titlebar {
   box-sizing: border-box;
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: var(--wr-window-titlebar-height);
   padding-left: 10px;
   padding-right: calc(
     100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 146px))
@@ -119,7 +123,7 @@
 .wr-window-content {
   position: relative;
   width: 100%;
-  height: calc(100% - 32px);
+  height: calc(100% - var(--wr-window-titlebar-height));
 }
 
 .wr-ide-shell {
@@ -219,9 +223,14 @@
   visibility: hidden;
 }
 
-/* Default can follow the dock without rebuilding the component tree each frame. */
+/* Reserve the same width when zooming makes the vertical scrollbar appear or disappear. */
+.wr-designer-scroll:has(> .wr-page-zoom-frame[data-workbench-fluid-width]) {
+  scrollbar-gutter: stable;
+}
+
+/* Follow dock resizing live. Only the frame scales, keeping the responsive layout stable. */
 .wr-page-zoom-frame[data-workbench-fluid-width] {
-  width: 100% !important;
+  width: calc(100% * var(--wr-designer-scale)) !important;
 }
 
 .wr-page-zoom-frame[data-workbench-fluid-width] > .wr-page-surface {
@@ -497,6 +506,34 @@
   border-radius: 3px;
 }
 
+.wr-problem-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.wr-problem {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  row-gap: 2px;
+  white-space: normal;
+}
+
+.wr-problem-copy {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  color: var(--wr-muted-text);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wr-problem-copy:hover {
+  color: var(--wr-text);
+}
+
 button.wr-problem {
   width: 100%;
   border: 0;
@@ -530,13 +567,19 @@ button.wr-problem:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.wr-problem-source {
+.wr-problem-details {
+  display: flex;
+  grid-column: 2;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
   color: var(--wr-muted-text);
   white-space: nowrap;
 }
 
 .wr-problem-location {
-  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--wr-muted-text);
   white-space: nowrap;
 }
@@ -2041,6 +2084,7 @@ kbd {
 }
 
 .wr-code-breadcrumb {
+  container-type: inline-size;
   display: flex;
   min-width: 0;
   align-items: center;
@@ -2069,6 +2113,8 @@ kbd {
 }
 
 .wr-code-breadcrumb nav > span:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
   color: var(--wr-text);
   font-weight: 600;
 }
@@ -2077,6 +2123,19 @@ kbd {
   flex: none;
   padding: 0 5px;
   color: var(--wr-disabled-text, var(--wr-muted-text));
+}
+
+@container (max-width: 680px) {
+  .wr-code-breadcrumb .wr-code-shortcuts {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .wr-code-breadcrumb nav > span:not(:last-child),
+  .wr-code-breadcrumb nav > span:last-child > span {
+    display: none;
+  }
 }
 
 .wr-code-block-highlight {
@@ -2606,6 +2665,7 @@ kbd {
   }
 
   .wr-preview-title,
+  .wr-preview-page-picker span,
   .wr-preview-debug-controls span,
   .wr-preview-viewport-button span {
     display: none;
@@ -6685,6 +6745,7 @@ kbd {
 }
 
 .wr-data-grid-add-column,
+.wr-grid-source-actions button,
 .wr-data-grid-column-actions button {
   display: inline-flex;
   min-height: 28px;
@@ -6703,18 +6764,21 @@ kbd {
 }
 
 .wr-data-grid-add-column .wr-icon,
+.wr-grid-source-actions button .wr-icon,
 .wr-data-grid-column-actions button .wr-icon {
   width: 13px;
   height: 13px;
 }
 
 .wr-data-grid-add-column:hover:not(:disabled),
+.wr-grid-source-actions button:hover:not(:disabled),
 .wr-data-grid-column-actions button:hover:not(:disabled) {
   border-color: var(--wr-accent);
   background: var(--wr-surface-hover);
 }
 
 .wr-data-grid-add-column:disabled,
+.wr-grid-source-actions button:disabled,
 .wr-data-grid-column-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.52;
@@ -7202,18 +7266,6 @@ kbd {
 .wr-project-search .wr-icon {
   width: 14px;
   height: 14px;
-}
-
-.wr-data-grid-fetch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 12px;
-}
-.wr-data-grid-fetch p {
-  flex: 1 1 240px;
-  margin: 0;
 }
 
 .wr-asset-picker {

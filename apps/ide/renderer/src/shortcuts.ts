@@ -10,7 +10,7 @@ export const ShortcutContext = createContext(defaultShortcuts);
 
 export function useShortcuts() {
   const map = useContext(ShortcutContext);
-  const mac = window.webrad?.platform === 'darwin';
+  const mac = typeof window !== 'undefined' && window.webrad?.platform === 'darwin';
   const key = (id: ShortcutId): string => displayShortcut(map[id], mac);
   const title = (label: string, id: ShortcutId): string =>
     map[id] ? `${label} (${key(id)})` : label;

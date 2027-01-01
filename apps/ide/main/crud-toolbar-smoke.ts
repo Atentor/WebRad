@@ -44,6 +44,71 @@ export async function runCrudToolbarInspectorSmoke(
   if (typeof id !== 'string') throw new Error('CRUD Toolbar has no stable ID.');
   const preview = `document.querySelector('[data-component-type="WebCrudToolbar"][data-component-id=' + ${JSON.stringify(JSON.stringify(id))} + ']')`;
   await ready(`${preview}?.querySelectorAll('.wr-crud-toolbar-button').length === 9`);
+  const field = (name: string) =>
+    `document.querySelector('.wr-object-inspector [data-property="${name}"]')`;
+  await ready(
+    `document.querySelector('.wr-inspector-event-help') !== null &&
+      !${field('apiClientId')} && !${field('graphqlClientId')} && !${field('queryUrl')}`,
+  );
+  await click('.wr-inspector-event-help button');
+  await ready(`document.activeElement?.closest('[data-event]')?.dataset.event === 'BeforeAction'`);
+  await click('[aria-label="Clear event search"]');
+  await click(properties);
+  await setInspectorLayoutOption(window, 'Data source', 'http');
+  await ready(
+    `Boolean(${field('apiClientId')} && ${field('queryUrl')} &&
+      !${field('graphqlClientId')} && !${field('insertUrl')})`,
+  );
+  await evaluate(`(() => {
+    const request = [...document.querySelectorAll('.wr-inspector-group-picker select')]
+      .find(control => control.value === 'Query');
+    request.value = 'Insert';
+    request.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await ready(`Boolean(${field('insertUrl')} && !${field('queryUrl')})`);
+  await setInspectorLayoutOption(window, 'HTTP method', 'PUT');
+  const mapping = `${field('insertMappings')}?.querySelector('textarea')`;
+  const setMapping = async (name: string): Promise<void> => {
+    await evaluate(`(() => {
+      const input = ${mapping};
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
+        input, JSON.stringify({ body: { name: ${JSON.stringify(name)} } })
+      );
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await evaluate(`${mapping}.blur()`);
+    await ready(`${mapping}?.value.includes(${JSON.stringify(name)}) === true`);
+  };
+  await setMapping('httpField');
+  await setInspectorLayoutOption(window, 'Data source', 'graphql');
+  await ready(
+    `Boolean(${field('graphqlClientId')} && ${field('insertOperation')} &&
+      !${field('apiClientId')} && !${field('insertUrl')} && !${field('insertMethod')})`,
+  );
+  await ready(`${mapping}?.value === '{}'`);
+  await setMapping('graphQLField');
+  await setInspectorLayoutOption(window, 'Data source', 'http');
+  await ready(
+    `${field('insertMethod')}?.querySelector('select')?.value === 'PUT' &&
+      ${mapping}?.value.includes('httpField') === true`,
+  );
+  await setInspectorLayoutOption(window, 'Data source', 'event');
+  await ready(`Boolean(document.querySelector('.wr-inspector-event-help'))`);
+  await setInspectorLayoutOption(window, 'Data source', 'graphql');
+  await ready(`${mapping}?.value.includes('graphQLField') === true`);
+  await setInspectorLayoutOption(window, 'Data source', 'event');
+  await ready(`Boolean(document.querySelector('.wr-inspector-event-help'))`);
+  await evaluate(`(() => {
+    const input = document.querySelector('.wr-object-inspector [aria-label="Search properties"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'AfterScroll');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click('.wr-object-inspector .wr-inspector-related');
+  await ready(`document.activeElement?.closest('[data-event]')?.dataset.event === 'AfterScroll'`);
+  await click('[aria-label="Clear event search"]');
+  await click(properties);
+  await click('[aria-label="Clear property search"]');
   await setInspectorLayoutOption(window, 'Orientation', 'vertical');
   const verticalLayout = `(() => {
     const toolbar = ${preview};
@@ -78,14 +143,41 @@ export async function runCrudToolbarInspectorSmoke(
   await ready(`${preview} === null`);
   await click(root);
   await click(properties);
+  const progress = `[...document.querySelectorAll('.wr-palette-item')].find(item =>
+    item.querySelector('.wr-palette-item-caption')?.textContent.trim() === 'ProgressBar')`;
+  await ready(`Boolean(${progress})`);
+  await evaluate(`${progress}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await ready(
+    `${field('format')}?.querySelector('input[value="bars"]:checked + [data-sample="bar"]')?.parentElement?.textContent?.trim() === 'Bar'`,
+  );
+  const progressId = await evaluate(`${selection}?.getAttribute('title')`);
+  if (typeof progressId !== 'string') throw new Error('ProgressBar has no stable ID.');
+  for (const [value, caption, sample] of [
+    ['dunnet', 'Ring', 'ring'],
+    ['circus', 'Filled circle', 'disc'],
+  ] as const) {
+    await click(`[data-property="format"] input[value="${value}"]`);
+    await ready(
+      `${field('format')}?.querySelector('input[value="${value}"]:checked + [data-sample="${sample}"]')?.parentElement?.textContent?.trim() === '${caption}'`,
+    );
+  }
+  window.webContents.send('webrad:menu-command', 'edit.delete');
+  await ready(`${field('format')} === null`);
+  await click(root);
   window.webContents.send('webrad:menu-command', 'file.save');
   await ready(saved);
   const restoredPage = (await loadProjectFiles(projectPath)).project.pages.find(
     ({ id: pageId }) => pageId === page.id,
   );
-  if (!restoredPage || restoredPage.components.some(({ id: nodeId }) => nodeId === id)) {
-    throw new Error('CRUD Toolbar was not removed from the saved project.');
+  if (
+    !restoredPage ||
+    restoredPage.components.some(({ id: nodeId }) => nodeId === id || nodeId === progressId)
+  ) {
+    throw new Error('Temporary Inspector components were not removed from the saved project.');
   }
+  log(
+    'renderer Inspector contextual editing passed: event guidance, HTTP and GraphQL request fields, isolated mappings, retained method, event search focus and ProgressBar samples',
+  );
   log(
     'renderer CRUD Toolbar Inspector passed: record navigator palette icon, nine actions, typed events, vertical geometry and saved top placement',
   );

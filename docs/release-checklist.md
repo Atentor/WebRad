@@ -1,10 +1,56 @@
 # Release checklist for agents and maintainers
 
+## Developer workflow evidence
+
+Both standard IDE runs require these interactions.
+
+- `renderer empty Explorer passed:` opens Project Explorer before a project
+  exists, verifies that deletion is disabled and returns to Builder.
+- `renderer Welcome guidance passed:` opens Add Page without a project and
+  checks the example shortcut preselects the tutorial.
+- `renderer Explorer toggle passed:` switches out of Builder and back, with
+  the activity indicator following the visible panel.
+- `renderer Report Builder barcode passed:` inserts Code 128, switches to QR Code,
+  checks the transparent image, absence of a background picker and error correction
+  control, then undoes both edits.
+- `renderer Report Builder Repeater passed:` verifies responsive sizing is
+  enabled, sets a fixed count of three, applies Striped and inserts the record
+  number as a Memo. Check all three formatted numbers and alternating fills in
+  Preview, then return to Design and delete the Repeater.
+- `renderer Report Builder vertical fit passed:` stretches a bottom-aligned Memo
+  to the full band height, checks its width and undoes the resize.
+- `renderer Report Builder vertical line passed:` rotates a horizontal Line,
+  checks its visible vertical stroke and undoes both edits.
+- `renderer Report Builder layout passed:` formats a Label as BRL, aligns an
+  auto-growing Memo to the bottom of Detail and checks its first and last
+  lines across preview pages before returning to Design.
+- `renderer Report Builder editing passed:` inserts Label with Enter, keeps
+  an edited draft after Escape, undoes the insertion, double-clicks to insert
+  again and explicitly discards.
+- `renderer Report Builder controls passed: title bar clearance, template actions, zoom, band labels and native Close`
+  checks that the editor starts below the window title bar with one horizontal
+  header. Hit-test the template name, Preview, Import URL, Cancel, Save template,
+  Close and zoom controls in that row. Check that the band labels sit
+  to the left of the paper with space between them. Click Close with native
+  mouse input and require the discard prompt before discarding the draft.
+- `renderer Page preview navigation passed:` inserts Video Upload with the
+  default optional limits on 404, opens that page directly, passes a number
+  to the entry page and restarts the running application.
+
+The Preview error recovery flow also checks the diagnostic's message and
+location rows, copy action, filename visibility, one dirty view indicator
+and the alternate Save Project shortcut.
+The API Client integration uses Escape and Keep editing before discovering
+Data Grid fields to confirm that the draft request path survives.
+
 ## Project Explorer toolbar
 
 Both runners require `renderer project Explorer compact toolbar, folder collapse and search passed`.
 Check Search, Add page, Duplicate and Delete in order. Collapse open folders
 using their toggles and use F2 on the duplicated page for inline rename.
+Both runners also require `renderer empty Packages folder and install context menu passed`.
+Check that the expanded empty folder has no inline controls, open its context
+menu, locate **Install package...** and dismiss it with Escape.
 
 ## Monaco Find and Replace
 
@@ -48,6 +94,10 @@ property list, and the preview theme selector in the preview header. It checks
 horizontal containment at 1000, 1275 and 1600 px, with a stacked preview at
 1000 px and side-by-side editing and preview at 1275 and 1600 px.
 
+Both runners require `renderer Styles theme scope passed:`. Compare Dark
+overrides against Light, check the visible scope, restore the edited theme,
+then enable Follow edits. Shared must allow independent preview again.
+
 Both runners also require `renderer Styles property search passed:`. The smoke
 switches the Background combobox between color and gradient and verifies that each
 selection applies immediately in the preview. It also verifies that
@@ -73,7 +123,19 @@ Aurora Data page to move through records inside a group and return to the first.
 The IDE icon audit also checks the custom record navigator SVG's metadata,
 shape, and stroke. Other component glyphs use the existing Lucide checks.
 
+Both runners require `renderer Inspector contextual editing passed:`. The
+smoke opens an event from the toolbar guidance, switches HTTP requests,
+checks the GraphQL controls, edits separate mappings and returns to the saved HTTP method. It follows
+the event search shortcut into Interaction, then checks all three ProgressBar
+captions and samples. The Toast smoke verifies that Success icon still
+addresses `sucessIcon`. The GraphQL editor uses the same Combo Box label as
+the component configuration dialog.
+
 ## Project asset picker
+
+Both standard runners require `renderer Menu draft protection passed:`.
+Edit a Menu item, press Escape, and keep the draft. In Floating Menu add an
+item, close and explicitly discard, then reopen to confirm the item is absent.
 
 Both Electron runners require `renderer project asset picker passed:`. Click Logo
 image in the Menu editor, search for an absent image and close the picker.
@@ -109,12 +171,18 @@ offsets against the measured menu bounds.
 With this menu open, its typed page handler hides the Details item and restores
 it. The panel must shrink and regain its original height before the Action
 item is clicked.
+Both runners require `renderer Floating Menu reopen passed: no stale highlight on same or different rows`.
+After choosing Action on the second grid row, open the menu on the first row,
+choose Details and reopen on that same row. Each opening must focus Action,
+start at the top and show no previous selection in either `aria-current` or
+the rendered inset indicator. Both actions must report the correct row.
 The fixture also anchors directly to a Repeating Group, activates its second
 row, and replaces the list while the menu is open. The previous action must
 be dismissed, and opening the replacement row must return its new data.
 Both standard runners also require `renderer Aurora Floating Menu example passed:`
 for the Data page's anchor and project-page link. The browser template test
-opens the example and follows its Forms link into Page Tabs in Preview and
+opens the example, switches the local Page Tabs from Forms to Media, then
+follows the Quick links Forms item as a full-page route in Preview and
 exported output.
 
 ## Message Dialog
@@ -223,10 +291,26 @@ the tree is still folded. Repeat with collapsed palette categories and
 After selecting LBLNome, collapse the tree and locate the selection again.
 The reparent interaction below uses **Insert Group** to create the empty Group.
 
+Both runners require `renderer palette placement passed:`. Use Enter three
+times on Button and check the visible destination and distinct measured boxes.
+Undo the three inserts. Insert Page Tabs into the empty Group and require the
+oversize warning and the expected canvas parent before undoing that insertion.
+
 The existing `renderer responsive viewport passed:` evidence covers keyboard
 navigation between Builder and Responsive, the marked preset and widths,
 fixed page sizing after a window resize and **Edit page layout** moving from
 Interaction to the root's **Container layout** field in Visual.
+
+Both runners require `renderer Designer zoom and overflow passed:`. Open
+Responsive from the width indicator while the Label extends beyond the page.
+Check the overflow report and focused **Responsive width** editor. Keep the
+Mobile width visible in Builder. Narrow the host until the fixed page overflows.
+**Fit to width** must shrink the page, show its percentage and disable repeated
+fitting. Select **100%** to restore the original width. Set the root's
+**Responsive width** to **stretch** and check that **Page fits** disables
+redundant fitting. Select 50%, 75%, 125%, 150% and 100% in **Canvas zoom**.
+The rendered width must follow each percentage while the logical width stays
+constant. A single Undo must restore the original fixed sizing.
 
 ## Element Tree reordering
 
@@ -296,6 +380,13 @@ backgrounds on the frame, strip, and selected tab, the active indicator, close
 control size, and both captions fitting in the preview.
 
 ## Data Grid configuration tabs
+
+Both runners require `renderer Data Grid request consent passed:`. In the API
+Client fixture, create a client inside Data Grid, cancel a POST discovery,
+import sample JSON, reuse the fields offline and check that switching to PATCH
+clears the Auto load approval. The local fixture must receive no discovery
+requests. Discard the staged client and grid together before the GraphQL flow.
+The configuration smoke checks Keep editing and Discard changes on a dirty grid.
 
 On macOS, use Chromium desktop metrics for the 970×820 and 640×410
 configuration captures. Clear the override before saving the dialog.
@@ -786,6 +877,11 @@ the welcome action. Debugger evidence now requires `renderer debugger menu and
 controls passed`, and the workspace marker is `renderer Designer toolbar removal
 passed:` in both applicable runners. Keep Preview toolbar geometry, dirty-dot,
 renderer health, deadlines and native platform gates. These changes have not run.
+
+The debugger smoke variant requires `renderer Debugger pause context passed:`. A real
+conditional breakpoint displays the mapped file and line. Inspect the raw
+reason in Pause details and expand and restore Watch. Step into the authored
+method, then check that the later exception is identified separately.
 
 Preview is now the first activity bar action above Project Explorer and absent
 from the top toolbar. The existing shell smoke checks placement and the disabled
@@ -1403,14 +1499,19 @@ It also inserts a Popup through the palette with Enter and measures the editor,
 selection frame, and translucent backdrop
 against the visible canvas on a tall page, then scrolls and reopens the Popup
 while preserving the scroll offset. It verifies that a page input cannot receive
-focus and that a native click over it leaves the Popup selected. It inserts and
-selects a child, then uses Escape to dismiss the Popup and restore page selection.
+focus and that a native click over it leaves the Popup selected. With a child
+selected, the **Close popup editor** button must be visible inside the scrolled
+canvas and outside the Popup bounds. Click the button with native input,
+reopen the editor by selecting the child in the tree, then press Escape.
+Both actions must remove the editor, backdrop and close button, select the
+page and preserve the scroll offset.
 A native wheel gesture leaves the canvas at its existing scroll offset while the
 Popup is open and scrolls the page again after dismissal.
 Both smoke runners require `Popup drop opens its editor in Design`,
-`Popup centered in visible canvas after scrolling and reopening`
-plus `Popup blocks canvas background focus and selection` and
-`Popup locks and restores canvas scrolling`.
+`Popup centered in visible canvas after scrolling and reopening`,
+`Popup blocks canvas background focus and selection`,
+`Popup locks and restores canvas scrolling` and
+`Popup external close button and Escape restore page selection`.
 
 The existing `renderer API Client designer passed:` workflow also checks the
 request, settings and response sections, readable controls and bounded layout at
@@ -1552,6 +1653,11 @@ with both actions inset from its edges, buttons at least 34 px tall, no horizont
 overflow, initial focus on Keep editing, and working Escape/discard behavior.
 Both runners exercise this through the shared native-build smoke and retain
 `renderer Project Settings draft protection and validation navigation passed`.
+
+The native build smoke also requires `renderer Build Application destination passed:`.
+Select Web/PWA and confirm that the preview uses the saved parent folder,
+project name and export environment. Change the parent through the picker
+and restore it before continuing the platform checks and CI export.
 
 Packages / NPM has a scoped real Electron flow in both development and packaged
 runners: pass `--webrad-smoke-packages` to the existing root smoke script.

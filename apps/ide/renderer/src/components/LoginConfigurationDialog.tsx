@@ -28,6 +28,7 @@ import {
   type WebLoginView,
 } from '@webrad/runtime/login-model';
 import { ProjectThemeContext } from '../project-theme';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import './MenuConfigurationDialog.css';
 import './LoginConfigurationDialog.css';
@@ -176,6 +177,7 @@ export function LoginConfigurationDialog({
     }
     return { ...config, styles: bindings as WebLoginStyleBindings };
   });
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(draft), onClose);
   const [section, setSection] = useState<'Behavior' | 'Fields' | 'Texts' | 'Styles' | 'Recovery'>(
     'Behavior',
   );
@@ -219,7 +221,7 @@ export function LoginConfigurationDialog({
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      requestClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -267,7 +269,7 @@ export function LoginConfigurationDialog({
             type="button"
             className="wr-modal-close"
             aria-label="Close Login configuration"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="x" />
           </button>
@@ -581,7 +583,7 @@ export function LoginConfigurationDialog({
           </p>
         )}
         <footer className="wr-modal-actions">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={requestClose}>
             Cancel
           </button>
           <button
@@ -593,6 +595,7 @@ export function LoginConfigurationDialog({
             Save Login
           </button>
         </footer>
+        {confirmation}
       </section>
     </div>,
     document.body,

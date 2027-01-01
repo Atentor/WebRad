@@ -96,6 +96,15 @@ function virtualPlugin(options: BundleOptions): Plugin {
   return {
     name: 'webrad-virtual-project',
     setup(buildContext) {
+      buildContext.onResolve({ filter: /^@bwip-js\/browser$/ }, (args) =>
+        args.namespace === 'file'
+          ? undefined
+          : { path: 'bwip-js.mjs', namespace: 'webrad-barcode', sideEffects: false },
+      );
+      buildContext.onLoad({ filter: /.*/, namespace: 'webrad-barcode' }, () => ({
+        contents: pdfSources.barcode.javascript,
+        loader: 'js',
+      }));
       buildContext.onResolve({ filter: /^pdf-lib$/ }, (args) =>
         args.namespace === 'file'
           ? undefined
@@ -291,6 +300,8 @@ export async function bundleSources(options: BundleOptions): Promise<BundleResul
     files['assets/licenses/Shaka-Player-Apache-2.0.txt'] =
       `Shaka Player ${shakaSources.version}\nCopyright 2016 Google LLC\n\n${shakaSources.license}`;
   }
+  if ([...usedInputs].some((input) => input.startsWith('webrad-barcode:')))
+    files['assets/licenses/bwip-js.txt'] = pdfSources.barcode.license;
   if ([...usedInputs].some((input) => input.startsWith('webrad-pdf:'))) {
     files['assets/licenses/pdf-lib-MIT.txt'] =
       'pdf-lib ' + pdfSources.version + '\n\n' + pdfSources.license;

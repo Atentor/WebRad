@@ -626,6 +626,13 @@ export async function runDataGridConfigurationSmoke(
     await setField(window, 'language', 'es');
     await setChecked(window, 'showSaveButton', false);
     await click(window, '.wr-data-grid-configuration-actions button:not(.primary)');
+    await click(window, '.wr-draft-confirmation button:first-child');
+    await ready(
+      window,
+      `document.querySelector(${JSON.stringify(labelledControl('language'))})?.value === 'es'`,
+    );
+    await click(window, '.wr-data-grid-configuration-actions button:not(.primary)');
+    await click(window, '.wr-draft-confirmation button:last-child');
     await openConfiguration(window);
     await assertSavedEditor(window);
     await openConfigurationTab(window, 'labels');
@@ -643,6 +650,7 @@ export async function runDataGridConfigurationSmoke(
     await setField(window, 'language', 'custom');
     await assertSavedEditor(window);
     await click(window, 'button[aria-label="Close Data Grid configuration"]');
+    await click(window, '.wr-draft-confirmation button:last-child');
     const autoLoadId: unknown = await window.webContents.executeJavaScript(
       `Array.from(document.querySelectorAll('.wr-inspector-name')).find((label) => label.textContent?.trim() === 'Auto load')?.htmlFor`,
       true,
@@ -678,6 +686,14 @@ export async function runDataGridConfigurationSmoke(
         )
       ) {
         await click(window, 'button[aria-label="Close Data Grid configuration"]');
+        if (
+          await window.webContents.executeJavaScript(
+            "document.querySelector('.wr-draft-confirmation') !== null",
+            true,
+          )
+        ) {
+          await click(window, '.wr-draft-confirmation button:last-child');
+        }
       }
       await click(window, 'button[aria-label="Design"]');
       const treeSelector = `[role="treeitem"][data-component-id=${JSON.stringify(gridId)}]`;
@@ -972,6 +988,9 @@ export async function runChartsConfigurationSmoke(
     await chartField('Chart title', 'Discard chart draft');
     await chartField('Chart title color', '#ff0000');
     await click(window, `${chartsDialog} button[aria-label="Close Charts configuration"]`);
+    await ready(window, "document.querySelector('.wr-draft-confirmation')?.open === true");
+    await click(window, '.wr-draft-confirmation button:last-child');
+    await ready(window, `document.querySelector(${JSON.stringify(chartsDialog)}) === null`);
     await openCharts();
     await assertChart();
     await click(window, `${chartsDialog} button[aria-label="Close Charts configuration"]`);
@@ -988,8 +1007,16 @@ export async function runChartsConfigurationSmoke(
           `document.querySelector(${JSON.stringify(chartsDialog)}) !== null`,
           true,
         )
-      )
+      ) {
         await click(window, `${chartsDialog} button[aria-label="Close Charts configuration"]`);
+        if (
+          await window.webContents.executeJavaScript(
+            "document.querySelector('.wr-draft-confirmation')?.open === true",
+            true,
+          )
+        )
+          await click(window, '.wr-draft-confirmation button:last-child');
+      }
       const treeSelector = `[role="treeitem"][data-component-id=${JSON.stringify(chartId)}]`;
       await click(window, treeSelector);
       for (let undo = 0; undo < (saved ? 2 : 1); undo++) {

@@ -93,7 +93,7 @@ function fakeBridge(session: ProjectSession): WebRadBridge {
       release: vi.fn(async () => undefined),
     },
     files: { read: vi.fn(), write: vi.fn() },
-    build: { run: vi.fn() },
+    build: { run: vi.fn(), navigatePreview: vi.fn() },
     nativeBuild: {
       chooseDirectory: vi.fn(async () => null),
       inspect: vi.fn(async (request) => ({

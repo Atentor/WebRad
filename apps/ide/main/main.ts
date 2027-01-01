@@ -914,6 +914,20 @@ async function runDesignerOverflowSmoke(window: BrowserWindow): Promise<void> {
   );
   const outsideTop = String(Math.ceil(original.height) + 32);
   await setPosition(outsideLeft, outsideTop);
+  await clickRendererControl(window, '.wr-designer-view-width', 'Responsive from the canvas width');
+  await clickRendererControl(
+    window,
+    `.wr-responsive-overflow [data-overflow-id="${labelId}"] button`,
+    'the overflowing Label responsive width',
+  );
+  await waitForRendererResult(
+    window,
+    `document.activeElement?.matches('.wr-object-inspector [data-property="itemWidth"] select') &&
+      document.querySelector('.wr-responsive-overflow [data-overflow-id="${labelId}"]')?.textContent.includes('px right')`,
+    'the measured overflow and the Inspector width field for the Label',
+    (value) => value === true,
+  );
+  await clickRendererControl(window, '.wr-builder-tabs [aria-label="Builder"]', 'the Builder tree');
   await clickRendererControl(
     window,
     '[role="treeitem"][data-component-id="hello-webrad-component-form-main-v1"]',
@@ -1155,6 +1169,38 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
   }
   await undo();
   await readOrder(originalOrder, false);
+  await clickRendererControl(window, treeRow(rootId), 'the page for keyboard insertion');
+  const added = `[...document.querySelectorAll('.wr-page-surface [data-designer-node-id]')]
+    .filter(node => !${JSON.stringify(originalOrder)}.includes(node.dataset.designerNodeId))`;
+  await window.webContents.executeJavaScript(
+    `document.querySelector('button[data-palette-component-type="WebButton"]').focus()`,
+  );
+  for (const count of [1, 2, 3]) {
+    sendRendererKey(window, 'Enter');
+    await waitForRendererResult(
+      window,
+      `(() => {
+        const nodes = ${added};
+        const boxes = nodes.map(node => node.getBoundingClientRect());
+        return nodes.length === ${count} &&
+          document.querySelector('.wr-palette-target strong')?.textContent ===
+            document.querySelector('.wr-element-row[aria-level="1"]')?.getAttribute('aria-label') &&
+          boxes.every((box, i) => boxes.slice(0, i).every(other => box.left >= other.right ||
+            box.right <= other.left || box.top >= other.bottom || box.bottom <= other.top));
+      })()`,
+      `${count} distinct keyboard placements in the indicated page`,
+      (value) => value === true,
+    );
+  }
+  for (const count of [2, 1, 0]) {
+    await undo();
+    await waitForRendererResult(
+      window,
+      `${added}.length === ${count}`,
+      'undo of the keyboard placement',
+      (value) => value === true,
+    );
+  }
   await window.webContents.executeJavaScript(
     `document.querySelector('button[data-palette-component-type="WebGroup"]').focus()`,
   );
@@ -1167,6 +1213,27 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
     window,
     `document.querySelector('.wr-page-surface [data-component-type="WebGroup"]')?.dataset.componentId`,
     'the empty Group inserted from the palette',
+  );
+  await window.webContents.executeJavaScript(
+    `document.querySelector('button[data-palette-component-type="WebPageTabs"]').focus()`,
+  );
+  sendRendererKey(window, 'Enter');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-placement-warning')?.textContent.includes('exceeds') &&
+      document.querySelector('.wr-page-surface [data-designer-parent-id="${groupId}"] [data-component-type="WebPageTabs"]') !== null`,
+    'the oversized Page Tabs warning in the selected Group',
+    (value) => value === true,
+  );
+  await undo();
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-page-surface [data-component-type="WebPageTabs"], .wr-placement-warning') === null`,
+    'the restored empty Group after undo',
+    (value) => value === true,
+  );
+  smokeLog(
+    'renderer palette placement passed: keyboard destination, free space and container overflow',
   );
   await drag(labelId, groupId, 0.5);
   const nested = await waitForRendererResult(
@@ -1298,6 +1365,41 @@ async function runElementTreeReorderSmoke(window: BrowserWindow): Promise<void> 
   await clickRendererControl(window, treeRow(labelId), 'the original Label selection');
 }
 
+async function selectDesignerZoom(
+  window: BrowserWindow,
+  percent: number,
+  logicalWidth: number,
+): Promise<void> {
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const select = document.querySelector('.wr-designer-view-controls select[aria-label="Canvas zoom"]');
+      if (!(select instanceof HTMLSelectElement) || select.disabled)
+        throw new Error('Missing Designer zoom selector');
+      select.focus();
+      select.value = '${percent}';
+      if (!select.selectedOptions[0] || select.selectedOptions[0].disabled)
+        throw new Error('Missing ${percent}% zoom option');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`,
+    true,
+  );
+  await waitForRendererResult(
+    window,
+    `(() => {
+      const select = document.querySelector('.wr-designer-view-controls select[aria-label="Canvas zoom"]');
+      const surface = document.querySelector('.wr-page-surface');
+      const fit = document.querySelector('.wr-designer-view-controls button[aria-label="Fit to width"]');
+      return select?.value === '${percent}' && select.selectedOptions[0].textContent.includes('${percent}%') &&
+        fit?.getAttribute('aria-pressed') === 'false' &&
+        surface?.offsetWidth === ${logicalWidth} && Number(surface.dataset.viewportWidth) === ${logicalWidth} &&
+        Math.abs(surface.getBoundingClientRect().width - ${(logicalWidth * percent) / 100}) < 1 &&
+        document.querySelector('.wr-designer-view-width strong')?.textContent === '${logicalWidth} px';
+    })()`,
+    `the ${percent}% Designer projection with an unchanged ${logicalWidth}px logical page`,
+    (value) => value === true,
+  );
+}
+
 async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   await clickRendererControl(window, 'button[aria-label="Design"]', 'the Design activity');
   await waitForRendererResult(
@@ -1359,7 +1461,8 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
           inactiveStyle.backgroundColor !== selectedStyle.backgroundColor;
         const dirty = workspace.getAttribute('data-document-dirty') === 'true';
         const dots = [...tabs.querySelectorAll('.wr-unsaved-dot')];
-        const dirtyDots = dots.length === (dirty ? buttons.length : 0) && dots.every(dot =>
+        const dirtyDots = dots.length === (dirty ? 1 : 0) && dots.every(dot =>
+          dot.closest('[aria-selected="true"]') !== null &&
           getComputedStyle(dot).fill === getComputedStyle(dot).color &&
           getComputedStyle(dot).stroke === 'none');
         const consistentDotSize = [...document.querySelectorAll(
@@ -1469,6 +1572,18 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
     (value) => value === true,
   );
   smokeLog('renderer Builder sidebar passed: split, filtered tree and palette, locate selection');
+  for (const project of [true, false]) {
+    sendRendererKey(window, 'E', [process.platform === 'darwin' ? 'meta' : 'control', 'shift']);
+    await waitForRendererResult(
+      window,
+      `document.querySelector('button[aria-label="Project Explorer"]')?.getAttribute('aria-pressed') === '${String(project)}' &&
+        !!document.querySelector('${project ? '.wr-project-tree' : '.wr-element-tree'}')`,
+      'Explorer toggle and previous sidebar restoration',
+      (value) => value === true,
+    );
+  }
+  await clickRendererControl(window, 'button[aria-label="Builder"]', 'Builder after Explorer');
+  smokeLog('renderer Explorer toggle passed: active icon and restored Builder tree');
   await runElementTreeReorderSmoke(window);
   await clickRendererControl(
     window,
@@ -1606,6 +1721,19 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   }
   await clickRendererControl(
     window,
+    '.wr-builder-tabs [aria-label="Builder"]',
+    'Builder at Mobile',
+  );
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-designer-view-width strong')?.textContent === '390 px' &&
+      document.querySelector('.wr-element-tree') !== null`,
+    'the persistent Mobile width in Builder',
+    (value) => value === true,
+  );
+  await clickRendererControl(window, '.wr-designer-view-width', 'return to Responsive');
+  await clickRendererControl(
+    window,
     'button[aria-label="Default"]',
     'the restored Default viewport',
   );
@@ -1640,13 +1768,48 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
         const surface = document.querySelector('.wr-page-surface');
         const frame = document.querySelector('.wr-page-zoom-frame');
         if (!(host instanceof HTMLElement) || !(surface instanceof HTMLElement) || !(frame instanceof HTMLElement)) return false;
+        const width = document.querySelector('.wr-designer-view-width')?.getBoundingClientRect();
+        const zoom = document.querySelector('.wr-designer-view-controls [role="group"]')?.getBoundingClientRect();
+        const design = document.querySelector('#wr-view-tab-design')?.getBoundingClientRect();
+        const code = document.querySelector('#wr-view-tab-code')?.getBoundingClientRect();
+        if (!width || !zoom || !design || !code || width.right > design.left || zoom.left < code.right) return false;
         return surface.dataset.viewport === 'desktop' && host.clientWidth > 0 && Math.abs(parseFloat(frame.style.width) - ${String(fixedFrameWidth)}) < 1;
       })()`,
-      'the Default canvas keeping the fixed page width while the Designer host resizes',
+      'the fixed Default page width and unobstructed view tabs while the Designer host resizes',
       (value) => value === true,
     );
   }
   viewportEvidence.push('Default:fixed page width (window resize verified), square canvas corners');
+  // The fixture fits at actual size in a wide window. Narrow the host to exercise real scaling.
+  try {
+    window.setSize(1100, originalHeight);
+    await clickRendererControl(
+      window,
+      '.wr-designer-view-controls button[aria-label="Fit to width"]',
+      'Fit to width on an overflowing page',
+    );
+    await waitForRendererResult(
+      window,
+      `(() => {
+        const surface = document.querySelector('.wr-page-surface');
+        const host = document.querySelector('.wr-designer-scroll');
+        const fit = document.querySelector('.wr-designer-view-controls button[aria-label="Fit to width"]');
+        const zoom = document.querySelector('.wr-designer-view-controls select[aria-label="Canvas zoom"]');
+        if (!surface || !host || !fit?.disabled || fit.getAttribute('aria-pressed') !== 'true') return false;
+        const width = surface.getBoundingClientRect().width;
+        const label = zoom?.selectedOptions[0]?.textContent ?? '';
+        return parseFloat(surface.style.width) === ${fixedFrameWidth} && width < ${fixedFrameWidth} &&
+          Math.abs(width - host.clientWidth) < 1 && zoom?.value === 'fit' &&
+          label.startsWith('Fit ') && label.endsWith('%') &&
+          Math.abs(parseFloat(label.slice(4)) - width / ${fixedFrameWidth} * 100) <= 0.51;
+      })()`,
+      'visual fit with a visible percentage, disabled repeat action and unchanged page width',
+      (value) => value === true,
+    );
+    await selectDesignerZoom(window, 100, fixedFrameWidth);
+  } finally {
+    window.setSize(originalWidth, originalHeight);
+  }
   await clickRendererControl(window, '.wr-inspector-tabs [aria-label="Events"]', 'Interaction');
   await waitForRendererResult(
     window,
@@ -1666,6 +1829,36 @@ async function runDesignerWorkspaceSmoke(window: BrowserWindow): Promise<void> {
   );
   viewportEvidence.push('Page layout:focused in Visual');
   smokeLog(`renderer responsive viewport passed: ${viewportEvidence.join(', ')}`);
+  await setInspectorLayoutOption(window, 'Responsive width', 'stretch');
+  const stretchWidth = (await waitForRendererResult(
+    window,
+    `(() => {
+      const surface = document.querySelector('.wr-page-surface');
+      const host = document.querySelector('.wr-designer-scroll');
+      const fit = document.querySelector('.wr-designer-view-controls button[aria-label="Fit to width"]');
+      if (!surface || !host || !fit?.disabled || !fit.textContent.includes('Page fits')) return null;
+      if (document.querySelector('[data-property="itemWidth"] select')?.value !== 'stretch') return null;
+      return surface.offsetWidth === host.clientWidth &&
+        Number(surface.dataset.viewportWidth) === host.clientWidth ? surface.offsetWidth : null;
+    })()`,
+    'an already fitting stretch page with a disabled Fit action',
+    (value) => typeof value === 'number' && value > 0,
+  )) as number;
+  for (const percent of [50, 75, 125, 150, 100]) {
+    await selectDesignerZoom(window, percent, stretchWidth);
+  }
+  await window.webContents.executeJavaScript(`document.querySelector('.wr-page-surface').focus()`);
+  window.webContents.send('webrad:menu-command', 'edit.undo');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('[data-property="itemWidth"] select')?.value === 'fixed' &&
+      document.querySelector('.wr-page-surface')?.getBoundingClientRect().width === ${fixedFrameWidth}`,
+    'Undo restoring the original page width without Designer zoom changes in the history',
+    (value) => value === true,
+  );
+  smokeLog(
+    'renderer Designer zoom and overflow passed: fit, actual size, Mobile width and Inspector, disabled fit and 50/75/100/125/150% on stretch',
+  );
   const toolbarEvidence = await waitForRendererResult(
     window,
     `(() => {
@@ -2258,6 +2451,40 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     (value) => value === true,
   );
   smokeLog('renderer About WebRAD modal passed');
+  await clickRendererControl(window, 'button[aria-label="Project Explorer"]', 'Empty Explorer');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('button[aria-label="Delete selected project item"]')?.disabled === true`,
+    'disabled Explorer deletion without a project',
+    (value) => value === true,
+  );
+  await clickRendererControl(window, 'button[aria-label="Builder"]', 'Return to Builder');
+  smokeLog('renderer empty Explorer passed: deletion disabled without a project');
+  window.webContents.send('webrad:menu-command', 'project.addPage');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-new-project-dialog')?.textContent.includes('requires a project')`,
+    'Add Page guidance before opening a project',
+    (value) => value === true,
+  );
+  await clickRendererControl(
+    window,
+    '[aria-label="Close new project dialog"]',
+    'Cancel guided creation',
+  );
+  await clickRendererControl(window, '[aria-label="Explore an example"]', 'Explore an example');
+  await waitForRendererResult(
+    window,
+    `document.querySelector('.wr-new-project-dialog input[value="aurora-workspace"]')?.checked === true`,
+    'the preselected tutorial',
+    (value) => value === true,
+  );
+  await clickRendererControl(
+    window,
+    '[aria-label="Close new project dialog"]',
+    'Cancel example creation',
+  );
+  smokeLog('renderer Welcome guidance passed: Add Page and preselected example');
   await clickRendererControl(
     window,
     '.wr-welcome-action[aria-label="New Project"]',
@@ -2438,6 +2665,11 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
     throw new Error('Examples & Tutorial did not include its Floating Menu and anchor button.');
   }
   const quickLinks = parseWebFloatingMenuConfiguration(quickLinksMenu.props.configuration);
+  if (
+    dataExample?.components.find((node) => node.name === 'DemoPageTabs')?.props
+      .openHostMenuInTabs !== false
+  )
+    throw new Error('The tutorial must preserve full-page host navigation.');
   const formsPage = tutorial.project.pages.find((page) => page.name === 'Forms');
   if (
     quickLinks.anchorComponentId !== quickLinksAnchor.id ||
@@ -3307,7 +3539,7 @@ document.querySelector('.wr-ide-modal-host')?.inert === true && dialog.contains(
       sendRendererKey(window, key, modifiers),
     );
     smokeLog(
-      'renderer Preview build error recovery passed: diagnostics, Stop, source navigation, restored authored source and isolated document dirty indicators',
+      'renderer Preview build error recovery passed: diagnostics, Stop, source navigation, restored authored source and isolated document dirty indicators, alternate Save Project shortcut',
     );
   }
   await waitForRendererResult(

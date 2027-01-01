@@ -70,6 +70,9 @@ const labelGroups = [
       unsaved: 'Unsaved changes status',
       saving: 'Saving status',
       loading: 'Loading status',
+      loadingRecords: 'Loading records',
+      loadError: 'Request failed',
+      manualLoad: 'Manual request required',
       signIn: 'Sign-in message',
       retry: 'Retry button',
       uncertainSave: 'Uncertain save guidance',
@@ -147,8 +150,8 @@ export function DataGridLabelsSettings({
       </div>
       <p>
         {custom
-          ? 'Edit the GraphQL pagination and record editing labels. Empty labels use the English defaults.'
-          : 'This language applies to GraphQL pagination and record editing. Choose Custom to edit these labels.'}
+          ? 'Edit loading messages, GraphQL pagination and record editing labels. Empty labels use the English defaults.'
+          : 'This language applies to loading messages, GraphQL pagination and record editing. Choose Custom to edit these labels.'}
       </p>
       {labelGroups.map((group) => (
         <fieldset className="wr-data-grid-label-group" key={group.title}>

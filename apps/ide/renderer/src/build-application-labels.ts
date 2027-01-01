@@ -1,3 +1,22 @@
+import type { NativeApplicationSettings } from '@webrad/project-model';
+import type { BuildApplicationState } from './use-build-application';
+
+export function isPreviousBuildTarget(
+  state: BuildApplicationState,
+  current: NativeApplicationSettings['build'],
+): boolean {
+  const target = state.target;
+  return (
+    target !== undefined &&
+    (target.platform !== current.platform ||
+      target.configuration !== current.configuration ||
+      target.architecture !== current.architecture ||
+      target.bundleFormat !== current.bundleFormat ||
+      (state.result?.configuredOutputDirectory ?? target.outputDirectory) !==
+        current.outputDirectory)
+  );
+}
+
 export const BUILD_STAGE_LABELS = {
   idle: 'Not started',
   preparing: 'Preparing',

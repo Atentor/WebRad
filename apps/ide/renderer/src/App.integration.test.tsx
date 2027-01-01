@@ -314,7 +314,7 @@ function createBridgeHarness(seed: ProjectSession): BridgeHarness {
         void request;
       },
     },
-    build: { run: build },
+    build: { run: build, navigatePreview: vi.fn() },
     nativeBuild: {
       chooseDirectory: vi.fn(async () => 'C:\\Native\\MvpProject'),
       inspect: vi.fn(async (request): Promise<NativePrerequisiteReport> => ({
@@ -514,13 +514,17 @@ describe('App MVP integration', () => {
     const confirm = vi.spyOn(window, 'confirm');
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Project Explorer' }));
+    const showExplorer = async () => {
+      const toggle = screen.getByRole('button', { name: 'Project Explorer' });
+      if (toggle.getAttribute('aria-pressed') === 'false') await user.click(toggle);
+    };
+    await showExplorer();
     expect(
       (screen.getByRole('button', { name: 'Delete selected project item' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     await act(async () => harness.invokeCommand('file.openProject'));
-    await user.click(screen.getByRole('button', { name: 'Project Explorer' }));
+    await showExplorer();
     const trash = screen.getByRole('button', { name: 'Delete selected project item' });
     expect((trash as HTMLButtonElement).disabled).toBe(true);
     expect(trash.getAttribute('title')).toContain('Mandatory pages cannot be deleted');
@@ -1204,6 +1208,7 @@ describe('App MVP integration', () => {
     await act(async () => harness.invokeCommand('file.save'));
     expect(harness.save).not.toHaveBeenCalled();
     await user.click(editor.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByText('Discard changes'));
     await act(async () => harness.invokeCommand('file.save'));
     await waitFor(() => expect(harness.save).toHaveBeenCalledTimes(1));
     const savedTemplate = () =>
@@ -1705,7 +1710,7 @@ describe('App MVP integration', () => {
     );
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const saved = harness.persisted();
     expect(componentTypes(saved.project)).toEqual([
       'WebPage',
@@ -1829,7 +1834,7 @@ describe('App MVP integration', () => {
     });
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const page = harness.persisted().project.pages[0];
     const popup = page?.components.find((component) => component.type === 'WebPopup');
     const button = page?.components.find((component) => component.type === 'WebButton');
@@ -1895,7 +1900,7 @@ describe('App MVP integration', () => {
     });
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const persistedApiClient = harness
       .persisted()
       .project.pages[0]?.components.find((component) => component.type === 'WebApiClient');
@@ -1968,10 +1973,10 @@ describe('App MVP integration', () => {
     fireEvent.doubleClick(await screen.findByTitle('ComboBox1: WebComboBox'));
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Edit Items…' }));
-    const editor = within(screen.getByRole('dialog', { name: 'Edit ComboBox items' }));
-    await user.clear(editor.getByLabelText('ComboBox Items'));
-    await user.type(editor.getByLabelText('ComboBox Items'), 'Ana{Enter}Bruno');
-    await user.type(editor.getByLabelText('ComboBox Values'), '1{Enter}2');
+    const editor = within(screen.getByRole('dialog', { name: 'Edit Combo Box items' }));
+    await user.clear(editor.getByLabelText('Combo Box Items'));
+    await user.type(editor.getByLabelText('Combo Box Items'), 'Ana{Enter}Bruno');
+    await user.type(editor.getByLabelText('Combo Box Values'), '1{Enter}2');
     await user.click(editor.getByRole('button', { name: 'Save' }));
     await act(async () => harness.invokeCommand('file.save'));
     await waitFor(() =>
@@ -1983,13 +1988,13 @@ describe('App MVP integration', () => {
       ).toMatchObject({ items: ['Ana', 'Bruno'], values: ['1', '2'] }),
     );
     await user.click(screen.getByRole('button', { name: 'Edit Values…' }));
-    expect(document.activeElement).toBe(screen.getByLabelText('ComboBox Values'));
-    expect(screen.getByLabelText('ComboBox Values')).toHaveProperty('value', '1\n2');
+    expect(document.activeElement).toBe(screen.getByLabelText('Combo Box Values'));
+    expect(screen.getByLabelText('Combo Box Values')).toHaveProperty('value', '1\n2');
     await user.keyboard('{Escape}');
     await act(async () => harness.invokeCommand('edit.undo'));
     await user.click(screen.getByRole('button', { name: 'Edit Items…' }));
-    expect(screen.getByLabelText('ComboBox Items')).toHaveProperty('value', 'Static item');
-    expect(screen.getByLabelText('ComboBox Values')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Combo Box Items')).toHaveProperty('value', 'Static item');
+    expect(screen.getByLabelText('Combo Box Values')).toHaveProperty('value', '');
   });
   it('configures the ComboBox from the Designer, persists its binding, and undoes it as one change', async () => {
     const seeded = comboBoxProject();
@@ -2011,10 +2016,10 @@ describe('App MVP integration', () => {
     await act(async () => harness.invokeCommand('file.openProject'));
     const combo = await screen.findByTitle('ComboBox1: WebComboBox');
     fireEvent.doubleClick(combo);
-    const editor = within(await screen.findByRole('dialog', { name: 'Configure ComboBox' }));
-    await user.selectOptions(editor.getByLabelText('ComboBox data source'), 'customers-api');
-    await user.selectOptions(editor.getByLabelText('ComboBox display field'), '/name');
-    await user.selectOptions(editor.getByLabelText('ComboBox key field'), '/id');
+    const editor = within(await screen.findByRole('dialog', { name: 'Configure Combo Box' }));
+    await user.selectOptions(editor.getByLabelText('Combo Box data source'), 'customers-api');
+    await user.selectOptions(editor.getByLabelText('Combo Box display field'), '/name');
+    await user.selectOptions(editor.getByLabelText('Combo Box key field'), '/id');
     await user.click(editor.getByRole('button', { name: 'Save' }));
     await act(async () => harness.invokeCommand('file.save'));
     await waitFor(() =>
@@ -2025,20 +2030,20 @@ describe('App MVP integration', () => {
           .comboBoxConfig,
       ).toEqual(comboBoxBinding),
     );
-    await user.click(screen.getByRole('button', { name: 'Configure ComboBox' }));
+    await user.click(screen.getByRole('button', { name: 'Configure Combo Box' }));
     expect(
-      within(screen.getByRole('dialog', { name: 'Configure ComboBox' })).getByLabelText(
-        'ComboBox key field',
+      within(screen.getByRole('dialog', { name: 'Configure Combo Box' })).getByLabelText(
+        'Combo Box key field',
       ),
     ).toHaveProperty('value', '/id');
     await act(async () => harness.invokeCommand('edit.undo'));
-    expect(screen.getByRole('dialog', { name: 'Configure ComboBox' })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'Configure Combo Box' })).toBeDefined();
     await user.keyboard('{Escape}');
     await act(async () => harness.invokeCommand('edit.undo'));
-    await user.click(screen.getByRole('button', { name: 'Configure ComboBox' }));
+    await user.click(screen.getByRole('button', { name: 'Configure Combo Box' }));
     expect(
-      within(screen.getByRole('dialog', { name: 'Configure ComboBox' })).getByLabelText(
-        'ComboBox data source',
+      within(screen.getByRole('dialog', { name: 'Configure Combo Box' })).getByLabelText(
+        'Combo Box data source',
       ),
     ).toHaveProperty('value', '');
   });
@@ -2087,7 +2092,7 @@ describe('App MVP integration', () => {
     );
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const dataGrid = harness
       .persisted()
       .project.pages[0]?.components.find((component) => component.type === 'WebDataGrid');
@@ -2154,6 +2159,7 @@ describe('App MVP integration', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(screen.getByRole('dialog', { name: 'Configure Data Grid' })).toBe(dialog);
     await user.click(editor.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByText('Discard changes'));
     expect(screen.queryByRole('dialog', { name: 'Configure Data Grid' })).toBeNull();
     expect(document.querySelector('.wr-ide-modal-host')?.hasAttribute('inert')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Configure Data Grid' }));
@@ -2410,7 +2416,7 @@ describe('App MVP integration', () => {
     await user.selectOptions(labelStyleSelect, screen.getByRole('option', { name: 'Muted Label' }));
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const savedWithStyles = harness.persisted().project;
     expect(savedWithStyles.styles).toHaveLength(initialStyleCount + 3);
     const primaryStyle = savedWithStyles.styles.find((style) => style.name === 'Primary Button');
@@ -2582,7 +2588,7 @@ describe('App MVP integration', () => {
     expect((await screen.findAllByText('Page2')).length).toBeGreaterThan(0);
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     expect(harness.persisted().project.pages.map((page) => page.name)).toEqual([
       'index',
       '404',
@@ -2736,7 +2742,7 @@ describe('App MVP integration', () => {
     await user.selectOptions(screen.getByLabelText('Responsive height'), 'fit-content');
     await act(async () => harness.invokeCommand('file.save'));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const saved = harness.persisted().project;
     const reusable = saved.reusableElements[0];
     expect(reusable).toMatchObject({ name: 'CustomerCard' });
@@ -2798,7 +2804,7 @@ describe('App MVP integration', () => {
     fireEvent.change(editor, { target: { value: editedSource } });
     await user.click(screen.getByRole('button', { name: 'Save code' }));
     await ensureOutputVisible(user);
-    await screen.findByText('Saved MvpProject.');
+    await screen.findByText('Saved project MvpProject and all edited documents to disk.');
     const saveRequest = harness.save.mock.calls.at(-1)?.[0] as SaveProjectRequest | undefined;
     expect(saveRequest?.userSources['pages/index.ts']).toBe(editedSource);
     expect(harness.persisted().userSources['pages/index.ts']).toBe(editedSource);
@@ -2993,7 +2999,7 @@ describe('App MVP integration', () => {
         .closest('section')
         ?.getAttribute('aria-label'),
     ).toBe('index');
-    expect(screen.queryByRole('combobox', { name: 'Zoom' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Canvas zoom' })).toHaveProperty('value', '100');
     expect(screen.queryByLabelText('Arrange selection')).toBeNull();
     await user.click(within(tree).getByRole('treeitem', { name: 'index' }));
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('index');

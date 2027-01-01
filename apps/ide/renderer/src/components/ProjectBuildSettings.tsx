@@ -33,7 +33,10 @@ export function ProjectBuildSettings({
 
   return (
     <>
-      <p>Choose where Deploy creates the files ready for static hosting.</p>
+      <p>
+        Build Application and Deploy share the export environment and compiler options. Choose the
+        Build Application output folder under Native Application, including for Web/PWA.
+      </p>
       <div className="wr-project-settings-fields">
         <SettingsField
           path="build.deployDirectory"
@@ -62,8 +65,8 @@ export function ProjectBuildSettings({
             )}
           </span>
           <small>
-            An absolute path or a folder relative to the project. Save it once for future
-            deployments.
+            Only the Deploy command uses this path. Enter an absolute path or a folder relative to
+            the project.
           </small>
         </SettingsField>
         <SettingsField path="build.environment" className="wr-project-settings-field full-width">
@@ -82,7 +85,8 @@ export function ProjectBuildSettings({
             <option value="development">Development</option>
           </select>
           <small>
-            Uses the values configured in Environment variables. Preview keeps its own environment.
+            Build Application, CI export and Deploy use these environment variables. Preview keeps
+            its own environment.
           </small>
         </SettingsField>
       </div>

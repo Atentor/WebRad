@@ -561,6 +561,8 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
     }
     this.#context = context;
     this.#anchorRow = source.closest<HTMLElement>(repeatingRowSelector);
+    // Restore the panel before measuring it so the previous submenu cannot affect placement.
+    this.#menu.open();
     this.#trackAnchor();
     if (this.#context !== context) return;
     const view = document.defaultView;
@@ -570,7 +572,6 @@ export class WebFloatingMenu extends WebComponent<HTMLElement> {
       });
       this.#intersection.observe(anchor);
     }
-    this.#menu.searchText = '';
     document.addEventListener('pointerdown', this.#onOutsidePointer, true);
     document.addEventListener('focusin', this.#onFocusIn);
     this.element.addEventListener('keydown', this.#onEscape, true);

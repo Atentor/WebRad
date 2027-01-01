@@ -15,8 +15,11 @@ export * from './viewport.js';
 export * from './style-editor.js';
 
 export * from './report-builder-data.js';
+export * from './report-builder-fields.js';
 export * from './report-builder-model.js';
 export * from './report-builder-grid.js';
+export * from './report-builder-arrange.js';
+export * from './report-builder-sample.js';
 export * from './report-builder-tree.js';
 export * from './menu-items.js';
 export * from './menu-definition-command.js';

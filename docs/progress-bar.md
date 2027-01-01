@@ -1,10 +1,11 @@
 # ProgressBar
 
-`WebProgressBar` is a visual component in Standard. Choose `format` in the Object Inspector:
+`WebProgressBar` is a visual component in Standard. Choose **Format** in the Object Inspector.
+Each option includes a sample of the shape. Project files and TypeScript use these values.
 
-- `bars`: horizontal bar.
-- `dunnet`: donut ring.
-- `circus`: filled circular sector.
+- **Bar** uses `bars`.
+- **Ring** uses `dunnet`.
+- **Filled circle** uses `circus`.
 
 The names match the initial component options. All formats share `value`, `min`, `max` and `showValue`. The initial range is 0–100, with value 50 and the percentage visible. The graphic scales to the component bounds; circular formats preserve their aspect ratio and stay centered in rectangular bounds. Responsive dimensions, anchors, margins, visibility and enabled state follow the shared visual-component contract.
 

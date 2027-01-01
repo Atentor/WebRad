@@ -123,6 +123,12 @@ it.runIf(process.env.WEBRAD_BROWSER_PATH !== undefined).each(PROJECT_TEMPLATE_ID
               .toBe(true);
             await evaluate(`document.querySelector(${JSON.stringify(firstRecord)}).click()`);
             await expect.poll(selectedProject).toBe(initialProject);
+            const activeTabPage = `document.querySelector('[data-webrad-name="DemoPageTabs"] [role="tabpanel"]:not([hidden]) [data-webrad-type="WebPage"]')?.dataset.webradName`;
+            await expect.poll(() => evaluate(activeTabPage)).toBe('Forms');
+            await evaluate(
+              `document.querySelectorAll('[data-webrad-name="DemoPageTabs"] [role="tab"]')[1].click()`,
+            );
+            await expect.poll(() => evaluate(activeTabPage)).toBe('Media');
             const quickLinksButton = '[data-webrad-name="OpenQuickLinks"]';
             const formsLink =
               '[data-webrad-name="QuickLinksMenu"]:popover-open [data-menu-item="Forms"]';
@@ -147,7 +153,7 @@ it.runIf(process.env.WEBRAD_BROWSER_PATH !== undefined).each(PROJECT_TEMPLATE_ID
             await expect
               .poll(() =>
                 evaluate(
-                  `document.querySelector('[data-webrad-name="DemoPageTabs"] [role="tabpanel"]:not([hidden]) [data-webrad-type="WebPage"]')?.dataset.webradName`,
+                  'document.querySelector("[data-webrad-type=WebPage]")?.dataset.webradName',
                 ),
               )
               .toBe('Forms');

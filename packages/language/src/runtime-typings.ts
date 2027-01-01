@@ -175,6 +175,7 @@ ${chartsTypings.source}
     readonly schemaVersion: number;
     readonly apiClientId: string | null;
     readonly operationId: string | null;
+    readonly autoLoadRequest?: string;
     readonly listPath: string;
     readonly graphql?: WebDataGridGraphQLConfiguration;
     readonly labelLanguage?: WebDataGridLabelLanguage;

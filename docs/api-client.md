@@ -74,8 +74,8 @@ sample, removing old fields and nested branches absent from that response.
 Matching paths/kinds retain their IDs and edited field types. Empty lists have no
 inferred child fields. Successful empty/non-JSON responses clear the field list.
 Failed requests and HTTP error envelopes leave the existing successful contract
-intact. Save persists the refreshed, selected contract and updates generated
-types; Cancel discards it. Any bindings to removed fields must be updated.
+intact. Save applies the refreshed, selected contract and updates generated
+types. Cancel asks before discarding changes. Update any bindings to removed fields.
 
 ## Importing RestGo endpoints
 
@@ -133,14 +133,14 @@ takes precedence. **Sign out** removes the local login. Neither
 this session nor administrative credentials are exported to projects, Preview, or
 Build. See [development login](restgo-sdk.md#development-login-in-api-client).
 
-## Connecting a ComboBox
+## Connecting a Combo Box
 
 For fixed choices, **Edit Items…** and **Edit Values…** accept one label and one key
 per line, in matching order. Empty Values use item text as the key. **Save** applies
-both lists as one change; **Cancel** and Escape discard the draft. **Value** remains
+both lists as one change. **Cancel** and Escape ask before discarding edits. **Value** remains
 the selected key.
 
-Double-click a ComboBox or use **Data source → Configure ComboBox**. For REST, select
+Double-click a Combo Box or use **Data source → Configure Combo Box**. For REST, select
 the client, operation, response list, **Display field**, and **Key field** from the
 saved response schema. **Static items** removes the binding and restores `Items`.
 The REST binding follows operation results. Execute the request explicitly,
@@ -272,16 +272,40 @@ enter these objects.
 
 ## Data Grid auto load and field mapping
 
-A Data Grid bound to an API Client runs the selected request once when the page
-opens, unless **Auto load** is turned off in the Inspector. Auto load only starts a
-request that has no result yet; call `DataGrid1.Refresh()` or the client's `execute`
-to load again.
+Open **Configure Data Grid → Data source**. Choose an existing API Client or
+select **Create API Client** to enter the base URL, method and path. Saving the
+client returns to the grid with that client selected. **Configure API Client**
+edits the selected client. **Save Data Grid** commits those client changes,
+response contracts and the grid together. Discarding the draft leaves the
+document unchanged.
 
-In the Data Grid dialog, **Fetch fields from endpoint** sends the selected request once,
-infers its JSON response, saves that contract on the API Client operation (when you save
-the grid), selects the response list and creates one bound column per field, like the
-fields editor of Delphi or Lazarus. Date and date-time fields become Date/Time columns and
-numeric fields are right aligned. **Add all fields** in the Columns tab repeats the column
-generation from the saved contract: untouched placeholder columns are replaced, while columns
-you already configured are kept and only missing fields are appended. Requests that need test
-values for body parameters must be sent from the API Client dialog first.
+For GraphQL, save a Query in **RestGO → GraphQL**. The RestGO sidebar has a
+return action for the open grid. Create or configure a GraphQL Client, attach
+the endpoint, and select the Query. RestGO settings and saved queries have
+their own save actions.
+
+Choose a REST operation and review its method and destination. You can then
+select one of three actions.
+
+- **Use saved fields** builds the grid from the existing response contract offline.
+- **Import JSON** accepts a pasted sample such as `{"items":[{"id":1,"name":"Ada"}]}`.
+  It infers the response list and fields locally. Only the contract is saved.
+- **Fetch fields from endpoint** makes a real request. Methods other than GET,
+  HEAD and OPTIONS require an explicit one-time confirmation. If the request
+  needs parameter values, use the API Client tester or import a sample.
+
+The grid creates columns for the selected list. Review the result in **Columns**.
+Date and date-time fields become Date/Time columns and numeric fields align
+right. **Add all fields** replaces untouched placeholders and appends missing
+fields while keeping existing compatible columns.
+
+The Inspector's **Auto load** setting allows the grid to run an idle GET, HEAD
+or OPTIONS request when the page opens. For POST and other methods, the
+**Data source** tab also requires separate approval for this operation, even
+in Preview. Approving a single discovery request leaves Auto load blocked.
+Changing the method or target requires matching approval again. Only enable
+automatic requests that are safe to repeat. Calls to `DataGrid1.Refresh()` or
+the client's `execute` run independently of this setting.
+
+Failed requests show a load error and an HTTP status when available. A
+successful response with no rows uses the configured empty-state message.

@@ -5,8 +5,11 @@ import {
   NativeApplicationSettingsSchema,
   type NativeApplicationSettings,
   type NativeTargetPlatform,
+  type ProjectBuildSettings,
 } from '@webrad/project-model';
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import { applicationOutputPreview } from '../../../shared/application-output';
+import { isPreviousBuildTarget } from '../build-application-labels';
 import type { BuildApplicationController } from '../use-build-application';
 import { buildRequirementsKey, useBuildRequirements } from '../use-build-requirements';
 import { BuildRequirements } from './BuildRequirements';
@@ -24,17 +27,25 @@ const PLATFORMS: readonly (readonly [NativeTargetPlatform, string])[] = [
 ];
 
 interface BuildApplicationDialogProps {
+  readonly projectName: string;
+  readonly environment: ProjectBuildSettings['environment'];
+  readonly onChooseDirectory: () => Promise<string | null>;
   readonly settings: NativeApplicationSettings;
   readonly build: BuildApplicationController;
   readonly hostPlatform: string;
 }
 
 export function BuildApplicationDialog({
+  projectName,
+  environment,
+  onChooseDirectory,
   settings,
   build,
   hostPlatform,
 }: BuildApplicationDialogProps): ReactElement {
   const [selectedPlatform, setSelectedPlatform] = useState(settings.build.platform);
+  const [selectedDirectory, setSelectedDirectory] = useState<string>();
+  const [choosing, setChoosing] = useState(false);
   const draft = useMemo(() => {
     const architectures = getNativeArchitectures(selectedPlatform);
     const formats = getNativeBundleFormats(selectedPlatform);
@@ -42,6 +53,7 @@ export function BuildApplicationDialog({
       ...settings,
       build: {
         ...settings.build,
+        outputDirectory: selectedDirectory ?? settings.build.outputDirectory,
         platform: selectedPlatform,
         architecture: architectures.includes(settings.build.architecture)
           ? settings.build.architecture
@@ -51,7 +63,7 @@ export function BuildApplicationDialog({
           : getDefaultNativeBundleFormat(selectedPlatform),
       },
     };
-  }, [settings, selectedPlatform]);
+  }, [settings, selectedDirectory, selectedPlatform]);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -96,6 +108,18 @@ export function BuildApplicationDialog({
     setSelectedPlatform(platform);
     setError(null);
   };
+  const chooseDirectory = async (): Promise<void> => {
+    setChoosing(true);
+    setError(null);
+    try {
+      const selected = await onChooseDirectory();
+      if (selected !== null) setSelectedDirectory(selected);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The folder could not be selected.');
+    } finally {
+      setChoosing(false);
+    }
+  };
   const run = (exportingCi = false): void => {
     const parsed = NativeApplicationSettingsSchema.safeParse(draft);
     if (!parsed.success) {
@@ -104,15 +128,12 @@ export function BuildApplicationDialog({
     }
     setError(null);
     setSubmittedRequirementsKey(buildRequirementsKey(parsed.data));
+    setSelectedDirectory(undefined);
     void build.run(parsed.data, exportingCi);
   };
-  const disabled = build.busy;
-  const previousTarget =
-    state.target !== undefined &&
-    (state.target.platform !== draft.build.platform ||
-      state.target.configuration !== draft.build.configuration ||
-      state.target.architecture !== draft.build.architecture ||
-      state.target.bundleFormat !== draft.build.bundleFormat);
+  const disabled = build.busy || choosing;
+  const previousTarget = isPreviousBuildTarget(state, draft.build);
+  const output = applicationOutputPreview(projectName, draft.build.outputDirectory, hostPlatform);
   return (
     <div
       className="wr-modal-backdrop"
@@ -204,10 +225,25 @@ export function BuildApplicationDialog({
                     ))}
                   </select>
                 </label>
+                <div className="wr-build-environment">
+                  <span>Export environment</span>
+                  <strong>{environment === 'production' ? 'Production' : 'Development'}</strong>
+                </div>
+              </div>
+              <div className="wr-build-destination">
+                <strong>Output folder</strong>
+                <button type="button" onClick={() => void chooseDirectory()}>
+                  {choosing ? 'Choosing…' : 'Change folder'}
+                </button>
+                <code aria-live="polite">{output}</code>
               </div>
               <p className="wr-build-configuration-help">
                 <Icon name="settings" />
-                All build settings are managed in Project Settings.
+                <span>
+                  {selectedDirectory && 'Starting the build saves your folder choice. '}
+                  In Project Settings, Native Application sets the output folder for all platforms.
+                  Build and publishing sets the export environment. Deploy uses a separate folder.
+                </span>
               </p>
             </fieldset>
             <BuildRequirements

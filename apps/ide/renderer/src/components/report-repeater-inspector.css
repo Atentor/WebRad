@@ -1,0 +1,219 @@
+.wr-repeat-inspector {
+  container-type: inline-size;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.wr-repeat-inspector .wr-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.wr-repeat-links {
+  position: sticky;
+  top: 43px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr 1fr 0.9fr;
+  padding: 5px 0;
+  background: var(--wr-panel-bg);
+  border-bottom: 1px solid var(--wr-border);
+}
+
+.wr-repeat-inspector .wr-repeat-links button,
+.wr-repeat-inspector .wr-repeat-edit button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  min-height: 26px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 11px;
+}
+
+.wr-repeat-inspector .wr-repeat-links button {
+  padding-inline: 1px;
+  min-width: 0;
+}
+
+.wr-repeat-links .wr-icon {
+  color: var(--wr-report-accent-text);
+}
+
+.wr-report-inspector .wr-repeat-inspector fieldset {
+  gap: 9px;
+  margin-top: 14px;
+  padding-top: 10px;
+  scroll-margin-top: 88px;
+}
+
+.wr-report-inspector > [data-repeater-panel='size'] {
+  scroll-margin-top: 88px;
+}
+
+.wr-report-inspector [data-repeater-panel]:focus {
+  outline: none;
+}
+
+.wr-report-inspector [data-repeater-panel]:focus > legend {
+  color: var(--wr-report-accent-text);
+}
+
+.wr-report-inspector .wr-repeat-inspector :is(input, select, button, textarea) {
+  scroll-margin-top: 92px;
+}
+
+.wr-repeat-inspector :is(input, select) {
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.wr-repeat-inspector :is(.wr-report-field-grid, .wr-repeat-source) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 9px;
+}
+
+.wr-report-inspector .wr-repeat-inspector label {
+  gap: 4px;
+}
+
+.wr-report-inspector .wr-repeat-inspector label.wr-report-checkbox {
+  gap: 7px;
+  line-height: 1.4;
+  color: var(--wr-text);
+}
+
+.wr-repeat-inspector .wr-report-checkbox input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  min-height: 14px;
+  margin: 0;
+}
+
+.wr-repeat-guidance,
+.wr-repeat-inspector .wr-report-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.wr-repeat-guidance {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 7px 8px;
+  border-inline-start: 2px solid var(--wr-warning);
+  background: color-mix(in srgb, var(--wr-warning) 7%, transparent);
+}
+
+.wr-repeat-guidance .wr-icon {
+  color: var(--wr-warning);
+}
+
+.wr-repeat-section {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wr-repeat-section + .wr-repeat-section {
+  padding-top: 9px;
+  border-top: 1px solid var(--wr-border);
+}
+
+.wr-repeat-edit,
+.wr-repeat-inspector .wr-repeat-tint {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wr-repeat-edit {
+  flex-wrap: wrap;
+}
+
+.wr-repeat-edit > span {
+  color: var(--wr-muted-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wr-repeat-inspector > .wr-repeat-edit {
+  padding-top: 9px;
+}
+
+.wr-repeat-inspector .wr-repeat-edit button {
+  padding-inline: 7px;
+  background: var(--wr-report-selection);
+  color: var(--wr-report-accent-text);
+  font-weight: 550;
+}
+
+.wr-repeat-inspector .wr-repeat-tint input[type='color'] {
+  width: 60px;
+  height: 24px;
+  min-height: 24px;
+  padding: 2px;
+}
+
+.wr-repeat-tint input[type='color']:disabled {
+  opacity: 0.35;
+}
+
+.wr-repeat-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.wr-repeat-inspector .wr-repeat-presets button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 11px;
+}
+
+.wr-repeat-presets svg {
+  display: block;
+  width: 100%;
+  max-width: 72px;
+  outline: 1px solid var(--wr-border);
+}
+
+@container (max-width: 295px) {
+  .wr-repeat-links .wr-icon {
+    display: none;
+  }
+}
+
+@container (max-width: 255px) {
+  .wr-repeat-inspector .wr-repeat-source {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 218px) {
+  .wr-repeat-inspector .wr-report-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wr-repeat-inspector > .wr-repeat-edit button {
+    width: 100%;
+  }
+}

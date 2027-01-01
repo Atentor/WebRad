@@ -410,7 +410,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     };
     const active = find(this.#visibleItems());
     if (!active) return false;
-    this.selectedItemId = active.id;
+    this.#selectItem(active.id);
     return true;
   }
   readonly #onResize = (): void => {
@@ -619,7 +619,10 @@ export class WebMenu extends WebComponent<HTMLElement> {
     return structuredClone({
       ...this.#configuration,
       collapsed: this.#collapsed,
-      selectedItemId: this.#selectedItemId,
+      // Copying a Floating Menu to another anchor must not promote the last click to a default.
+      selectedItemId: this.#options.anchored
+        ? this.#configuration.selectedItemId
+        : this.#selectedItemId,
     });
   }
   public override get visible(): boolean {
@@ -653,22 +656,29 @@ export class WebMenu extends WebComponent<HTMLElement> {
     const parsed = parseWebMenuConfiguration(value);
     this.close();
     this.#configuration = parsed;
-    this.#selectedItemId = parsed.selectedItemId;
     this.#collapsed = parsed.collapsed;
-    this.#query = '';
-    this.#expanded.clear();
-    const visit = (items: readonly WebMenuItem[]): void => {
-      for (const item of items) {
-        if (item.expanded && parsed.orientation === 'vertical') this.#expanded.add(item.id);
-        visit(item.children ?? []);
-      }
-    };
-    visit(parsed.items);
-    if (parsed.orientation === 'vertical')
-      for (const item of webMenuItemPath(parsed.items, this.#selectedItemId).slice(0, -1))
-        this.#expanded.add(item.id);
+    this.#resetNavigation();
     this.#syncRestGoUser();
     this.#render();
+  }
+  #resetNavigation(): void {
+    const { items, orientation } = this.#configuration;
+    this.#selectedItemId = this.#configuration.selectedItemId;
+    this.#query = '';
+    this.#expanded.clear();
+    // Recheck defaults against current visibility and privileges even for an unchanged item list.
+    this.#renderedItems = undefined;
+    if (orientation !== 'vertical') return;
+    const visit = (branch: readonly WebMenuItem[]): void => {
+      for (const item of branch) {
+        if (item.expanded) this.#expanded.add(item.id);
+        if (item.children) visit(item.children);
+      }
+    };
+    visit(items);
+    if (this.#selectedItemId)
+      for (const item of webMenuItemPath(items, this.#selectedItemId).slice(0, -1))
+        this.#expanded.add(item.id);
   }
   public get items(): readonly WebMenuItem[] {
     return structuredClone(this.#configuration.items);
@@ -682,12 +692,16 @@ export class WebMenu extends WebComponent<HTMLElement> {
       items: value,
       selectedItemId: '',
     });
-    const selectedItemId = webMenuItemPath(parsed.items, this.#selectedItemId).length
-      ? this.#selectedItemId
-      : '';
+    const retainedSelection = (id: string): string =>
+      id && webMenuItemPath(parsed.items, id).length ? id : '';
     const expanded = new Set(this.#expanded);
-    this.#configuration = { ...parsed, selectedItemId };
-    this.#selectedItemId = selectedItemId;
+    this.#selectedItemId = retainedSelection(this.#selectedItemId);
+    this.#configuration = {
+      ...parsed,
+      selectedItemId: this.#options.anchored
+        ? retainedSelection(this.#configuration.selectedItemId)
+        : this.#selectedItemId,
+    };
     this.#expanded = new Set(
       [...expanded].filter((id) => webMenuItemPath(parsed.items, id).length > 0),
     );
@@ -794,9 +808,13 @@ export class WebMenu extends WebComponent<HTMLElement> {
     return this.#selectedItemId;
   }
   public set selectedItemId(value: string) {
+    this.#selectItem(value, this.#options.anchored);
+  }
+  #selectItem(value: string, setInitial = false): void {
     const path = webMenuItemPath(this.#configuration.items, value);
     if (value && !path.length) throw new RangeError(`Unknown menu item: ${value}`);
     if (value && !activeItemPath(this.#visibleItems(), value).length) return;
+    if (setInitial) this.#configuration = { ...this.#configuration, selectedItemId: value };
     this.#selectedItemId = value;
     if (this.orientation === 'vertical')
       for (const item of path.slice(0, -1)) this.#expanded.add(item.id);
@@ -943,6 +961,11 @@ export class WebMenu extends WebComponent<HTMLElement> {
   public open(): void {
     if (this.#options.interactive === false || this.#disposed || !this.enabled || !this.visible)
       return;
+    if (this.#options.anchored) {
+      this.#resetNavigation();
+      this.#render({ resetScroll: true });
+      return;
+    }
     if (!this.#mobile) {
       this.collapsed = false;
       return;
@@ -1130,7 +1153,7 @@ export class WebMenu extends WebComponent<HTMLElement> {
     else this.element.style.removeProperty('height');
     this.#desktopHeight = undefined;
   }
-  #render(): void {
+  #render({ resetScroll = false } = {}): void {
     if (this.#disposed) return;
     const document = this.element.ownerDocument;
     const viewport = this.#options.viewportWidth ?? document.defaultView?.innerWidth ?? 1024;
@@ -1213,8 +1236,9 @@ export class WebMenu extends WebComponent<HTMLElement> {
     const focused = focus instanceof HTMLElement && this.element.contains(focus) ? focus : null;
     const focusedItem = focused?.dataset.menuItem;
     const focusedAction = focused?.dataset.menuAction;
-    const scrollTop =
-      this.element.querySelector<HTMLElement>('.wr-menu-navigation')?.scrollTop ?? 0;
+    const scrollTop = resetScroll
+      ? 0
+      : (this.element.querySelector<HTMLElement>('.wr-menu-navigation')?.scrollTop ?? 0);
     this.#disposePopovers?.();
     this.#disposePopovers = undefined;
     const panelHost = mobile ? this.#dialog : this.element;

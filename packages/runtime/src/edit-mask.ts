@@ -33,7 +33,12 @@ export interface EditMaskResult {
 }
 
 export interface CompiledEditMask {
-  format(value: string, letterCase?: WebEditMaskCase, raw?: boolean, maxLength?: number): EditMaskResult;
+  format(
+    value: string,
+    letterCase?: WebEditMaskCase,
+    raw?: boolean,
+    maxLength?: number,
+  ): EditMaskResult;
 }
 
 export function parseWebEditMaskTokens(value: unknown): WebEditMaskTokens {

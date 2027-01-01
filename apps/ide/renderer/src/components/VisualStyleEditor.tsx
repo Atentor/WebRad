@@ -28,6 +28,7 @@ import { stylePropertyFamilies } from './style-property-families';
 import { STYLE_RADIUS_PRESETS } from '@webrad/runtime/visual';
 
 interface VisualStyleEditorProps {
+  readonly editLayer?: 'shared' | 'light' | 'dark';
   readonly componentType: string;
   readonly stateName: ComponentStyleStateName;
   readonly properties: ComponentStyleProperties;
@@ -597,16 +598,26 @@ function styleValueLabel(
 }
 
 /** Metadata-driven editor for one interaction state of a reusable component style. */
-export function VisualStyleEditor({
+export function VisualStyleEditor({ editLayer, ...props }: VisualStyleEditorProps): ReactElement {
+  // Keep the search across themes, while each layer owns its own editor drafts.
+  const [search, setSearch] = useState('');
+  return <LayerEditor key={editLayer} {...props} search={search} setSearch={setSearch} />;
+}
+
+function LayerEditor({
+  search,
+  setSearch,
   componentType,
   stateName,
   properties,
   inheritance,
   onChange,
   definitions = COMPONENT_STYLE_PROPERTY_DEFINITIONS,
-}: VisualStyleEditorProps): ReactElement {
+}: VisualStyleEditorProps & {
+  readonly search: string;
+  readonly setSearch: (query: string) => void;
+}): ReactElement {
   const searchInput = useRef<HTMLInputElement>(null);
-  const [search, setSearch] = useState('');
   const [familySelections, setFamilySelections] = useState<
     Readonly<Record<string, ComponentStylePropertyName>>
   >({});

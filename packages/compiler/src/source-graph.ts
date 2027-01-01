@@ -167,13 +167,19 @@ function runtimeDocumentModel(
           component.styleId === undefined ? undefined : stylesById.get(component.styleId);
         const styleClassName =
           style?.componentType === component.type ? resolveComponentStyleClassName(style) : '';
-        const embeddedStyleCatalog = embeddedComponentStyleCatalog(
-          registry.require(component.type),
-          component,
-          styles,
-        );
+        const definition = registry.require(component.type);
+        const embeddedStyleCatalog = embeddedComponentStyleCatalog(definition, component, styles);
+        const metadata = definition.designerProperties;
+        const props = metadata
+          ? Object.fromEntries(
+              Object.entries(component.props).filter(
+                ([name]) => !metadata.some((property) => property.name === name),
+              ),
+            )
+          : component.props;
         return {
           ...component,
+          props,
           children: component.children.filter((childId) => visualIds.has(childId)),
           ...(style === undefined ? {} : { styleClassName }),
           ...(embeddedStyleCatalog === undefined ? {} : { embeddedStyleCatalog }),
@@ -378,6 +384,7 @@ export function createVirtualSourceGraph(
     virtualAbsolutePath('__vendor/shaka/shaka-player.ui.d.ts'),
     shakaSources.declarations,
   );
+  sources.set(virtualAbsolutePath('__vendor/barcode/index.d.ts'), pdfSources.barcode.declarations);
   for (const [fileName, contents] of Object.entries(pdfSources.declarations))
     sources.set(virtualAbsolutePath('__vendor/pdf-lib/' + fileName), contents);
   for (const [fileName, contents] of Object.entries(pdfSources.standardFontDeclarations))

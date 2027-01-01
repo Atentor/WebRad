@@ -814,7 +814,25 @@ export async function runStylesWorkspaceSmoke(
   await click(window, labelledControl('Predefined colors for Text color'));
   await click(window, '[aria-label="Use theme text for Text color"]');
   await setField(window, '[aria-label="Style theme layer"]', 'dark');
-  await setField(window, searchSelector, 'text color');
+  const scope = '.wr-style-preview-scope';
+  const previewSelector = '[aria-label="Styles preview theme"]';
+  await setField(window, previewSelector, 'light');
+  await ready(
+    window,
+    `document.querySelector('${scope}[data-comparing]')?.textContent?.includes('Editing Dark · Previewing Light') === true`,
+  );
+  await click(window, `${scope} button`);
+  await ready(window, `document.querySelector('${previewSelector}')?.value === 'dark'`);
+  await setField(window, previewSelector, 'light');
+  await click(window, `${scope} input[type="checkbox"]`);
+  await ready(
+    window,
+    `document.querySelector('${previewSelector}')?.disabled === true &&
+      document.querySelector('.wr-style-preview-frame')?.dataset.webradTheme === 'dark' &&
+      !document.querySelector('${scope}[data-comparing]')`,
+  );
+  await click(window, `${scope} input[type="checkbox"]`);
+  await ready(window, `document.querySelector('${searchSelector}')?.value === 'text color'`);
   await ready(
     window,
     `document.querySelector(${JSON.stringify(labelledControl('Set Text color'))})?.getAttribute('data-style-inherited-from') === 'Shared / Base'`,
@@ -828,6 +846,13 @@ export async function runStylesWorkspaceSmoke(
   );
   await setField(window, '[aria-label="Style theme layer"]', 'shared');
   await setField(window, '[aria-label="Styles preview theme"]', 'light');
+  await ready(
+    window,
+    `document.querySelector('${scope}')?.textContent?.includes('both themes') === true`,
+  );
+  options.log(
+    'renderer Styles theme scope passed: override comparison, preview alignment, follow edits and Shared inheritance',
+  );
   options.log(
     'renderer UX Styles editing passed: native Escape cancels rename and incomplete numeric drafts; theme override inherits Shared value and origin; clearing restores inheritance',
   );

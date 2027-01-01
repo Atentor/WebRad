@@ -3,6 +3,7 @@ import {
   type ApiClientSchemaNode,
   type ComponentNode,
 } from '@webrad/project-model';
+import type { WebReportRepeaterElement } from '@webrad/runtime/report-template';
 
 export interface ReportFieldChoice {
   readonly path: string;
@@ -41,6 +42,7 @@ export function reportApiSource(
   const lists: ReportFieldChoice[] = [];
   const rowLists: ReportFieldChoice[] = [];
   const rowFields: ReportFieldChoice[] = [];
+  const rowFieldTypes = new Map<string, ApiClientSchemaNode['fieldType']>();
   let selected: ApiClientSchemaNode | undefined;
   const visit = (node: ApiClientSchemaNode): void => {
     if (node.kind === 'list') {
@@ -63,8 +65,10 @@ export function reportApiSource(
     if (
       node.kind === 'field' &&
       ['string', 'number', 'integer', 'boolean', 'date', 'datetime'].includes(node.fieldType)
-    )
+    ) {
       rowFields.push({ path, label: path || 'Row value' });
+      rowFieldTypes.set(path, node.fieldType);
+    }
     node.children.forEach(collect);
   };
   selected?.children.forEach(collect);
@@ -77,6 +81,26 @@ export function reportApiSource(
     rowLists,
     listExists: selected !== undefined,
     rowFields,
+    rowFieldTypes,
     fields: reportResponseFields(operation?.responseSchema?.root),
   };
+}
+
+export function reportRowFields(
+  components: readonly ComponentNode[],
+  source: WebReportRepeaterElement['source'],
+) {
+  if (source.scope === 'fixed') {
+    return [{ path: '', label: 'Record number', type: 'integer' as const }];
+  }
+  const schema = reportApiSource(
+    components,
+    source.apiClientId,
+    source.operationId,
+    source.listPath,
+  );
+  return schema.rowFields.map((field) => ({
+    ...field,
+    type: schema.rowFieldTypes.get(field.path) ?? 'unknown',
+  }));
 }

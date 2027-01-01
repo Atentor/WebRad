@@ -1,5 +1,5 @@
 import { Icon } from './Icon';
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import {
   countEditorProblems,
   isProblemNavigable,
@@ -65,7 +65,7 @@ function ProblemCount({
 }
 
 function problemLocation(problem: EditorProblem): string | undefined {
-  const location = problem.file ?? problem.resource;
+  const location = problem.resource ?? problem.file;
   if (location === undefined) {
     return problem.path === undefined ? undefined : problem.path.map(String).join('.');
   }
@@ -74,6 +74,8 @@ function problemLocation(problem: EditorProblem): string | undefined {
 }
 
 function problemMetadata(problem: EditorProblem): string {
+  if (problem.code !== undefined && /^(typescript|ts)$/i.test(problem.source))
+    return `TS${String(problem.code).replace(/^TS/i, '')}`;
   const code = problem.code === undefined ? '' : ` ${String(problem.code)}`;
   return `${problem.source}${code}`;
 }
@@ -92,6 +94,10 @@ function ProblemRow({
   readonly onActivate: (problem: EditorProblem) => void;
 }): ReactElement {
   const location = problemLocation(problem);
+  const [copyStatus, setCopyStatus] = useState('');
+  const path = problem.file ?? problem.resource;
+  const shortPath = path?.replaceAll('\\', '/').split('/').slice(-2).join('/');
+  const range = problem.range;
   const contents = (
     <>
       <span className="wr-problem-icon" aria-hidden="true">
@@ -106,22 +112,54 @@ function ProblemRow({
         />
       </span>
       <span className="wr-problem-message">{problem.message}</span>
-      <small className="wr-problem-source">{problemMetadata(problem)}</small>
-      {location && <small className="wr-problem-location">{location}</small>}
+      <small className="wr-problem-details">
+        {location && (
+          <span className="wr-problem-location" title={location}>
+            {shortPath ?? location}
+          </span>
+        )}
+        {range && (
+          <span>
+            Ln {range.startLineNumber}, Col {range.startColumn}
+          </span>
+        )}
+        <span className="wr-problem-source">{problemMetadata(problem)}</span>
+      </small>
     </>
   );
 
-  return isProblemNavigable(problem) ? (
-    <button
-      type="button"
-      className={`wr-problem wr-problem-${problem.category}`}
-      aria-label={problemAriaLabel(problem)}
-      onClick={() => onActivate(problem)}
-    >
-      {contents}
-    </button>
-  ) : (
-    <div className={`wr-problem wr-problem-${problem.category}`}>{contents}</div>
+  return (
+    <div className="wr-problem-entry">
+      {isProblemNavigable(problem) ? (
+        <button
+          type="button"
+          className={`wr-problem wr-problem-${problem.category}`}
+          aria-label={problemAriaLabel(problem)}
+          onClick={() => onActivate(problem)}
+        >
+          {contents}
+        </button>
+      ) : (
+        <div className={`wr-problem wr-problem-${problem.category}`}>{contents}</div>
+      )}
+      <button
+        type="button"
+        className="wr-problem-copy"
+        aria-label="Copy diagnostic and full path"
+        title={copyStatus || 'Copy diagnostic and full path'}
+        onMouseLeave={() => setCopyStatus('')}
+        onBlur={() => setCopyStatus('')}
+        onClick={() => {
+          void navigator.clipboard.writeText(problemAriaLabel(problem)).then(
+            () => setCopyStatus('Copied'),
+            () => setCopyStatus('Could not copy'),
+          );
+        }}
+      >
+        <Icon name="copy" />
+        <span aria-live="polite">{copyStatus}</span>
+      </button>
+    </div>
   );
 }
 

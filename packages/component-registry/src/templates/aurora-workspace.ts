@@ -593,12 +593,16 @@ function formControls(): readonly DemoNode[] {
 function pageTabsPanel(pages: readonly { readonly id: string; readonly name: string }[]): DemoNode {
   return panel('PageTabsPanel', [
     text('PageTabsHeading', 'PAGE TABS', 48),
-    paragraph('PageTabsIntro', 'Page Tabs shows project pages as independent, closable tabs.'),
+    paragraph(
+      'PageTabsIntro',
+      'Switch between the tabs below. The main menu always opens a full page.',
+    ),
     {
       type: 'WebPageTabs',
       name: 'DemoPageTabs',
       height: 320,
       props: {
+        openHostMenuInTabs: false,
         tabsConfig: {
           schemaVersion: 1,
           activeKey: null,

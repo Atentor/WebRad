@@ -1,4 +1,6 @@
-import type { WebApiClient } from './api-client.js';
+import { WebApiError, type WebApiClient } from './api-client.js';
+import { dataGridRequestKey, isDataGridReadMethod } from './data-grid-request.js';
+import { RestGoNotConfiguredError } from './restgo.js';
 import { WebComponent, type WebComponentEventHandler } from './component.js';
 import { WebToggle } from './controls.js';
 import {
@@ -93,6 +95,7 @@ export interface WebDataGridConfiguration {
   readonly schemaVersion: number;
   readonly apiClientId: string | null;
   readonly operationId: string | null;
+  readonly autoLoadRequest?: string;
   readonly listPath: string;
   readonly graphql?: WebDataGridGraphQLConfiguration;
   readonly labelLanguage?: WebDataGridLabelLanguage;
@@ -414,6 +417,9 @@ export function normalizeWebDataGridConfiguration(value: unknown): WebDataGridCo
         : 2,
     apiClientId: typeof source.apiClientId === 'string' ? source.apiClientId : null,
     operationId: typeof source.operationId === 'string' ? source.operationId : null,
+    ...(typeof source.autoLoadRequest === 'string'
+      ? { autoLoadRequest: source.autoLoadRequest }
+      : {}),
     listPath: typeof source.listPath === 'string' ? source.listPath : '',
     ...(graphql === undefined ? {} : { graphql }),
     ...(isWebDataGridLabelLanguage(source.labelLanguage)
@@ -817,12 +823,33 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
     readonly client: WebApiClient;
     readonly name: string;
     readonly id: string;
+    readonly autoLoadAllowed: boolean;
   } | null {
     const { apiClientId, operationId, graphql } = this.#configuration;
     const client = this.#apiClient;
     if (graphql !== undefined || client === null || client.id !== apiClientId) return null;
-    const operation = client.operations.find((candidate) => candidate.id === operationId);
-    return operation === undefined ? null : { client, name: operation.name, id: operation.id };
+    const operations = client.operations;
+    const operation = operations.find((candidate) => candidate.id === operationId);
+    // execute() resolves by name. Only approve the operation it will actually run.
+    if (!operation || operations.find(({ name }) => name === operation.name) !== operation) {
+      return null;
+    }
+    let autoLoadAllowed = isDataGridReadMethod(operation.method);
+    if (!autoLoadAllowed && this.#configuration.autoLoadRequest !== undefined) {
+      try {
+        autoLoadAllowed =
+          this.#configuration.autoLoadRequest ===
+          dataGridRequestKey(
+            client.id,
+            client.baseUrl,
+            client.apiClientConfig.connection,
+            operation,
+          );
+      } catch (error) {
+        if (!(error instanceof RestGoNotConfiguredError)) throw error;
+      }
+    }
+    return { client, name: operation.name, id: operation.id, autoLoadAllowed };
   }
 
   /**
@@ -832,16 +859,16 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
   #autoLoadApiOperation(): void {
     if (this.#disposed || !this.#autoLoadApiClient) return;
     const bound = this.#boundApiOperation();
-    if (bound === null) return;
+    if (!bound?.autoLoadAllowed) return;
     const key = `${bound.client.id}:${bound.id}`;
     if (this.#autoLoadedKey === key) return;
     this.#autoLoadedKey = key;
     queueMicrotask(() => {
       if (this.#disposed || !this.#autoLoadApiClient) return;
       const current = this.#boundApiOperation();
-      if (current === null || `${current.client.id}:${current.id}` !== key) return;
+      if (!current?.autoLoadAllowed || `${current.client.id}:${current.id}` !== key) return;
       if (current.client.getOperationState(current.name).status !== 'idle') return;
-      // Failures are reported by the client's own OnError event and leave the grid empty.
+      // The client publishes the error state and its OnError event before rejecting.
       current.client.execute(current.name).catch(() => undefined);
     });
   }
@@ -1131,6 +1158,13 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
         : undefined;
     const configuration = this.#configuration;
     const graphql = this.#graphql.enabled;
+    const api = this.#boundApiOperation();
+    const apiState = api?.client.getOperationState(api.name);
+    const requestError =
+      apiState?.status === 'error'
+        ? this.#labels.loadError +
+          (apiState.error instanceof WebApiError ? ` (HTTP ${String(apiState.error.status)})` : '')
+        : undefined;
     const loading = graphql && this.#graphql.loading;
     const rowActions = graphql && this.#graphql.hasRowActions;
     const columnCount = configuration.columnCount + Number(rowActions);
@@ -1298,8 +1332,22 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       cell.setAttribute('aria-colindex', '1');
       cell.setAttribute('aria-colspan', String(columnCount));
       cell.style.gridColumn = `1 / span ${String(columnCount)}`;
-      cell.textContent =
-        graphql && !this.#graphql.authenticated ? this.#labels.signIn : configuration.emptyMessage;
+      if (requestError !== undefined) {
+        const alert = document.createElement('span');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = requestError;
+        cell.append(alert);
+      } else if (apiState?.status === 'loading') {
+        cell.textContent = this.#labels.loadingRecords;
+      } else if (apiState?.status === 'idle' && !api?.autoLoadAllowed) {
+        cell.textContent = this.#labels.manualLoad;
+      } else if (graphql && !this.#graphql.authenticated) {
+        cell.textContent = this.#labels.signIn;
+      } else if (graphql && this.#graphql.queryError !== undefined) {
+        cell.textContent = this.#labels.loadError;
+      } else {
+        cell.textContent = configuration.emptyMessage;
+      }
       row.append(cell);
       body.append(row);
     }
@@ -1359,6 +1407,15 @@ export class WebDataGrid extends WebComponent<HTMLDivElement> {
       }
     } else {
       this.element.replaceChildren(scroll);
+      if (requestError !== undefined && rows.length > 0) {
+        const alert = document.createElement('div');
+        alert.className = 'wr-data-grid-graphql-status';
+        alert.dataset.state = 'error';
+        alert.setAttribute('role', 'alert');
+        alert.textContent = requestError;
+        scroll.prepend(alert);
+        scroll.scrollTop = 0;
+      }
     }
     const updateColumnTracks = (): void => {
       const actionWidth = rowActions

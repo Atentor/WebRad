@@ -6,6 +6,27 @@ export interface ApiClientTestRequest {
   readonly init: RequestInit;
 }
 
+/** Resolve the destination before the caller adds authorization and query values. */
+export function apiClientTestTarget(baseUrl: string, endpoint: string): URL {
+  const path = endpoint.trim();
+  const base = baseUrl.trim();
+  let url = path;
+  if (base) {
+    try {
+      url = new URL(path).href;
+    } catch {
+      url = new URL(path.startsWith('/') ? path.slice(1) : path, `${base.replace(/\/+$/u, '')}/`)
+        .href;
+    }
+  }
+  if (!url) throw new Error('Enter a base URL or an absolute endpoint before testing.');
+  const parsedUrl = new URL(url);
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+    throw new Error('API tests require an HTTP or HTTPS URL.');
+  }
+  return parsedUrl;
+}
+
 /** Builds a real browser request without persisting test credentials or uploads. */
 export function createApiClientTestRequest(
   baseUrl: string,
@@ -24,22 +45,7 @@ export function createApiClientTestRequest(
   if (['GET', 'HEAD'].includes(method) && operation.body.kind !== 'none') {
     throw new Error(`${method} requests cannot have a body. Choose None in the Body tab.`);
   }
-  const path = operation.path.trim();
-  const base = baseUrl.trim();
-  let url = path;
-  if (base) {
-    try {
-      url = new URL(path).href;
-    } catch {
-      url = new URL(path.startsWith('/') ? path.slice(1) : path, `${base.replace(/\/+$/u, '')}/`)
-        .href;
-    }
-  }
-  if (!url) throw new Error('Enter a base URL or an absolute endpoint before testing.');
-  const parsedUrl = new URL(url);
-  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-    throw new Error('API tests require an HTTP or HTTPS URL.');
-  }
+  const parsedUrl = apiClientTestTarget(baseUrl, operation.path);
   for (const parameter of operation.query) {
     if (parameter.enabled && parameter.name.trim()) {
       parsedUrl.searchParams.append(parameter.name, parameter.value);

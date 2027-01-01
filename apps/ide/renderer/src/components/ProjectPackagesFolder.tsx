@@ -124,11 +124,6 @@ export function ProjectPackagesFolder({
             <small>{entry.installedVersion ?? entry.requested}</small>
           </div>
         ))}
-        {entries.length === 0 && (
-          <button type="button" className="wr-explorer-package-manage" onClick={() => onManage?.()}>
-            Install package...
-          </button>
-        )}
       </ProjectExplorerFolder>
       {contextMenu &&
         createPortal(

@@ -56,9 +56,11 @@ import { responsiveLayoutPropertyReference } from '../layout-property';
 import { buildInspectorSections } from './inspector-sections';
 import { sidebarMatches } from './sidebar-filter';
 import { InspectorSectionList } from './InspectorSectionList';
+import { InspectorPropertyGroups } from './InspectorPropertyGroups';
 import { useInspectorView } from './useInspectorView';
 import { currentRowGroup } from './repeating-group-editor';
 import { RestGoOperationProperty } from './RestGoOperationProperty';
+import './inspector-context.css';
 
 const MULTIPLE_VALUES = Symbol('multiple-values');
 const MULTIPLE_VALUES_LABEL = '(multiple values)';
@@ -169,6 +171,7 @@ function compatibleProperty(
     left.type === right.type &&
     (left.source ?? 'props') === (right.source ?? 'props') &&
     left.boundsOnChange === right.boundsOnChange &&
+    left.propsOnChange === right.propsOnChange &&
     sameOptions(left.options, right.options)
   );
 }
@@ -235,6 +238,9 @@ function commonProperties(
     return [
       {
         ...(resolved[0] ?? property),
+        inspectorEventHelp: resolved.every((item) => item.inspectorEventHelp)
+          ? property.inspectorEventHelp
+          : undefined,
         validateValue:
           validators.length > 1
             ? (value: unknown) => validators.every((validate) => validate(value))
@@ -762,6 +768,27 @@ function PropertyEditor({
         </label>
       );
     case 'enum':
+      if (property.optionSamples) {
+        return (
+          <div className="wr-inspector-options" role="radiogroup" aria-labelledby={id + '-label'}>
+            {multiple && <span>{MULTIPLE_VALUES_LABEL}</span>}
+            {property.options?.map((option) => (
+              <label key={option}>
+                <input
+                  type="radio"
+                  name={id}
+                  value={option}
+                  checked={!multiple && option === text}
+                  disabled={disabled}
+                  onChange={() => onChange(option)}
+                />
+                <span aria-hidden="true" data-sample={property.optionSamples?.[option]} />
+                {property.optionLabels?.[option] ?? option}
+              </label>
+            ))}
+          </div>
+        );
+      }
       return (
         <select
           id={id}
@@ -777,7 +804,7 @@ function PropertyEditor({
           )}
           {property.options?.map((option) => (
             <option value={option} key={option}>
-              {option}
+              {property.optionLabels?.[option] ?? option}
             </option>
           ))}
           {!multiple && property.validateValue?.(value) && !property.options?.includes(text) && (
@@ -926,7 +953,7 @@ function PropertyEditor({
       const label = {
         'page-parameters': 'Configure Parameters',
         'graphql-client-config': 'Configure GraphQL Client',
-        'combo-box-config': 'Configure ComboBox',
+        'combo-box-config': 'Configure Combo Box',
         'page-tabs-config': 'Configure Tabs',
         'charts-config': 'Configure Charts',
         'menu-config': 'Configure Menu',
@@ -1240,10 +1267,16 @@ function PropertyRow({
         data-asset={property.assetKind}
         title={property.description}
       >
-        <label className="wr-inspector-name" htmlFor={editorId}>
-          {property.label ?? property.name}
-          {property.readOnly && <Icon name="lock" />}
-        </label>
+        {property.optionSamples ? (
+          <span className="wr-inspector-name" id={editorId + '-label'}>
+            {property.label ?? property.name}
+          </span>
+        ) : (
+          <label className="wr-inspector-name" htmlFor={editorId}>
+            {property.label ?? property.name}
+            {property.readOnly && <Icon name="lock" />}
+          </label>
+        )}
         <div
           className="wr-inspector-value"
           title={property.assetKind && typeof value === 'string' && value ? value : undefined}
@@ -1270,7 +1303,9 @@ function PropertyRow({
               <option value="">
                 {operations.length === 0
                   ? 'No saved operations available'
-                  : '(automatic or direct endpoint)'}
+                  : selection[0]?.props.dataSource === 'graphql'
+                    ? '(automatic)'
+                    : '(automatic or direct endpoint)'}
               </option>
               {operationValue && !selectedOperation && (
                 <option value={operationValue}>{operationValue} (unavailable)</option>
@@ -1327,7 +1362,7 @@ function StyleRow({
   const id = useId();
   const description = `Reusable styles compatible with ${componentName}`;
   return (
-    <div className="wr-inspector-row" title={description}>
+    <div className="wr-inspector-row" title={description} data-property="style">
       <label className="wr-inspector-name" htmlFor={id}>
         Style
       </label>
@@ -1510,18 +1545,20 @@ export function ObjectInspector({
   const boundEvents = new Set(
     events.filter((event) => inspectedSelection.some((component) => component.events[event.name])),
   );
+  const matchesEvent = (query: string, event: ComponentEventDefinition) =>
+    sidebarMatches(
+      query,
+      event.name,
+      event.label,
+      event.category ?? 'General',
+      ...inspectedSelection.map((component) => component.events[event.name] ?? undefined),
+    );
   const eventCategories = groupByCategory(
     events.filter((event) => {
       // Renaming or clearing a matching handler must not remove the focused input.
       if (editingEvent === event.name) return true;
       if (eventsView.boundOnly && !boundEvents.has(event)) return false;
-      return sidebarMatches(
-        eventsView.query,
-        event.name,
-        event.label,
-        event.category ?? 'General',
-        ...inspectedSelection.map((component) => component.events[event.name] ?? undefined),
-      );
+      return matchesEvent(eventsView.query, event);
     }),
   );
   const primaryComponent =
@@ -1588,6 +1625,24 @@ export function ObjectInspector({
   }
   const activeInspectorTab = eventsEnabled ? activeTab : 'properties';
   const selectTab = setActiveTab;
+  const focusRelated = useRef(false);
+  const reveal = (tab: InspectorTab, query: string): void => {
+    (tab === 'events' ? eventsView : propertiesView).reveal(query);
+    focusRelated.current = true;
+    selectTab(tab);
+  };
+  useLayoutEffect(() => {
+    if (!focusRelated.current) return;
+    focusRelated.current = false;
+    const panel = document.getElementById(
+      activeInspectorTab === 'events' ? eventsPanelId : propertiesPanelId,
+    );
+    const editor = panel?.querySelector<HTMLElement>(
+      'details[open] .wr-inspector-value :is(input, select, textarea, button):enabled:not([readonly])',
+    );
+    (editor ?? panel?.querySelector('input'))?.focus();
+    editor?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeInspectorTab, eventsPanelId, propertiesPanelId]);
   const inspecting = inspectTarget != null && inspectTarget.id === primaryComponent?.id;
   const targetTab = inspectTarget?.event && eventsEnabled ? 'events' : 'properties';
   if (inspecting && activeTab !== targetTab) setActiveTab(targetTab);
@@ -1601,6 +1656,17 @@ export function ObjectInspector({
     }
     const panel = document.getElementById(event ? eventsPanelId : propertiesPanelId);
     const member = inspectTarget.member;
+    const property = !event && inspectorProperties.find((item) => item.name === member);
+    if (
+      property &&
+      property.inspectorGroupPicker &&
+      property.category &&
+      property.inspectorGroup &&
+      view.groupFor(property.category) !== property.inspectorGroup
+    ) {
+      view.chooseGroup(property.category, property.inspectorGroup);
+      return;
+    }
     const row =
       member && panel
         ? Array.from(
@@ -1618,6 +1684,7 @@ export function ObjectInspector({
   }, [
     inspecting,
     inspectTarget,
+    inspectorProperties,
     targetTab,
     propertiesPanelId,
     eventsPanelId,
@@ -1631,10 +1698,32 @@ export function ObjectInspector({
     primaryDefinition?.supportsStyles !== false &&
     styleComponentType !== undefined &&
     onStyleChange !== undefined;
-  const propertyCategories = buildInspectorSections(
-    showStyle ? [...inspectorProperties, STYLE_PROPERTY] : inspectorProperties,
-    propertiesView.query,
-  );
+  const searchableProperties = showStyle
+    ? [...inspectorProperties, STYLE_PROPERTY]
+    : inspectorProperties;
+  const propertyCategories = buildInspectorSections(searchableProperties, propertiesView.query);
+  const searchingEvents = activeInspectorTab === 'events';
+  const query = searchingEvents ? eventsView.query : propertiesView.query;
+  const matches =
+    !eventsEnabled || !query.trim()
+      ? []
+      : searchingEvents
+        ? buildInspectorSections(searchableProperties, query).flatMap(({ groups }) =>
+            groups.flatMap(({ items }) => items),
+          )
+        : events.filter((event) => matchesEvent(query, event));
+  const firstMatch = matches[0];
+  const relatedType = searchingEvents
+    ? matches.length === 1
+      ? 'property in Visual'
+      : 'properties in Visual'
+    : matches.length === 1
+      ? 'event in Interaction'
+      : 'events in Interaction';
+  const related = firstMatch && {
+    label: `${matches.length} ${relatedType} · ${firstMatch.label ?? firstMatch.name}`,
+    open: () => reveal(searchingEvents ? 'properties' : 'events', query),
+  };
   const openingLayout = pageLayoutTarget != null && pageLayoutTarget === primaryComponent?.id;
   // Automatically laid out roots can expose configuration instead of a container mode.
   const layoutField = openingLayout
@@ -1744,46 +1833,44 @@ export function ObjectInspector({
               id={propertiesPanelId}
               tabId={propertiesTabId}
               view={propertiesView}
+              related={related}
               hasDescriptions={showStyle || inspectorProperties.some((item) => item.description)}
               sections={propertyCategories.map((category) => ({
                 name: category.name,
                 count: category.groups.reduce((sum, group) => sum + group.items.length, 0),
-                content: category.groups.map((group) => (
-                  <div className="wr-inspector-property-group" key={group.name}>
-                    {group.name && <div className="wr-inspector-group-title">{group.name}</div>}
-                    <div className="wr-inspector-category-fields">
-                      {group.items.map((property) =>
-                        property === STYLE_PROPERTY ? (
-                          <StyleRow
-                            key="style"
-                            componentName={primaryDefinition?.displayName ?? primaryComponent.type}
-                            styles={compatibleStyles}
-                            value={
-                              selectedStyleIsMultiple ? MULTIPLE_OPTION_VALUE : selectedStyleId
-                            }
-                            onChange={onStyleChange}
-                          />
-                        ) : (
-                          <PropertyRow
-                            key={`${property.source ?? 'props'}:${property.name}`}
-                            property={property}
-                            selection={inspectedSelection}
-                            page={page}
-                            styles={styles}
-                            availableComponents={componentChoices}
-                            availableReusableElements={availableReusableElements}
-                            availableMenus={availableMenus}
-                            graphQLOperations={graphQLOperations}
-                            restGoBaseUrl={restGoEnabled ? restGoBaseUrl : ''}
-                            onChange={onPropertyChange}
-                            onDesignerAction={onDesignerAction}
-                            onIconPickerOpenChange={onIconPickerOpenChange}
-                          />
-                        ),
-                      )}
-                    </div>
-                  </div>
-                )),
+                content: (
+                  <InspectorPropertyGroups
+                    category={category}
+                    view={propertiesView}
+                    openEvent={eventsEnabled ? (name) => reveal('events', name) : undefined}
+                  >
+                    {(property) =>
+                      property === STYLE_PROPERTY ? (
+                        <StyleRow
+                          componentName={primaryDefinition?.displayName ?? primaryComponent.type}
+                          styles={compatibleStyles}
+                          value={selectedStyleIsMultiple ? MULTIPLE_OPTION_VALUE : selectedStyleId}
+                          onChange={onStyleChange}
+                        />
+                      ) : (
+                        <PropertyRow
+                          property={property}
+                          selection={inspectedSelection}
+                          page={page}
+                          styles={styles}
+                          availableComponents={componentChoices}
+                          availableReusableElements={availableReusableElements}
+                          availableMenus={availableMenus}
+                          graphQLOperations={graphQLOperations}
+                          restGoBaseUrl={restGoEnabled ? restGoBaseUrl : ''}
+                          onChange={onPropertyChange}
+                          onDesignerAction={onDesignerAction}
+                          onIconPickerOpenChange={onIconPickerOpenChange}
+                        />
+                      )
+                    }
+                  </InspectorPropertyGroups>
+                ),
               }))}
             />
           ) : (
@@ -1792,6 +1879,7 @@ export function ObjectInspector({
               id={eventsPanelId}
               tabId={eventsTabId}
               view={eventsView}
+              related={related}
               boundCount={boundEvents.size}
               hasDescriptions={events.some((event) => event.description)}
               sections={eventCategories.map((category) => ({

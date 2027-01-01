@@ -56,6 +56,10 @@ export interface ComponentPropertyDefinition {
   readonly category?: string;
   /** Optional subgroup inside an Inspector section. */
   readonly inspectorGroup?: string;
+  /** Show one subgroup at a time in this section, except during a search. */
+  readonly inspectorGroupPicker?: string;
+  /** Guide the user from a configuration choice to related event handlers. */
+  readonly inspectorEventHelp?: { readonly text: string; readonly events: readonly string[] };
   /** Pairs related controls with their labels above the editors. */
   readonly editorLayout?: 'compact';
   /** Edit a string as multiple lines without splitting or trimming its contents. */
@@ -70,7 +74,15 @@ export interface ComponentPropertyDefinition {
     bounds: DefaultComponentBounds,
     value: unknown,
   ) => DefaultComponentBounds | undefined;
+  /** Related property edits committed by the Designer in the same undo step. */
+  readonly propsOnChange?: (
+    props: Readonly<Record<string, unknown>>,
+    value: unknown,
+  ) => Readonly<Record<string, unknown>>;
   readonly options?: readonly string[];
+  /** Human-readable captions and previews keyed by the persisted enum value. */
+  readonly optionLabels?: Readonly<Record<string, string>>;
+  readonly optionSamples?: Readonly<Record<string, 'bar' | 'ring' | 'disc'>>;
   /** Restricts a component reference to compatible types in its document. */
   readonly componentTypes?: readonly string[];
   /** Chooses a saved data operation by stable ID from a configured client. */
@@ -286,6 +298,8 @@ export interface ComponentDefinition {
   /** Default values materialized into ComponentNode.props. */
   readonly defaults: Readonly<Record<string, unknown>>;
   readonly properties: readonly ComponentPropertyDefinition[];
+  /** Saved editor metadata excluded from the Inspector and the visual runtime model. */
+  readonly designerProperties?: readonly ComponentPropertyDefinition[];
   readonly events: readonly ComponentEventDefinition[];
   /** Interactions that exist only in a particular component context. */
   readonly contextualEvents?: readonly ComponentEventDefinition[];

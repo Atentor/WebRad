@@ -184,6 +184,12 @@ Each style keeps its existing identity and the states Base, Hover, Focus,
 Active and Disabled. **Edit values > Shared** edits the common values.
 **Light overrides** and **Dark overrides** store only theme-specific changes,
 such as a different shadow. Clearing an override restores the Shared value.
+Choosing an override initially previews that theme. Switch the Preview selector
+to compare the other theme while editing. The notice names both themes and
+**View Light** or **View Dark** restores the edited theme. Enable **Follow
+edits** to keep Preview on the selected override while editing. Shared values
+can always be previewed in either theme. Switching layers or preview themes
+keeps the current property search within the same style and interaction state.
 The compiler merges each theme before generating its state utilities; a
 theme-specific solid background replaces an inherited gradient. Duplicating a
 style includes its theme overrides and creates an independent identity.

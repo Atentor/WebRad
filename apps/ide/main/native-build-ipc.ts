@@ -23,6 +23,7 @@ import {
   type WebRadProject,
 } from '@webrad/project-model';
 import type { NativeBuildProgress, NativeBuildResponse } from '../shared/native-build-contracts';
+import { applicationOutputFolder } from '../shared/application-output';
 import { DeployDirectoryGrants } from './deploy-grants';
 import { mergeWebBuildOutput, resolveDeploymentDirectory, writeDeployment } from './deploy-files';
 import { saveProjectFiles } from './project-files';
@@ -264,20 +265,8 @@ export function registerNativeBuildIpc(options: NativeBuildIpcOptions): void {
       check();
       if (destination === null) throw new Error('An output folder is required.');
       configuredOutputDirectory = destination;
-      const folderName = Array.from(project.name, (character) =>
-        character.charCodeAt(0) < 32 ? '_' : character,
-      )
-        .join('')
-        .replace(/[<>:"/\\|?*]/gu, '_')
-        .replace(/[. ]+$/u, '')
-        .trim();
-      if (
-        !folderName ||
-        folderName === '.' ||
-        folderName === '..' ||
-        /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(folderName)
-      )
-        throw new Error('The project name cannot be used as an output folder.');
+      const folderName = applicationOutputFolder(project.name);
+      if (!folderName) throw new Error('The project name cannot be used as an output folder.');
       const finalOutput = await resolveDeploymentDirectory(
         root,
         path.join(destination, folderName),

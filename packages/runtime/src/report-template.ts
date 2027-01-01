@@ -1,3 +1,5 @@
+import { isWebEditMaskPattern } from './edit-mask.js';
+
 /** Browser-safe, versioned report document. Geometry is expressed in millimetres. */
 export type WebReportParameterType = 'string' | 'number' | 'boolean' | 'date';
 export type WebReportParameterValue = string | number | boolean | null;
@@ -27,14 +29,35 @@ export interface WebReportElementBase {
   /** Zero-based owning column when placed directly in a Repeater Header or Footer. */
   readonly column?: number;
 }
-export interface WebReportTextElement extends WebReportElementBase {
-  readonly type: 'text';
+export interface WebReportLabelFormat {
+  readonly kind:
+    'currency' | 'number' | 'percent' | 'date' | 'cpf' | 'cnpj' | 'cep' | 'phone' | 'custom';
+  readonly locale?: string;
+  readonly currency?: string;
+  readonly decimals?: number;
+  readonly grouping?: boolean;
+  /** Date tokens or a character mask, depending on the selected kind. */
+  readonly pattern?: string;
+}
+export interface WebReportTextBase extends WebReportElementBase {
   readonly value: WebReportValueSource;
+  /** Applied after resolving a binding and before wrapping or measuring text. */
+  readonly format?: WebReportLabelFormat;
   /** PDF point size (1/72 inch). */
   readonly fontSize: number;
   readonly color: string;
   readonly bold: boolean;
   readonly align: 'left' | 'center' | 'right';
+}
+/** Label retains the original discriminator for existing templates and application code. */
+export interface WebReportTextElement extends WebReportTextBase {
+  readonly type: 'text';
+}
+export type WebReportLabelElement = WebReportTextElement;
+export interface WebReportMemoElement extends WebReportTextBase {
+  readonly type: 'memo';
+  /** Use the authored height as the minimum and grow to fit wrapped text. */
+  readonly autoGrow: boolean;
 }
 export interface WebReportImageElement extends WebReportElementBase {
   readonly type: 'image';
@@ -43,20 +66,58 @@ export interface WebReportImageElement extends WebReportElementBase {
 }
 export interface WebReportLineElement extends WebReportElementBase {
   readonly type: 'line';
+  readonly orientation?: 'horizontal' | 'vertical';
   readonly color: string;
   /** PDF point size. */
   readonly strokeWidth: number;
 }
+export const reportBarcodeFormats = {
+  code128: 'Code 128',
+  code39: 'Code 39',
+  code93: 'Code 93',
+  ean13: 'EAN-13',
+  ean8: 'EAN-8',
+  upca: 'UPC-A',
+  upce: 'UPC-E',
+  interleaved2of5: 'Interleaved 2 of 5',
+  itf14: 'ITF-14',
+  'gs1-128': 'GS1-128',
+  qrcode: 'QR Code',
+  datamatrix: 'Data Matrix',
+  gs1datamatrix: 'GS1 DataMatrix',
+  pdf417: 'PDF417',
+  azteccode: 'Aztec',
+} as const;
+export type WebReportBarcodeFormat = keyof typeof reportBarcodeFormats;
+export interface WebReportBarcodeElement extends WebReportElementBase {
+  readonly type: 'barcode';
+  readonly value: WebReportValueSource;
+  readonly format: WebReportBarcodeFormat;
+  readonly color: string;
+  readonly padding: number;
+  readonly showText: boolean;
+  readonly textSize: number;
+  readonly barHeight: number;
+  readonly errorCorrection: 'L' | 'M' | 'Q' | 'H';
+}
 export type WebReportLeafElement =
-  WebReportTextElement | WebReportImageElement | WebReportLineElement;
+  | WebReportTextElement
+  | WebReportMemoElement
+  | WebReportImageElement
+  | WebReportLineElement
+  | WebReportBarcodeElement;
 export interface WebReportRepeaterSection {
   readonly height: number;
   readonly elements: readonly WebReportElement[];
   readonly columns?: number;
   readonly columnGap?: number;
+  /** Omit to inherit the repeater background, or use null for transparency. */
+  readonly backgroundColor?: string | null;
 }
 export interface WebReportRepeaterAppearance {
   readonly backgroundColor: string | null;
+  /** Optional fill for every second physical row, counted across pages. */
+  readonly alternateBackgroundColor?: string | null;
   readonly borderColor: string;
   /** Millimetres, matching the editor's geometry. */
   readonly borderWidth: number;
@@ -72,6 +133,10 @@ export interface WebReportRepeaterLayout {
   readonly rows: number;
   readonly columnGap: number;
   readonly fill: 'rows' | 'columns';
+  /** Adapt child positions and widths when the designer changes the available width. */
+  readonly responsive?: boolean;
+  /** Repeat a top-level repeater's Header on continuation pages. */
+  readonly repeatHeader?: boolean;
 }
 export interface WebReportGroupAppearance {
   readonly backgroundColor: string | null;
@@ -94,8 +159,9 @@ export interface WebReportRepeaterElement extends WebReportElementBase {
     readonly apiClientId: string;
     readonly operationId: string;
     readonly listPath: string;
-    /** Nested repeaters can read a list relative to the enclosing record. */
-    readonly scope?: 'api' | 'row';
+    /** Fixed rows expose their one-based number as the row value at pointer "". */
+    readonly scope?: 'api' | 'row' | 'fixed';
+    readonly count?: number;
   };
   /** Space in millimetres between complete records. */
   readonly gap: number;
@@ -308,6 +374,56 @@ function color(value: unknown, path: string): string {
   if (!/^#[\da-f]{6}$/iu.test(result)) return fail(path, 'expected #RRGGBB.');
   return result;
 }
+function flag(value: unknown, path: string): boolean {
+  if (typeof value !== 'boolean') return fail(path, 'expected a boolean.');
+  return value;
+}
+function fillColor(value: unknown, path: string): string | null {
+  return value === null ? null : color(value, path);
+}
+
+function labelFormat(value: unknown): WebReportLabelFormat {
+  const item = record(value, 'element.format');
+  const kind = choice(
+    item.kind,
+    ['currency', 'number', 'percent', 'date', 'cpf', 'cnpj', 'cep', 'phone', 'custom'],
+    'format.kind',
+  );
+  const locale = item.locale === undefined ? undefined : text(item.locale, 'format.locale').trim();
+  if (locale !== undefined) {
+    try {
+      if (!Intl.NumberFormat.supportedLocalesOf(locale).length) throw new RangeError();
+    } catch {
+      return fail('format.locale', 'use a supported locale such as pt-BR or en-US.');
+    }
+  }
+  const currency =
+    item.currency === undefined
+      ? undefined
+      : text(item.currency, 'format.currency').trim().toUpperCase();
+  if (currency !== undefined && !/^[A-Z]{3}$/u.test(currency))
+    return fail('format.currency', 'use a three-letter currency code, such as BRL.');
+  const decimals =
+    item.decimals === undefined ? undefined : number(item.decimals, 'format.decimals', 0, 12);
+  if (decimals !== undefined && !Number.isInteger(decimals))
+    return fail('format.decimals', 'use a whole number of decimal places.');
+  if (item.grouping !== undefined && typeof item.grouping !== 'boolean')
+    return fail('format.grouping', 'expected a boolean.');
+  const pattern =
+    item.pattern === undefined ? undefined : text(item.pattern, 'format.pattern', true);
+  if (pattern !== undefined && pattern.length > 1024)
+    return fail('format.pattern', 'use at most 1024 characters.');
+  if (kind === 'custom' && (!pattern || !isWebEditMaskPattern(pattern)))
+    return fail('format.pattern', 'enter a valid character mask, such as AA-####.');
+  return {
+    kind,
+    ...(locale === undefined ? {} : { locale }),
+    ...(currency === undefined ? {} : { currency }),
+    ...(decimals === undefined ? {} : { decimals }),
+    ...(item.grouping === undefined ? {} : { grouping: item.grouping }),
+    ...(pattern === undefined ? {} : { pattern }),
+  };
+}
 
 /** Checks both authored defaults and programmatically supplied values. Dates use ISO text. */
 export function validateReportParameterValue(
@@ -379,7 +495,8 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
     ids.add(result);
     return result;
   };
-  const binding = (value: unknown, inRow: boolean): WebReportValueSource => {
+  type RowContext = false | 'record' | 'fixed';
+  const binding = (value: unknown, inRow: RowContext): WebReportValueSource => {
     const item = record(value, 'element.value');
     switch (item.kind) {
       case 'static':
@@ -399,6 +516,8 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
         };
       case 'row': {
         if (!inRow) return fail('value.kind', 'row fields require a repeater.');
+        if (inRow === 'fixed' && item.path !== '')
+          return fail('value.path', 'fixed records expose only Record number at the empty path.');
         return { kind: 'row', path: pointer(item.path, 'value.path') };
       }
       case 'system':
@@ -412,7 +531,7 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
   };
   const element = (
     value: unknown,
-    inRow: boolean,
+    inRow: RowContext,
     parentWidth: number,
     parentHeight: number,
     kind: WebReportBandKind,
@@ -440,18 +559,48 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
     if (base.x + base.width > parentWidth + 0.001 || base.y + base.height > parentHeight + 0.001)
       return fail(`element.${base.name}`, 'geometry exceeds its band or row.');
     switch (item.type) {
+      case 'memo':
       case 'text': {
         if (typeof item.bold !== 'boolean') return fail('element.bold', 'expected a boolean.');
-        return {
+        const textBase: WebReportTextBase = {
           ...base,
-          type: 'text',
           value: binding(item.value, inRow),
+          ...(item.format === undefined ? {} : { format: labelFormat(item.format) }),
           fontSize: number(item.fontSize, 'element.fontSize', 4, 144),
           color: color(item.color, 'element.color'),
           bold: item.bold,
           align: choice(item.align, ['left', 'center', 'right'], 'element.align'),
         };
+        if (item.type === 'memo') {
+          if (item.autoGrow !== undefined && typeof item.autoGrow !== 'boolean')
+            return fail('memo.autoGrow', 'expected a boolean.');
+          return { ...textBase, type: 'memo', autoGrow: item.autoGrow ?? true };
+        }
+        return { ...textBase, type: 'text' };
       }
+      case 'barcode':
+        if (typeof item.showText !== 'boolean')
+          return fail('barcode.showText', 'expected a boolean.');
+        return {
+          ...base,
+          type: 'barcode',
+          value: binding(item.value, inRow),
+          format: choice(
+            item.format,
+            Object.keys(reportBarcodeFormats) as WebReportBarcodeFormat[],
+            'barcode.format',
+          ),
+          color: color(item.color, 'barcode.color'),
+          padding: number(item.padding, 'barcode.padding', 0, 50),
+          showText: item.showText,
+          textSize: number(item.textSize, 'barcode.textSize', 4, 36),
+          barHeight: number(item.barHeight, 'barcode.barHeight', 1, 100),
+          errorCorrection: choice(
+            item.errorCorrection,
+            ['L', 'M', 'Q', 'H'],
+            'barcode.errorCorrection',
+          ),
+        };
       case 'image':
         return {
           ...base,
@@ -463,6 +612,15 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
         return {
           ...base,
           type: 'line',
+          ...(item.orientation === undefined
+            ? {}
+            : {
+                orientation: choice(
+                  item.orientation,
+                  ['horizontal', 'vertical'] as const,
+                  'element.orientation',
+                ),
+              }),
           color: color(item.color, 'element.color'),
           strokeWidth: number(item.strokeWidth, 'element.strokeWidth', 0.1, 20),
         };
@@ -500,9 +658,20 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
           return fail('element.type', 'page headers and footers cannot contain repeaters.');
         const data = record(item.source, 'repeater.source');
         const scope =
-          data.scope === undefined ? undefined : choice(data.scope, ['api', 'row'], 'source.scope');
+          data.scope === undefined
+            ? undefined
+            : choice(data.scope, ['api', 'row', 'fixed'], 'source.scope');
         if (scope === 'row' && !inRow)
           return fail('source.scope', 'a parent row source requires an enclosing record.');
+        if (scope === 'row' && inRow === 'fixed')
+          return fail(
+            'source.scope',
+            'fixed records have no parent list. Choose API response or Fixed count.',
+          );
+        const count =
+          scope === 'fixed' ? number(data.count, 'source.count', 1, 100_000) : undefined;
+        if (count !== undefined && !Number.isInteger(count))
+          return fail('source.count', 'fixed rows require a whole number.');
         const layoutSource =
           item.layout === undefined ? undefined : record(item.layout, 'repeater.layout');
         const layout: WebReportRepeaterLayout | undefined =
@@ -513,6 +682,12 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
                 rows: number(layoutSource.rows, 'layout.rows', 0, 100_000),
                 columnGap: number(layoutSource.columnGap, 'layout.columnGap', 0, 100),
                 fill: choice(layoutSource.fill, ['rows', 'columns'], 'layout.fill'),
+                ...(layoutSource.responsive === undefined
+                  ? {}
+                  : { responsive: flag(layoutSource.responsive, 'layout.responsive') }),
+                ...(layoutSource.repeatHeader === undefined
+                  ? {}
+                  : { repeatHeader: flag(layoutSource.repeatHeader, 'layout.repeatHeader') }),
               };
         if (
           layout !== undefined &&
@@ -522,7 +697,7 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
         const columnWidth =
           (base.width - ((layout?.columns ?? 1) - 1) * (layout?.columnGap ?? 0)) /
           (layout?.columns ?? 1);
-        if (columnWidth < 0.1)
+        if (columnWidth < 0.1 - 1e-10)
           return fail('layout.columnGap', 'columns must have at least 0.1 mm of content width.');
         const section = (value: unknown, name: string): WebReportRepeaterSection | undefined => {
           if (value === undefined) return undefined;
@@ -537,12 +712,15 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
               ? 0
               : number(source.columnGap, `${name}.columnGap`, 0, 100);
           const width = (base.width - (columns - 1) * columnGap) / columns;
-          if (width < 0.1)
+          if (width < 0.1 - 1e-10)
             return fail(`${name}.columnGap`, 'columns must have at least 0.1 mm of content width.');
           return {
             height,
             ...(source.columns === undefined ? {} : { columns }),
             ...(source.columnGap === undefined ? {} : { columnGap }),
+            ...(source.backgroundColor === undefined
+              ? {}
+              : { backgroundColor: fillColor(source.backgroundColor, `${name}.backgroundColor`) }),
             elements: list(source.elements, `${name}.elements`, 500).map((child) =>
               element(child, inRow, width, height, kind, depth + 1, columns),
             ),
@@ -562,18 +740,19 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
           item.appearance === undefined
             ? undefined
             : record(item.appearance, 'repeater.appearance');
-        const flag = (value: unknown, name: string): boolean => {
-          if (typeof value !== 'boolean') return fail(name, 'expected a boolean.');
-          return value;
-        };
         const appearance: WebReportRepeaterAppearance | undefined =
           paint === undefined
             ? undefined
             : {
-                backgroundColor:
-                  paint.backgroundColor === null
-                    ? null
-                    : color(paint.backgroundColor, 'appearance.backgroundColor'),
+                backgroundColor: fillColor(paint.backgroundColor, 'appearance.backgroundColor'),
+                ...(paint.alternateBackgroundColor === undefined
+                  ? {}
+                  : {
+                      alternateBackgroundColor: fillColor(
+                        paint.alternateBackgroundColor,
+                        'appearance.alternateBackgroundColor',
+                      ),
+                    }),
                 borderColor: color(paint.borderColor, 'appearance.borderColor'),
                 borderWidth: number(paint.borderWidth, 'appearance.borderWidth', 0, 10),
                 borderStyle: choice(
@@ -589,15 +768,25 @@ export function parseReportTemplate(value: unknown): WebReportTemplate {
         return {
           ...base,
           type: 'repeater',
-          source: {
-            apiClientId: text(data.apiClientId, 'source.apiClientId', true),
-            operationId: text(data.operationId, 'source.operationId', true),
-            listPath: pointer(data.listPath, 'source.listPath'),
-            ...(scope === undefined ? {} : { scope }),
-          },
+          source:
+            count !== undefined
+              ? { scope: 'fixed', count, apiClientId: '', operationId: '', listPath: '' }
+              : {
+                  apiClientId: text(data.apiClientId, 'source.apiClientId', true),
+                  operationId: text(data.operationId, 'source.operationId', true),
+                  listPath: pointer(data.listPath, 'source.listPath'),
+                  ...(scope === undefined ? {} : { scope }),
+                },
           gap: number(item.gap, 'repeater.gap', 0, 100),
           children: list(item.children, 'repeater.children', 500).map((child) =>
-            element(child, true, columnWidth, base.height, kind, depth + 1),
+            element(
+              child,
+              scope === 'fixed' ? 'fixed' : 'record',
+              columnWidth,
+              base.height,
+              kind,
+              depth + 1,
+            ),
           ),
           ...(header === undefined ? {} : { header }),
           ...(footer === undefined ? {} : { footer }),

@@ -55,7 +55,7 @@ import {
   saveProjectFiles,
 } from './project-files';
 import { publishPreviewHtml } from './preview-server';
-import { closeRunPreview, preparePreview } from './preview-run';
+import { closeRunPreview, navigatePreview, preparePreview } from './preview-run';
 import { previewPartition } from './preview-surface';
 import type { PreviewRestGoSessionOptions } from './preview-restgo-session';
 import { LastProjectStore } from './last-project';
@@ -112,8 +112,17 @@ const readFileSchema = z
   .strict();
 
 const writeFileSchema = readFileSchema.extend({ content: z.string() }).strict();
+const previewTargetSchema = z
+  .object({
+    pageId: z.string().min(1).max(256),
+    params: z.record(z.string().min(1).max(100), z.string().max(8192)),
+  })
+  .strict();
 const buildRequestSchema = saveProjectSchema
-  .extend({ outputDirectory: z.string().min(1).optional() })
+  .extend({
+    outputDirectory: z.string().min(1).optional(),
+    previewTarget: previewTargetSchema.optional(),
+  })
   .strict();
 const deployRequestSchema = saveProjectSchema
   .extend({ requestId: z.string().min(1).max(128) })
@@ -374,7 +383,7 @@ async function buildHandler(
       });
       try {
         requireGrantedRoot(event, request.rootPath);
-        preparePreview(ownerId, previewUrl, partition);
+        previewUrl = preparePreview(ownerId, previewUrl, partition, project, request.previewTarget);
       } catch (error) {
         closeRunPreview(ownerId);
         throw error;
@@ -851,6 +860,13 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
   ipcMain.handle('webrad:build:run', (event, input) =>
     buildHandler(event, input, options.compilationLog, options.userDataPath),
   );
+  ipcMain.handle('webrad:build:navigate-preview', (event, ...input: unknown[]) => {
+    requireTrustedSender(event);
+    const [sessionId, target] = z
+      .tuple([z.string().uuid(), previewTargetSchema.nullable()])
+      .parse(input);
+    return navigatePreview(event.sender.id, sessionId, target);
+  });
   ipcMain.handle('webrad:deploy:choose-directory', async (event, ...input: unknown[]) => {
     if (input.length !== 1)
       throw new Error('Choosing a deploy folder requires exactly one project root.');

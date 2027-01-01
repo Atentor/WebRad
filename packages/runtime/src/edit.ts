@@ -209,7 +209,8 @@ export class WebEdit extends WebComponent<HTMLElement> {
   }
   public set value(value: string) {
     this.#input.value =
-      this.#active?.format(value, this.#maskCase, false, this.#maxLength).text ?? this.#limit(value);
+      this.#active?.format(value, this.#maskCase, false, this.#maxLength).text ??
+      this.#limit(value);
   }
 
   /** Accepted characters without mask literals. Assign this when input is known to be raw. */
@@ -428,7 +429,9 @@ export function configureWebEdit(
 ): void {
   component.maskEnabled = false;
   component.maxLength =
-    typeof props.maxLength === 'number' && Number.isSafeInteger(props.maxLength) && props.maxLength > 0
+    typeof props.maxLength === 'number' &&
+    Number.isSafeInteger(props.maxLength) &&
+    props.maxLength > 0
       ? props.maxLength
       : 0;
   component.maskTokens = isWebEditMaskTokens(props.maskTokens) ? props.maskTokens : {};

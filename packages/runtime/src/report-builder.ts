@@ -293,7 +293,7 @@ export class WebReportBuilder<
       if (element.type === 'group') {
         for (const child of element.children) visit(child);
       } else if (element.type === 'repeater') {
-        if (element.source.scope !== 'row')
+        if ((element.source.scope ?? 'api') === 'api')
           requireOperation(element.source.apiClientId, element.source.operationId);
         for (const child of [
           ...(element.header?.elements ?? []),

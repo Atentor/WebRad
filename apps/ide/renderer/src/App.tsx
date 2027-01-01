@@ -45,6 +45,7 @@ import {
   SelectionManager,
   SendToBackCommand,
   normalizeTopLevelIds,
+  planPaletteInsertion,
   projectInsertionBounds,
 } from '@webrad/designer';
 import {
@@ -80,7 +81,6 @@ import {
   type DataGridConfiguration,
   type ComboBoxConfiguration,
   type PageTabsConfiguration,
-  parseApiClientConfiguration,
   type ChartsConfiguration,
   type RepeatingGroupConfiguration,
   type CurrentRowBinding,
@@ -93,6 +93,7 @@ import {
   normalizeDataGridConfiguration,
   ComboBoxConfigurationSchema,
   type PageModel,
+  type WebRadProject,
   type PageParameterDefinition,
   type ProjectSettings,
   type ProjectGraphQLOperation,
@@ -142,8 +143,10 @@ import {
   DataGridConfigurationDialog,
   type DataGridResponseSchemaUpdate,
 } from './components/DataGridConfigurationDialog';
+import { dataGridClientCommands, withGridResponseSchemas } from './data-grid-clients';
 import { DeleteComponentsDialog } from './components/DeleteComponentsDialog';
 import { DesignerSurface } from './components/DesignerSurface';
+import { DesignerViewControls, type DesignerMetrics } from './components/DesignerViewControls';
 import { MenuConfigurationDialog } from './components/MenuConfigurationDialog';
 import { NonvisualComponents } from './components/NonvisualComponents';
 import { LoginConfigurationDialog } from './components/LoginConfigurationDialog';
@@ -159,7 +162,10 @@ import { RepeatingGroupConfigurationDialog } from './components/RepeatingGroupCo
 import { ReportBuilderDialog } from './components/ReportBuilderDialog';
 import type { WebReportTemplate } from '@webrad/runtime/report-template';
 import { CurrentRowBindingsDialog } from './components/CurrentRowBindingsDialog';
-import { designerInsertionBounds } from './components/designer-insertion-bounds';
+import {
+  designerInsertionBounds,
+  designerInsertionSiblings,
+} from './components/designer-insertion-bounds';
 import {
   currentRowGroup,
   repeatingGroupSource,
@@ -172,6 +178,8 @@ import { WindowTitleBar } from './components/WindowTitleBar';
 import { NewProjectDialog } from './components/NewProjectDialog';
 import { ObjectInspector, type InspectorTarget } from './components/ObjectInspector';
 import { PreviewWorkspace } from './components/PreviewWorkspace';
+import { PreviewPageDialog } from './components/PreviewPageDialog';
+import type { PreviewTarget } from '../../shared/preview-target';
 import { ProjectExplorer } from './components/ProjectExplorer';
 import { normalizeHistoryDocument } from './state/project-history';
 import { ProjectSettingsDialog } from './components/ProjectSettingsDialog';
@@ -294,6 +302,21 @@ function graphQLBinding(component: ComponentNode):
   return undefined;
 }
 
+function clientOperationUsers(components: readonly ComponentNode[], clientId: string) {
+  const users = new Map<string, string[]>();
+  for (const component of components) {
+    const binding = graphQLBinding(component);
+    if (binding?.clientId !== clientId) continue;
+    for (const id of new Set(binding.operationIds)) {
+      if (id === null) continue;
+      const names = users.get(id) ?? [];
+      names.push(component.name);
+      users.set(id, names);
+    }
+  }
+  return users;
+}
+
 export function App({
   initialFonts = defaultFonts,
 }: {
@@ -342,9 +365,17 @@ export function App({
   const [selectedPaletteType, setSelectedPaletteType] = useState<string | null>(null);
   const cancelPaletteInsertion = useCallback(() => setSelectedPaletteType(null), []);
   const [styleComponentType, setStyleComponentType] = useState('WebPage');
-  const [zoom, setZoom] = useState(100);
+  const [canvasZoom, setCanvasZoom] = useState<number | 'fit'>(100);
+  const zoom = canvasZoom === 'fit' ? 100 : canvasZoom;
+  const [designerMetrics, setDesignerMetrics] = useState<DesignerMetrics>();
+  const [placementWarning, setPlacementWarning] = useState<{
+    id: string;
+    revision: number;
+    message: string;
+  }>();
   const [viewportName, setViewportName] = useState<DesignerViewportName>('desktop');
   const [sidebarMode, setSidebarMode] = useState<DesignerSidebarMode>('builder');
+  const previousSidebar = useRef<DesignerSidebarMode>('builder');
   const [treeRevealSelection, setTreeRevealSelection] = useState(0);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [projectPreviewTheme, setProjectPreviewTheme] = useState<ResolvedThemeMode>('light');
@@ -353,6 +384,7 @@ export function App({
   const [monacoMarkers, setMonacoMarkers] = useState<readonly MonacoMarkerLike[]>([]);
   const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('output');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewProject, setPreviewProject] = useState<WebRadProject | null>(null);
   const [previewActive, setPreviewActive] = useState(false);
   const previewActiveRef = useRef(false);
   const previewBuildPendingRef = useRef(false);
@@ -383,6 +415,7 @@ export function App({
     };
   }, []);
   const [newProjectDialogOpen, setNewProjectDialogOpen] = useState(false);
+  const [creationIntent, setCreationIntent] = useState<'new' | 'example' | 'required'>('new');
   const [addDocumentDialogKind, setAddDocumentDialogKind] = useState<AddDocumentKind | null>(null);
   const [menuPlacementTarget, setMenuPlacementTarget] = useState<{
     documentId: string;
@@ -412,9 +445,12 @@ export function App({
     null,
   );
   const [parametersPageId, setParametersPageId] = useState<string | null>(null);
-  const [dataGridConfiguratorComponentId, setDataGridConfiguratorComponentId] = useState<
-    string | null
-  >(null);
+  const [previewPageId, setPreviewPageId] = useState<string | null>(null);
+  const [gridTarget, setGridTarget] = useState<{
+    readonly componentId: string;
+    readonly documentId: string;
+    readonly suspendedChanges?: boolean;
+  } | null>(null);
   const [repeatingGroupConfiguratorComponentId, setRepeatingGroupConfiguratorComponentId] =
     useState<string | null>(null);
   const [reportBuilderComponentId, setReportBuilderComponentId] = useState<string | null>(null);
@@ -526,6 +562,19 @@ export function App({
     activePage && selection.primaryId
       ? (activePage.components.find((component) => component.id === selection.primaryId) ?? null)
       : null;
+  const paletteContainer =
+    primaryComponent && componentRegistry.get(primaryComponent.type)?.canHaveChildren
+      ? primaryComponent
+      : activePage?.components.find(
+          (node) => node.id === (primaryComponent?.parentId ?? activePage.rootComponentId),
+        );
+  const canvasMetrics =
+    activeView === 'design' &&
+    designerMetrics?.pageId === activePage?.id &&
+    designerMetrics?.viewport === viewportName
+      ? designerMetrics
+      : undefined;
+  const canvasScale = canvasMetrics?.scale ?? zoom / 100;
   const apiClientTesterComponent = useMemo(() => {
     if (activePage === null || apiClientTesterComponentId === null) return null;
     return (
@@ -536,28 +585,34 @@ export function App({
     activePage?.components.find(
       ({ id, type }) => id === graphQLClientComponentId && type === 'WebGraphQLClient',
     ) ?? null;
-  const graphQLClientOperationUsers = useMemo(() => {
-    const users = new Map<string, string[]>();
-    if (graphQLClientComponent === null) return users;
-    for (const component of activePage?.components ?? []) {
-      const binding = graphQLBinding(component);
-      if (binding?.clientId !== graphQLClientComponent.id) continue;
-      for (const id of new Set(binding.operationIds)) {
-        if (id === null) continue;
-        const names = users.get(id) ?? [];
-        names.push(component.name);
-        users.set(id, names);
-      }
+  const graphQLClientOperationUsers = useMemo(
+    () =>
+      graphQLClientComponent === null
+        ? new Map<string, string[]>()
+        : clientOperationUsers(activePage?.components ?? [], graphQLClientComponent.id),
+    [activePage?.components, graphQLClientComponent],
+  );
+  const gridDocument = useMemo(
+    () =>
+      gridTarget === null
+        ? undefined
+        : (project?.pages.find(({ id }) => id === gridTarget.documentId) ??
+          project?.reusableElements.find(({ id }) => id === gridTarget.documentId)),
+    [gridTarget, project],
+  );
+  const dataGridConfiguratorComponent = useMemo(
+    () => gridDocument?.components.find(({ id }) => id === gridTarget?.componentId) ?? null,
+    [gridDocument, gridTarget],
+  );
+  const gridSuspended = activePage?.id !== gridDocument?.id;
+  const canLeaveGridDraft = useCallback((): boolean => {
+    if (!gridSuspended || !gridTarget?.suspendedChanges || !dataGridConfiguratorComponent) {
+      return true;
     }
-    return users;
-  }, [activePage?.components, graphQLClientComponent]);
-  const dataGridConfiguratorComponent = useMemo(() => {
-    if (activePage === null || dataGridConfiguratorComponentId === null) return null;
-    return (
-      activePage.components.find((component) => component.id === dataGridConfiguratorComponentId) ??
-      null
+    return window.confirm(
+      `Discard the unfinished changes to ${dataGridConfiguratorComponent.name}?`,
     );
-  }, [activePage, dataGridConfiguratorComponentId]);
+  }, [dataGridConfiguratorComponent, gridSuspended, gridTarget]);
   const loginConfiguratorComponent =
     activePage?.components.find(
       (component) => component.id === loginConfiguratorComponentId && component.type === 'WebLogin',
@@ -696,7 +751,7 @@ export function App({
       setGraphQLClientComponentId(null);
       setMenuConfiguratorComponentId(null);
       setLoginConfiguratorComponentId(null);
-      setDataGridConfiguratorComponentId(null);
+      setGridTarget(null);
       setRepeatingGroupConfiguratorComponentId(null);
       setReportBuilderComponentId(null);
       setCurrentRowBindingsComponentId(null);
@@ -851,7 +906,7 @@ export function App({
   const addComponentAt = useCallback(
     (
       type: string,
-      point: { x: number; y: number },
+      point: { x: number; y: number } | 'palette',
       requestedParentId: string,
       beforeComponentId?: string | null,
       openInDesigner = false,
@@ -867,18 +922,27 @@ export function App({
             ? requestedParent.id
             : activePage.rootComponentId;
         const parent = getComponent(activePage, parentId);
-        const parentBounds = designerInsertionBounds(
-          parent,
-          activePage,
-          document.querySelector<HTMLElement>('.wr-page-surface'),
-          zoom / 100,
-        );
-        const bounds = projectInsertionBounds(
-          appearsOnCanvas ? point : { x: 0, y: 0 },
-          definition.defaultBounds,
-          parentBounds,
-          project?.settings.snapToGrid ? project.settings.gridSize : undefined,
-        );
+        const surface = document.querySelector<HTMLElement>('.wr-page-surface');
+        const parentBounds = designerInsertionBounds(parent, activePage, surface, canvasScale);
+        const grid = project?.settings.snapToGrid ? project.settings.gridSize : undefined;
+        const fixed = parent.layout.container.mode === 'fixed';
+        const placement =
+          point === 'palette' && appearsOnCanvas
+            ? planPaletteInsertion(
+                definition.defaultBounds,
+                parentBounds,
+                fixed ? designerInsertionSiblings(parent, activePage, surface, canvasScale) : [],
+                grid,
+              )
+            : undefined;
+        const bounds =
+          placement?.bounds ??
+          projectInsertionBounds(
+            appearsOnCanvas && point !== 'palette' ? point : { x: 0, y: 0 },
+            definition.defaultBounds,
+            parentBounds,
+            grid,
+          );
         let createdNode = componentRegistry.createComponent(type, {
           existingNames: activePage.components,
           parentId,
@@ -901,6 +965,16 @@ export function App({
         );
         setSelectedPaletteType(null);
         selectionManager.selectSingle(node.id);
+        if ((fixed || parent.layout.container.mode === 'align-to-parent') && placement?.issue) {
+          setPlacementWarning({
+            id: node.id,
+            revision: projectController.getSnapshot().revision,
+            message:
+              placement.issue === 'oversize'
+                ? `${node.name} exceeds ${parent.name}. Resize the component or its container.`
+                : `${node.name} overlaps another item. Move it or enlarge ${parent.name}.`,
+          });
+        }
         if (openInDesigner) setActiveView('design');
         if (!appearsOnCanvas && !openInDesigner) {
           setSidebarMode('nonvisual');
@@ -923,7 +997,7 @@ export function App({
       projectController,
       reportError,
       selectionManager,
-      zoom,
+      canvasScale,
     ],
   );
 
@@ -948,7 +1022,7 @@ export function App({
           parent,
           activePage,
           document.querySelector<HTMLElement>('.wr-page-surface'),
-          zoom / 100,
+          canvasScale,
         );
         const bounds = projectInsertionBounds(
           point,
@@ -993,7 +1067,7 @@ export function App({
       project,
       reportError,
       selectionManager,
-      zoom,
+      canvasScale,
     ],
   );
 
@@ -1084,7 +1158,7 @@ export function App({
               parent,
               activePage,
               document.querySelector<HTMLElement>('.wr-page-surface'),
-              zoom / 100,
+              canvasScale,
             ),
           )
         : node.bounds;
@@ -1548,7 +1622,9 @@ export function App({
           })?.id ?? component.id,
         );
       } else if (action === 'data-grid-configurator') {
-        setDataGridConfiguratorComponentId(component.id);
+        if (activePage && canLeaveGridDraft()) {
+          setGridTarget({ documentId: activePage.id, componentId: component.id });
+        }
       } else if (action === 'login-configurator') {
         setLoginConfiguratorComponentId(component.id);
       } else if (action === 'repeating-group-configurator') {
@@ -1569,7 +1645,14 @@ export function App({
         setComboBoxConfiguratorComponentId(component.id);
       }
     },
-    [selectionManager, activePage, project?.reusableElements, project?.menus, openPage],
+    [
+      selectionManager,
+      activePage,
+      project?.reusableElements,
+      project?.menus,
+      openPage,
+      canLeaveGridDraft,
+    ],
   );
 
   const activateComponent = useCallback(
@@ -1609,10 +1692,18 @@ export function App({
     (baseUrl: string, configuration: ApiClientConfiguration): void => {
       if (!activePage || apiClientTesterComponent === null) return;
       try {
-        const next = designerController.executeMany(activePage, 'Configure API Client', [
-          new ChangePropertyCommand(apiClientTesterComponent.id, 'baseUrl', baseUrl),
-          new ChangePropertyCommand(apiClientTesterComponent.id, 'apiClientConfig', configuration),
-        ]);
+        const next = designerController.executeMany(
+          activePage,
+          'Configure API Client',
+          dataGridClientCommands(
+            activePage,
+            {
+              ...apiClientTesterComponent,
+              props: { ...apiClientTesterComponent.props, baseUrl, apiClientConfig: configuration },
+            },
+            project?.settings.restGo.baseUrl ?? '',
+          ),
+        );
         updateActivePage(next);
         setApiClientTesterComponentId(null);
         addOutput('DESIGNER', `Configured API Client ${apiClientTesterComponent.name}.`);
@@ -1624,6 +1715,7 @@ export function App({
       activePage,
       addOutput,
       apiClientTesterComponent,
+      project,
       designerController,
       reportError,
       updateActivePage,
@@ -1634,38 +1726,26 @@ export function App({
     (
       configuration: DataGridConfiguration,
       responseSchemas: readonly DataGridResponseSchemaUpdate[] = [],
+      clientDrafts: readonly ComponentNode[] = [],
     ): void => {
-      if (!activePage || dataGridConfiguratorComponent === null) return;
+      if (!activePage || dataGridConfiguratorComponent === null || gridSuspended) return;
       try {
-        // Fields fetched while configuring become the saved response contract of the API Client.
-        const schemaCommands = [
-          ...new Set(responseSchemas.map((update) => update.clientId)),
-        ].flatMap((clientId) => {
-          const client = activePage.components.find((candidate) => candidate.id === clientId);
-          if (client === undefined) return [];
-          const apiConfiguration = parseApiClientConfiguration(client.props.apiClientConfig);
-          const updated = {
-            ...apiConfiguration,
-            operations: apiConfiguration.operations.map((operation) => {
-              const update = responseSchemas.find(
-                (candidate) =>
-                  candidate.clientId === clientId && candidate.operationId === operation.id,
-              );
-              return update === undefined
-                ? operation
-                : { ...operation, responseSchema: update.responseSchema };
-            }),
-          };
-          return [
-            new ChangePropertyCommand(
-              clientId,
-              'apiClientConfig',
-              parseApiClientConfiguration(updated),
-            ),
-          ];
+        const clientIds = new Set([
+          ...clientDrafts.map(({ id }) => id),
+          ...responseSchemas.map(({ clientId }) => clientId),
+        ]);
+        const clientCommands = [...clientIds].flatMap((clientId) => {
+          const client =
+            clientDrafts.find(({ id }) => id === clientId) ?? getComponent(activePage, clientId);
+          return dataGridClientCommands(
+            activePage,
+            withGridResponseSchemas(client, responseSchemas),
+            project?.settings.restGo.baseUrl ?? '',
+            dataGridConfiguratorComponent.id,
+          );
         });
         const next = designerController.executeMany(activePage, 'Configure Data Grid', [
-          ...schemaCommands,
+          ...clientCommands,
           new ChangePropertyCommand(
             dataGridConfiguratorComponent.id,
             'dataGridConfig',
@@ -1673,7 +1753,7 @@ export function App({
           ),
         ]);
         updateActivePage(next);
-        setDataGridConfiguratorComponentId(null);
+        setGridTarget(null);
         addOutput('DESIGNER', `Configured Data Grid ${dataGridConfiguratorComponent.name}.`);
       } catch (error) {
         reportError(error, 'DESIGNER');
@@ -1683,6 +1763,8 @@ export function App({
       activePage,
       addOutput,
       dataGridConfiguratorComponent,
+      gridSuspended,
+      project?.settings.restGo.baseUrl,
       designerController,
       reportError,
       updateActivePage,
@@ -1806,7 +1888,7 @@ export function App({
     (configuration: ComboBoxConfiguration | null): void => {
       if (!activePage || comboBoxConfiguratorComponent === null) return;
       try {
-        const next = designerController.executeMany(activePage, 'Configure ComboBox', [
+        const next = designerController.executeMany(activePage, 'Configure Combo Box', [
           new ChangePropertyCommand(
             comboBoxConfiguratorComponent.id,
             'comboBoxConfig',
@@ -1815,7 +1897,7 @@ export function App({
         ]);
         updateActivePage(next);
         setComboBoxConfiguratorComponentId(null);
-        addOutput('DESIGNER', `Configured ComboBox ${comboBoxConfiguratorComponent.name}.`);
+        addOutput('DESIGNER', `Configured Combo Box ${comboBoxConfiguratorComponent.name}.`);
       } catch (error) {
         reportError(error, 'DESIGNER');
       }
@@ -1882,7 +1964,7 @@ export function App({
     (items: readonly string[], values: readonly string[]): void => {
       if (activePage === null || comboBoxConfiguratorComponent === null) return;
       try {
-        const next = designerController.executeMany(activePage, 'Edit ComboBox items', [
+        const next = designerController.executeMany(activePage, 'Edit Combo Box items', [
           new ChangePropertyCommand(comboBoxConfiguratorComponent.id, 'items', [...items]),
           new ChangePropertyCommand(comboBoxConfiguratorComponent.id, 'values', [...values]),
         ]);
@@ -1986,7 +2068,7 @@ export function App({
         );
         if (usesRemovedQuery) {
           throw new Error(
-            `Remove the ComboBox query binding from ${operation.name} before deleting its source query.`,
+            `Remove the Combo Box query binding from ${operation.name} before deleting its source query.`,
           );
         }
       }
@@ -2046,6 +2128,7 @@ export function App({
   );
 
   const prepareToReplaceProject = useCallback(async (): Promise<boolean> => {
+    if (!canLeaveGridDraft()) return false;
     if (!window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true })))
       return false;
     if (
@@ -2061,17 +2144,21 @@ export function App({
       return true;
     }
     return window.confirm('Discard the unsaved changes?');
-  }, [projectController, restGoPendingChanges, openRestGo]);
+  }, [projectController, restGoPendingChanges, openRestGo, canLeaveGridDraft]);
 
-  const openNewProjectDialog = useCallback(async (): Promise<void> => {
-    try {
-      if (!(await prepareToReplaceProject())) return;
-      setNewProjectError(null);
-      setNewProjectDialogOpen(true);
-    } catch (error) {
-      reportError(error, 'PROJECT');
-    }
-  }, [prepareToReplaceProject, reportError]);
+  const openNewProjectDialog = useCallback(
+    async (intent: 'new' | 'example' | 'required' = 'new'): Promise<void> => {
+      try {
+        if (!(await prepareToReplaceProject())) return;
+        setCreationIntent(intent);
+        setNewProjectError(null);
+        setNewProjectDialogOpen(true);
+      } catch (error) {
+        reportError(error, 'PROJECT');
+      }
+    },
+    [prepareToReplaceProject, reportError],
+  );
 
   const submitNewProject = useCallback(
     async (
@@ -2157,7 +2244,11 @@ export function App({
       if (!window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true })))
         return;
       const session = await projectController.save();
-      if (session) addOutput('PROJECT', `Saved ${session.project.name}.`);
+      if (session)
+        addOutput(
+          'PROJECT',
+          `Saved project ${session.project.name} and all edited documents to disk.`,
+        );
     } catch (error) {
       reportError(error, 'PROJECT');
     }
@@ -2188,7 +2279,7 @@ export function App({
       setMonacoMarkers([]);
       setApiClientTesterComponentId(null);
       setGraphQLClientComponentId(null);
-      setDataGridConfiguratorComponentId(null);
+      setGridTarget(null);
       setComboBoxConfiguratorComponentId(null);
       setPageTabsConfiguratorComponentId(null);
       setChartsConfiguratorComponentId(null);
@@ -2580,6 +2671,7 @@ export function App({
     }
   }, [activePage?.id, closeCodexPreview, codexPreview, project?.id, projectState.revision]);
   const modalOpen =
+    previewPageId !== null ||
     updates.state.status === 'installing' ||
     componentDeletion !== null ||
     aboutDialogOpen ||
@@ -2598,7 +2690,7 @@ export function App({
     graphQLClientComponent !== null ||
     menuConfiguratorComponent !== null ||
     loginConfiguratorComponent !== null ||
-    dataGridConfiguratorComponent !== null ||
+    (dataGridConfiguratorComponent !== null && !gridSuspended) ||
     pageTabsConfiguratorComponent !== null ||
     repeatingGroupConfiguratorComponent !== null ||
     reportBuilderComponent !== null ||
@@ -2641,6 +2733,7 @@ export function App({
 
   const stopPreview = useCallback((): void => {
     previewActiveRef.current = false;
+    setPreviewProject(null);
     setPreviewActive(false);
     setPreviewUrl(null);
     const returnFocus = previewReturnFocusRef.current;
@@ -2650,108 +2743,114 @@ export function App({
     });
   }, []);
 
-  const runProject = useCallback(async (): Promise<void> => {
-    if (!window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true })))
-      return;
-    const initial = projectController.getSnapshot();
-    if (!initial.project || !initial.rootPath) return;
-    if (
-      previewActiveRef.current ||
-      previewBuildPendingRef.current ||
-      building ||
-      debugBusy ||
-      deploy.busy ||
-      nativeBuild.busy
-    )
-      return;
-    previewReturnFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    previewActiveRef.current = true;
-    previewBuildPendingRef.current = true;
-    previewSaveContextRef.current = { projectId: initial.project.id, rootPath: initial.rootPath };
-    setPreviewActive(true);
-    setPreviewUrl(null);
-    let requestId = (buildRequestRef.current += 1);
-    setBuilding(true);
-    setBuildDiagnostics([]);
-    addOutput('COMPILER', 'Build started.');
-    try {
-      await debugCommand('stop');
-      if (!previewActiveRef.current) return;
-      await projectController.save();
-      const current = projectController.getSnapshot();
-      if (!current.project || !current.rootPath) throw new Error('The project is no longer open.');
+  const runProject = useCallback(
+    async (previewTarget?: PreviewTarget): Promise<void> => {
+      if (!window.dispatchEvent(new Event('webrad:commit-editor-drafts', { cancelable: true })))
+        return;
+      const initial = projectController.getSnapshot();
+      if (!initial.project || !initial.rootPath) return;
       if (
-        requestId !== buildRequestRef.current ||
-        !previewActiveRef.current ||
-        current.project.id !== initial.project.id ||
-        current.rootPath !== initial.rootPath
+        previewActiveRef.current ||
+        previewBuildPendingRef.current ||
+        building ||
+        debugBusy ||
+        deploy.busy ||
+        nativeBuild.busy
       )
         return;
-      // Accept the saved model before issuing the build, including when its
-      // revision effect has not run yet. Later edits retain normal invalidation.
-      observedProjectRevisionRef.current = current.revision;
-      previewSaveContextRef.current = null;
-      requestId = buildRequestRef.current += 1;
-      const buildRevision = current.revision;
-      const buildRootPath = current.rootPath;
-      const result = await window.webrad.build.run({
-        rootPath: current.rootPath,
-        project: current.project,
-        userSources: { ...current.userSources },
-      });
-      const latest = projectController.getSnapshot();
-      if (
-        requestId !== buildRequestRef.current ||
-        !previewActiveRef.current ||
-        latest.rootPath !== buildRootPath ||
-        latest.revision !== buildRevision
-      ) {
-        if (result.previewUrl) releasePreview(result.previewUrl);
-        addOutput('COMPILER', 'Ignored an outdated build result after the project changed.');
-        return;
-      }
-      setBuildDiagnostics(result.diagnostics);
-      if (result.success && result.previewUrl) {
-        if (!window.webrad.debugger.subscribePreview)
-          throw new Error('Restart WebRAD to load the native Preview.');
-        setPreviewUrl(result.previewUrl);
-        addOutput('COMPILER', `Build completed in ${result.outputDirectory ?? 'dist'}.`);
-      } else {
-        setPreviewUrl(null);
-        if (!result.diagnostics.some((diagnostic) => diagnostic.category === 'error')) {
-          setBuildDiagnostics([
-            ...result.diagnostics,
-            { category: 'error', message: 'The compiler did not produce a runnable preview.' },
-          ]);
+      previewReturnFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      previewActiveRef.current = true;
+      previewBuildPendingRef.current = true;
+      previewSaveContextRef.current = { projectId: initial.project.id, rootPath: initial.rootPath };
+      setPreviewActive(true);
+      setPreviewUrl(null);
+      let requestId = (buildRequestRef.current += 1);
+      setBuilding(true);
+      setBuildDiagnostics([]);
+      addOutput('COMPILER', 'Build started.');
+      try {
+        await debugCommand('stop');
+        if (!previewActiveRef.current) return;
+        await projectController.save();
+        const current = projectController.getSnapshot();
+        if (!current.project || !current.rootPath)
+          throw new Error('The project is no longer open.');
+        if (
+          requestId !== buildRequestRef.current ||
+          !previewActiveRef.current ||
+          current.project.id !== initial.project.id ||
+          current.rootPath !== initial.rootPath
+        )
+          return;
+        // Accept the saved model before issuing the build, including when its
+        // revision effect has not run yet. Later edits retain normal invalidation.
+        observedProjectRevisionRef.current = current.revision;
+        previewSaveContextRef.current = null;
+        requestId = buildRequestRef.current += 1;
+        const buildRevision = current.revision;
+        const buildRootPath = current.rootPath;
+        const result = await window.webrad.build.run({
+          ...(previewTarget && { previewTarget }),
+          rootPath: current.rootPath,
+          project: current.project,
+          userSources: { ...current.userSources },
+        });
+        const latest = projectController.getSnapshot();
+        if (
+          requestId !== buildRequestRef.current ||
+          !previewActiveRef.current ||
+          latest.rootPath !== buildRootPath ||
+          latest.revision !== buildRevision
+        ) {
+          if (result.previewUrl) releasePreview(result.previewUrl);
+          addOutput('COMPILER', 'Ignored an outdated build result after the project changed.');
+          return;
         }
-        setVisiblePanels((currentPanels) => ({ ...currentPanels, output: true }));
-        setBottomPanelTab('problems');
-        addOutput('COMPILER', 'Build failed. See Problems for details.');
+        setBuildDiagnostics(result.diagnostics);
+        if (result.success && result.previewUrl) {
+          if (!window.webrad.debugger.subscribePreview)
+            throw new Error('Restart WebRAD to load the native Preview.');
+          setPreviewProject(current.project);
+          setPreviewUrl(result.previewUrl);
+          addOutput('COMPILER', `Build completed in ${result.outputDirectory ?? 'dist'}.`);
+        } else {
+          setPreviewUrl(null);
+          if (!result.diagnostics.some((diagnostic) => diagnostic.category === 'error')) {
+            setBuildDiagnostics([
+              ...result.diagnostics,
+              { category: 'error', message: 'The compiler did not produce a runnable preview.' },
+            ]);
+          }
+          setVisiblePanels((currentPanels) => ({ ...currentPanels, output: true }));
+          setBottomPanelTab('problems');
+          addOutput('COMPILER', 'Build failed. See Problems for details.');
+        }
+      } catch (error) {
+        if (requestId === buildRequestRef.current && previewActiveRef.current) {
+          setBuildDiagnostics([{ category: 'error', message: asError(error).message }]);
+          setVisiblePanels((current) => ({ ...current, output: true }));
+          setBottomPanelTab('problems');
+          reportError(error, 'COMPILER');
+        }
+      } finally {
+        previewSaveContextRef.current = null;
+        previewBuildPendingRef.current = false;
+        setBuilding(false);
       }
-    } catch (error) {
-      if (requestId === buildRequestRef.current && previewActiveRef.current) {
-        setBuildDiagnostics([{ category: 'error', message: asError(error).message }]);
-        setVisiblePanels((current) => ({ ...current, output: true }));
-        setBottomPanelTab('problems');
-        reportError(error, 'COMPILER');
-      }
-    } finally {
-      previewSaveContextRef.current = null;
-      previewBuildPendingRef.current = false;
-      setBuilding(false);
-    }
-  }, [
-    addOutput,
-    projectController,
-    releasePreview,
-    reportError,
-    building,
-    debugBusy,
-    deploy.busy,
-    nativeBuild.busy,
-    debugCommand,
-  ]);
+    },
+    [
+      addOutput,
+      projectController,
+      releasePreview,
+      reportError,
+      building,
+      debugBusy,
+      deploy.busy,
+      nativeBuild.busy,
+      debugCommand,
+    ],
+  );
 
   const executeCommand = useCallback(
     (command: IdeCommand, target?: 'designer'): void => {
@@ -2806,6 +2905,27 @@ export function App({
             currentRowBindingsComponent !== null)
         )
       ) {
+        return;
+      }
+      if (
+        !project &&
+        (command.startsWith('project.') ||
+          command.startsWith('run.') ||
+          command.startsWith('debug.') ||
+          command.startsWith('code.') ||
+          command.startsWith('search.') ||
+          command.startsWith('file.save') ||
+          [
+            'view.design',
+            'view.code',
+            'view.preview',
+            'view.styles',
+            'view.restGo',
+            'view.debugger',
+            'file.closeProject',
+          ].includes(command))
+      ) {
+        void openNewProjectDialog('required');
         return;
       }
       if (target !== 'designer' && command.startsWith('edit.')) {
@@ -2926,13 +3046,29 @@ export function App({
         case 'view.preview':
           void runProject();
           break;
+        case 'run.page':
+          if (
+            project &&
+            !building &&
+            !debugActive &&
+            !debugBusy &&
+            !deploy.busy &&
+            !nativeBuildBusy
+          ) {
+            const page = project.pages.find((item) => item.id === activePage?.id);
+            if (page && !page.parameters?.length) void runProject({ pageId: page.id, params: {} });
+            else setPreviewPageId(page?.id ?? project.entryPage);
+          }
+          break;
         case 'view.projectExplorer':
           setActiveWorkspace('page');
-          setVisiblePanels((current) => ({
-            ...current,
-            explorer: activeWorkspace !== 'page' || sidebarMode !== 'project' || !current.explorer,
-          }));
-          setSidebarMode('project');
+          setVisiblePanels((current) => ({ ...current, explorer: true }));
+          if (activeWorkspace === 'page' && sidebarMode === 'project') {
+            setSidebarMode(previousSidebar.current);
+          } else {
+            if (sidebarMode !== 'project') previousSidebar.current = sidebarMode;
+            setSidebarMode('project');
+          }
           break;
         case 'view.objectInspector':
           setVisiblePanels((current) => ({ ...current, inspector: !current.inspector }));
@@ -3417,7 +3553,15 @@ export function App({
         const component =
           componentIndex === undefined ? undefined : page.components[componentIndex];
         if (component === undefined) selectionManager.clear();
-        else selectionManager.set([component.id], component.id);
+        else {
+          selectionManager.set([component.id], component.id);
+          const member = problem.path?.[4] === 'props' ? problem.path[5] : undefined;
+          if (typeof member === 'string') {
+            setCodexOpen(false);
+            setVisiblePanels((current) => ({ ...current, inspector: true }));
+            setInspectTarget({ id: component.id, member });
+          }
+        }
         return;
       }
       const canonicalProblemResource =
@@ -3645,6 +3789,8 @@ export function App({
         selectedPaletteType={selectedPaletteType}
         onCancelInsertion={cancelPaletteInsertion}
         zoom={zoom}
+        fitWidth={canvasZoom === 'fit'}
+        onMetricsChange={setDesignerMetrics}
         onSelect={selectDesignerComponents}
         onAddComponent={addComponentAt}
         onAddReusableElement={addReusableElementAt}
@@ -3659,7 +3805,7 @@ export function App({
         onRedo={redo}
         onBringToFront={() => changeZOrder('front')}
         onSendToBack={() => changeZOrder('back')}
-        onZoomChange={setZoom}
+        onZoomChange={setCanvasZoom}
         onComponentActivate={activateComponent}
         onOpenReusableElement={openPage}
         viewportName={viewportName}
@@ -3778,6 +3924,17 @@ export function App({
                     onSelect={setRestGoSection}
                     enabled={project.settings.restGo.enabled}
                     baseUrl={project.settings.restGo.baseUrl}
+                    gridReturn={
+                      gridDocument && dataGridConfiguratorComponent
+                        ? {
+                            name: dataGridConfiguratorComponent.name,
+                            open: () => {
+                              openPage(gridDocument.id);
+                              selectionManager.selectSingle(dataGridConfiguratorComponent.id);
+                            },
+                          }
+                        : undefined
+                    }
                   />
                 ) : (
                   <DesignerSidebar
@@ -3788,6 +3945,19 @@ export function App({
                     onModeChange={setSidebarMode}
                     page={activePage}
                     viewport={viewportName}
+                    metrics={canvasMetrics}
+                    onInspectOverflow={(id, member) => {
+                      setCodexOpen(false);
+                      setVisiblePanels((current) => ({ ...current, inspector: true }));
+                      setSelectedPaletteType(null);
+                      selectionManager.selectSingle(id);
+                      setInspectTarget({ id, member });
+                      window.requestAnimationFrame(() => {
+                        document
+                          .querySelector('.wr-designer-scroll .wr-design-hit.selected')
+                          ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+                      });
+                    }}
                     onViewportChange={(viewport) => {
                       setViewportName(viewport);
                       if (!stylesActive) setActiveView('design');
@@ -3890,39 +4060,21 @@ export function App({
                 activeDocumentKind !== 'menu' ? (
                   <ErrorBoundary area="Tool Palette">
                     <ToolPalette
+                      key={project?.id ?? 'welcome'}
                       compact
                       canInsert={activePage !== null}
+                      destination={paletteContainer?.name}
+                      placementWarning={
+                        placementWarning &&
+                        placementWarning.revision === projectState.revision &&
+                        placementWarning.id === primaryComponent?.id
+                          ? placementWarning.message
+                          : undefined
+                      }
                       selectedType={selectedPaletteType}
                       onSelect={setSelectedPaletteType}
                       onInsert={(type) => {
-                        if (!activePage) return;
-                        const definition = requireComponentDefinition(type);
-                        const selectedContainer =
-                          primaryComponent !== null &&
-                          componentRegistry.get(primaryComponent.type)?.canHaveChildren === true
-                            ? primaryComponent
-                            : activePage.components.find(
-                                (component) => component.id === activePage.rootComponentId,
-                              );
-                        if (selectedContainer === undefined) return;
-                        const containerBounds = designerInsertionBounds(
-                          selectedContainer,
-                          activePage,
-                          document.querySelector<HTMLElement>('.wr-page-surface'),
-                          zoom / 100,
-                        );
-                        addComponentAt(
-                          type,
-                          {
-                            x: Math.round(
-                              (containerBounds.width - definition.defaultBounds.width) / 2,
-                            ),
-                            y: Math.round(
-                              (containerBounds.height - definition.defaultBounds.height) / 2,
-                            ),
-                          },
-                          selectedContainer.id,
-                        );
+                        if (paletteContainer) addComponentAt(type, 'palette', paletteContainer.id);
                       }}
                       allowNonvisual
                     />
@@ -3948,13 +4100,16 @@ export function App({
                   onToggleCodex={() => setCodexOpen((current) => !current)}
                   stylesActive={stylesActive}
                   restGoActive={restGoActive}
-                  projectActive={!restGoActive && sidebarMode === 'project'}
+                  projectActive={
+                    activeWorkspace === 'page' &&
+                    visiblePanels.explorer &&
+                    sidebarMode === 'project'
+                  }
                   hasProject={project !== null}
                   outputVisible={visiblePanels.output}
                   onShowProject={() => {
-                    setActiveWorkspace('page');
-                    setVisiblePanels((current) => ({ ...current, explorer: true }));
-                    setSidebarMode('project');
+                    if (activeWorkspace !== 'page' || sidebarMode !== 'project')
+                      executeCommand('view.projectExplorer');
                   }}
                   onOpenStyles={openStyles}
                   onOpenSettings={() => {
@@ -3970,6 +4125,19 @@ export function App({
               editor={
                 <EditorWorkspace
                   documents={documents}
+                  designerControls={
+                    canvasMetrics && (
+                      <DesignerViewControls
+                        metrics={canvasMetrics}
+                        zoom={canvasZoom}
+                        onZoomChange={setCanvasZoom}
+                        onOpenResponsive={() => {
+                          setVisiblePanels((current) => ({ ...current, explorer: true }));
+                          setSidebarMode('responsive');
+                        }}
+                      />
+                    )
+                  }
                   activeDocumentId={
                     restGoActive
                       ? RESTGO_DOCUMENT_ID
@@ -3979,6 +4147,7 @@ export function App({
                   }
                   activeView={activeView}
                   onNewProject={() => void openNewProjectDialog()}
+                  onExploreExample={() => void openNewProjectDialog('example')}
                   onOpenProject={() => void openProject()}
                   onSelectView={(view) => {
                     if (view !== 'code' && (activeSourceFile || activeAsset)) return;
@@ -4116,8 +4285,20 @@ export function App({
                 onViewed={codex.markPreviewViewed}
               />
             )}
+          {previewPageId && project && (
+            <PreviewPageDialog
+              project={project}
+              initialPage={previewPageId}
+              onClose={() => setPreviewPageId(null)}
+              onOpen={(target) => {
+                setPreviewPageId(null);
+                return runProject(target);
+              }}
+            />
+          )}
           {(previewActive || debugPreview) && (
             <PreviewWorkspace
+              project={previewUrl ? previewProject : null}
               key={debugPreview ? 'debug' : 'preview'}
               visible={previewVisible}
               debug={
@@ -4204,6 +4385,8 @@ export function App({
 
           {newProjectDialogOpen && (
             <NewProjectDialog
+              initialTemplate={creationIntent === 'example' ? 'aurora-workspace' : 'blank'}
+              needsProject={creationIntent === 'required'}
               busy={creatingProject}
               error={newProjectError}
               onClearError={() => setNewProjectError(null)}
@@ -4290,6 +4473,12 @@ export function App({
           {deploy.state !== null && <DeployDialog state={deploy.state} onClose={deploy.close} />}
           {nativeBuild.state !== null && project !== null && (
             <BuildApplicationDialog
+              projectName={project.name}
+              environment={project.settings.build.environment}
+              onChooseDirectory={async () => {
+                const rootPath = projectController.getSnapshot().rootPath;
+                return rootPath ? window.webrad.nativeBuild.chooseDirectory(rootPath) : null;
+              }}
               settings={project.settings.nativeApplication}
               build={nativeBuild}
               hostPlatform={window.webrad.platform}
@@ -4303,13 +4492,30 @@ export function App({
               onSave={saveApiClientConfiguration}
             />
           )}
-          {dataGridConfiguratorComponent !== null && (
+          {gridDocument && dataGridConfiguratorComponent !== null && (
             <DataGridConfigurationDialog
-              availableComponents={activePage?.components ?? []}
+              key={JSON.stringify([gridDocument.id, dataGridConfiguratorComponent.id])}
+              availableComponents={gridDocument.components}
               graphQLOperations={project?.settings.graphQLOperations ?? []}
               restGoSettings={project?.settings.restGo}
               component={dataGridConfiguratorComponent}
-              onClose={() => setDataGridConfiguratorComponentId(null)}
+              suspended={gridSuspended}
+              onCreateClient={(type, pending) =>
+                componentRegistry.createComponent(type, {
+                  existingNames: [...gridDocument.components, ...pending],
+                  parentId: gridDocument.rootComponentId,
+                  x: 0,
+                  y: 0,
+                }) as ComponentNode
+              }
+              operationUsers={(id) => clientOperationUsers(gridDocument.components, id)}
+              onOpenRestGo={(section, suspendedChanges) => {
+                setGridTarget((current) => current && { ...current, suspendedChanges });
+                setRestGoSection(section);
+                setVisiblePanels((current) => ({ ...current, explorer: true }));
+                openRestGo();
+              }}
+              onClose={() => setGridTarget(null)}
               onSave={saveDataGridConfiguration}
             />
           )}

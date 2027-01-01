@@ -8,11 +8,13 @@ import {
 } from '@webrad/project-model';
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 
 const endpointsPerPage = 50;
 
 interface GraphQLClientConfigurationDialogProps {
+  readonly inGrid?: boolean;
   readonly component: ComponentNode;
   readonly operations: readonly ProjectGraphQLOperation[];
   readonly operationUsers: ReadonlyMap<string, readonly string[]>;
@@ -21,6 +23,7 @@ interface GraphQLClientConfigurationDialogProps {
 }
 
 export function GraphQLClientConfigurationDialog({
+  inGrid = false,
   component,
   operations,
   operationUsers,
@@ -31,6 +34,7 @@ export function GraphQLClientConfigurationDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const endpoints = useMemo(() => groupGraphQLEndpoints(operations), [operations]);
   const [configuration, setConfiguration] = useState(() => graphQLClientConfiguration(component));
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(configuration), onClose);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
@@ -86,7 +90,7 @@ export function GraphQLClientConfigurationDialog({
       onKeyDown={(event) => event.stopPropagation()}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
       }}
     >
       <header className="wr-modal-header">
@@ -105,7 +109,7 @@ export function GraphQLClientConfigurationDialog({
           type="button"
           className="wr-modal-close"
           aria-label="Close GraphQL Client"
-          onClick={onClose}
+          onClick={requestClose}
         >
           <Icon name="close" />
         </button>
@@ -248,6 +252,11 @@ export function GraphQLClientConfigurationDialog({
           )}
         </div>
         <footer className="wr-modal-actions">
+          <span className="wr-draft-scope">
+            {inGrid
+              ? 'Save Data Grid to apply this selection.'
+              : 'Use Save Project to write to disk.'}
+          </span>
           {hasSelection && (
             <button
               type="button"
@@ -258,7 +267,7 @@ export function GraphQLClientConfigurationDialog({
               Clear selection
             </button>
           )}
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={requestClose}>
             Cancel
           </button>
           <button className="primary" type="submit">
@@ -266,6 +275,7 @@ export function GraphQLClientConfigurationDialog({
           </button>
         </footer>
       </form>
+      {confirmation}
     </dialog>,
     document.body,
   );

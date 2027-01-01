@@ -42,7 +42,9 @@ function dragReportComponent(
   x = 0,
   y = 0,
 ): void {
-  const palette = screen.getByRole('button', { name: `Add report ${type}` });
+  const palette = screen.getByRole('button', {
+    name: `Add report ${type === 'text' ? 'label' : type}`,
+  });
   const values = new Map<string, string>();
   const dataTransfer = {
     effectAllowed: '',
@@ -76,7 +78,7 @@ it('authors Group styles and nested contents with local coordinates, undo/redo a
       onClose={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Add report group' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add report group' }), { detail: 1 });
   expect(screen.queryByRole('button', { name: 'Select Group' })).toBeNull();
   dragReportComponent('group');
   const originalId = screen
@@ -270,7 +272,7 @@ it('authors separate Header/Footer column content, preserves selection across mo
   });
   fireEvent.change(screen.getByLabelText('Report section column'), { target: { value: '1' } });
   expect(screen.getByLabelText('Report text')).toHaveProperty('value', 'Footer right field');
-  expect(screen.getByRole('button', { name: 'Select Text', pressed: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Select Label', pressed: true })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Undo report edit' }));
   expect(screen.getByLabelText('Report section column')).toHaveProperty('value', '2');
   fireEvent.click(screen.getByRole('button', { name: 'Redo report edit' }));
@@ -361,18 +363,18 @@ it('drops into a later record column using local coordinates and edits one share
   expect(Number((screen.getByLabelText('Report y (mm)') as HTMLInputElement).value)).toBeCloseTo(
     8 / 3,
   );
-  expect(screen.getByRole('button', { name: 'Select Text (column 2)' })).toHaveProperty(
+  expect(screen.getByRole('button', { name: 'Select Label (column 2)' })).toHaveProperty(
     'ariaPressed',
     'true',
   );
-  expect(screen.getByRole('button', { name: 'Select Text' })).toHaveProperty(
+  expect(screen.getByRole('button', { name: 'Select Label' })).toHaveProperty(
     'ariaPressed',
     'false',
   );
   fireEvent.click(screen.getByRole('button', { name: 'Undo report edit' }));
-  expect(screen.queryByRole('button', { name: 'Select Text' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Select Label' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Redo report edit' }));
-  expect(screen.getByRole('button', { name: 'Select Text (column 2)' })).toHaveProperty(
+  expect(screen.getByRole('button', { name: 'Select Label (column 2)' })).toHaveProperty(
     'ariaPressed',
     'true',
   );
@@ -418,7 +420,7 @@ it('opens the registry action from the Inspector and saves one isolated report d
       />
     </StrictMode>,
   );
-  await user.click(screen.getByRole('button', { name: 'Add report text' }));
+  await user.click(screen.getByRole('button', { name: 'Add report label' }));
   expect(screen.queryByLabelText('Report text')).toBeNull();
   expect(screen.getByRole('button', { name: 'Undo report edit' })).toHaveProperty('disabled', true);
   dragReportComponent('text');
@@ -536,7 +538,7 @@ it('drops into the hovered band at the current zoom with one undoable insertion'
     8 / 3,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Undo report edit' }));
-  expect(screen.queryByRole('button', { name: 'Select Text' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Select Label' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Redo report edit' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save template' }));
   const saved = onSave.mock.calls[0]?.[0] as WebReportTemplate;
@@ -593,6 +595,7 @@ it('validates geometry, supports undo and discards the draft when canceled', asy
   expect(screen.getByLabelText('Report width (mm)')).toHaveProperty('value', '60');
   expect(screen.getByRole('button', { name: 'Save template' })).toHaveProperty('disabled', false);
   await user.keyboard('{Escape}');
+  await user.click(screen.getByText('Discard changes'));
   expect(onClose).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
 });

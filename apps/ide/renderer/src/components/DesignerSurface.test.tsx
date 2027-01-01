@@ -1075,7 +1075,7 @@ describe('DesignerSurface responsive projection', () => {
     expect(surface?.querySelector('.wr-designer-floating-layer')).not.toBeNull();
   });
   it.each([50, 100, 150])(
-    'fills the available Default width at %i percent zoom and tracks host resizing',
+    'keeps the logical Default width at %i percent zoom and tracks host resizing',
     (zoom) => {
       let hostWidth = 964;
       let notifyResize: (() => void) | undefined;
@@ -1106,12 +1106,12 @@ describe('DesignerSurface responsive projection', () => {
         const surface = container.querySelector<HTMLElement>('.wr-page-surface');
         const frame = container.querySelector<HTMLElement>('.wr-page-zoom-frame');
         expect(surface?.style.getPropertyValue('--wr-designer-scale')).toBe(String(zoom / 100));
-        expect((Number.parseFloat(surface?.style.width ?? '') * zoom) / 100).toBeCloseTo(964);
-        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(964);
+        expect(surface?.style.width).toBe('964px');
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo((964 * zoom) / 100);
 
         hostWidth = 704;
         act(() => notifyResize?.());
-        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(704);
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo((704 * zoom) / 100);
 
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'tablet' } });
         expect(surface?.style.width).toBe('768px');
@@ -1121,7 +1121,7 @@ describe('DesignerSurface responsive projection', () => {
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'mobile' } });
         expect(surface?.style.width).toBe('390px');
         fireEvent.change(screen.getByLabelText('Viewport'), { target: { value: 'desktop' } });
-        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo(804);
+        expect(Number.parseFloat(frame?.style.width ?? '')).toBeCloseTo((804 * zoom) / 100);
         expect(JSON.stringify(page)).toBe(originalPage);
 
         const fixedPage = responsivePage();

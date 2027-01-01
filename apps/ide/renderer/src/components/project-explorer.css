@@ -70,10 +70,7 @@
 .wr-explorer-resource-group {
   display: contents;
 }
-.wr-explorer-package-manage {
-  margin: 5px 10px 7px 28px;
-  font-size: 11px;
-}
+
 .wr-package-row small {
   margin-left: auto;
   padding-left: 8px;

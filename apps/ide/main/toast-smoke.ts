@@ -45,6 +45,9 @@ export async function runToastSmoke(
   await ready(
     `${field('Duration (ms)')}?.value === '4000' && ${field('Position')}?.value === 'top-right'`,
   );
+  await ready(
+    `Boolean(document.querySelector('[data-property="sucessIcon"] button[aria-label="Success icon"]'))`,
+  );
   await evaluate(
     `(() => { const input = ${field('Duration (ms)')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '7000'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
   );

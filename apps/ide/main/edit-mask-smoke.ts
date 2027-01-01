@@ -288,13 +288,19 @@ export async function runEditMaskSmoke(
       code: 'Backspace',
       windowsVirtualKeyCode: 8,
     });
-    if (
-      (await frame.executeJavaScript(
-        `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)}); e.blur(); return e.value === 'CE:F' && e.selectionStart === 1 && Number(e.dataset.maskChanges) > 0; })()`,
-        true,
-      )) !== true
-    )
-      throw new Error('Edit separator deletion, caret or change delivery failed.');
+    const deletion = (await frame.executeJavaScript(
+      `(() => { const e = document.querySelector(${JSON.stringify(inputSelector)});
+        const caret = e.selectionStart;
+        e.blur();
+        return { value: e.value, caret, changes: Number(e.dataset.maskChanges) };
+      })()`,
+      true,
+    )) as { value: string; caret: number | null; changes: number };
+    // HH[:HH][H] has a complete three-character variant without the separator.
+    if (deletion.value !== 'CEF' || deletion.caret !== 1 || !(deletion.changes > 0))
+      throw new Error(
+        `Edit separator deletion, caret or change delivery failed: ${JSON.stringify(deletion)}`,
+      );
   } finally {
     try {
       await target.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });

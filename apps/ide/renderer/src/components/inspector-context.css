@@ -1,0 +1,98 @@
+.wr-inspector-related,
+.wr-inspector-event-help button {
+  border: 0;
+  border-radius: 4px;
+  color: var(--wr-inspector-highlight);
+  background-color: var(--wr-accent-soft);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.wr-inspector-related {
+  display: flex;
+  width: calc(100% - 16px);
+  margin: 6px 8px;
+  padding: 7px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.wr-inspector-related:hover,
+.wr-inspector-event-help button:hover {
+  text-decoration: underline;
+}
+
+.wr-inspector-event-help {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--wr-muted-text);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.wr-inspector-event-help button {
+  padding: 4px 6px;
+}
+
+.wr-inspector-group-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wr-inspector-options {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.wr-inspector-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wr-inspector-options label:hover {
+  background-color: var(--wr-surface-hover);
+}
+
+.wr-inspector-options label:has(:checked) {
+  background-color: var(--wr-accent-soft);
+}
+
+.wr-inspector-options input {
+  margin: 0;
+  accent-color: var(--wr-accent);
+}
+
+.wr-inspector-options [data-sample] {
+  display: block;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: conic-gradient(var(--wr-accent) 65%, var(--wr-border) 65%);
+}
+
+.wr-inspector-options [data-sample='ring'] {
+  mask: radial-gradient(circle, transparent 42%, black 45%);
+}
+
+.wr-inspector-options [data-sample='bar'] {
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--wr-accent) 65%, var(--wr-border) 65%);
+}

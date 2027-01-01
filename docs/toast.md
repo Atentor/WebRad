@@ -15,6 +15,7 @@ Toast1.Clear();
 ```
 
 The methods are available on both page and reusable component instances.
+The Inspector labels `sucessIcon` as **Success icon**.
 `Success()` uses the existing `Sucess` state identifier. The other state
 identifiers are `Alert`, `Danger` and `Notifier`.
 

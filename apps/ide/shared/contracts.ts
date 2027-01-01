@@ -1,3 +1,4 @@
+import type { PreviewTarget } from './preview-target';
 import { type ProjectTemplateId } from '@webrad/component-registry';
 import type { UpdateBridge } from './update-contracts';
 import type { CodexBridge } from './codex-contracts';
@@ -61,6 +62,7 @@ export const IDE_COMMANDS = [
   'project.buildApplication',
   'project.deploy',
   'run.run',
+  'run.page',
   'run.stop',
   'debug.start',
   'debug.pause',
@@ -120,6 +122,7 @@ export interface BuildDiagnostic {
 }
 
 export interface BuildRequest extends SaveProjectRequest {
+  previewTarget?: PreviewTarget;
   outputDirectory?: string;
 }
 
@@ -185,6 +188,7 @@ export interface WebRadBridge {
   };
   build: {
     run(request: BuildRequest): Promise<BuildResponse>;
+    navigatePreview(sessionId: string, target: PreviewTarget | null): Promise<void>;
   };
   deploy: {
     chooseDirectory(rootPath: string): Promise<string | null>;

@@ -18,7 +18,7 @@ const external = [
         ...Object.keys(entry.dependencies ?? {}),
         ...Object.keys(entry.devDependencies ?? {}),
       ])
-      .filter((name) => !name.startsWith('@webrad/')),
+      .filter((name) => !name.startsWith('@webrad/') && name !== '@bwip-js/browser'),
   ),
 ];
 const entry = path.join(output, 'validate.cjs');

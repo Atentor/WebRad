@@ -14,6 +14,8 @@ import {
 } from 'react';
 
 interface NewProjectDialogProps {
+  readonly initialTemplate?: ProjectTemplateId;
+  readonly needsProject?: boolean;
   readonly busy: boolean;
   readonly error?: string | null;
   readonly onCancel: () => void;
@@ -37,6 +39,8 @@ function creationMessage(error: string | null): string | null {
 }
 
 export function NewProjectDialog({
+  initialTemplate = 'blank',
+  needsProject = false,
   busy,
   error = null,
   onCancel,
@@ -53,7 +57,7 @@ export function NewProjectDialog({
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   const [name, setName] = useState('Project1');
-  const [templateId, setTemplateId] = useState<ProjectTemplateId>('blank');
+  const [templateId, setTemplateId] = useState<ProjectTemplateId>(initialTemplate);
   const [themePresetId, setThemePresetId] = useState<ProjectThemePresetId>('aurora');
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -133,6 +137,12 @@ export function NewProjectDialog({
         </header>
         <form onSubmit={submit}>
           <div className="wr-new-project-options">
+            {needsProject && (
+              <p className="wr-modal-description">
+                This action requires a project. Create one here or cancel and open an existing
+                project.
+              </p>
+            )}
             <ProjectTemplatePicker
               value={templateId}
               themePresetId={themePresetId}

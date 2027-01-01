@@ -98,9 +98,10 @@ requires both sessions to finish with their own renderer evidence. The integrati
 session opens a fresh project and checks Native Build, RestGO API Client, and the
 compiled browser fixtures. Focused variants such as updates run one session.
 
-Maintain the actual UI contract in smoke interactions: one active document tab,
-removed Zoom/Arrange controls absent, default Designer scale, and exclusive
-Stop-driven Preview. Monaco checks preserve code, cursor, scroll, native input,
+Smoke interactions require one active document, the current Designer zoom
+selector and fit action, an initial scale of 100%, and exclusive Stop-driven
+Preview. The legacy Zoom and Arrange toolbar controls stay removed.
+Monaco checks preserve code, cursor, scroll, native input,
 fonts, and rendered geometry during Design/Code switching. Restore layout after
 the hidden container becomes visible; stale deferred restoration must not override
 event-handler navigation. Rendered lines are compared in visual order because

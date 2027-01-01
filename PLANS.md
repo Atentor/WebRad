@@ -1,5 +1,101 @@
 # WebRAD delivery plan
 
+## Windows validation — 2027-01-01
+
+Project Explorer can open before a project is loaded, with deletion disabled.
+Shortcut labels support rendering without a browser window. Dialog tests follow
+draft discard prompts, and Chromium fixtures bundle dialog CSS and report fonts.
+The Electron checks cover native Enter activation, the empty Explorer and masked
+deletion with the shortest complete mask variant.
+
+Local validation passed with Chrome enabled (247 files, 1,844 tests), Windows
+x64 packaging, development and packaged IDE and integration sessions, debugger,
+Report Builder and native viewport checks. Packaged update, resources, package
+management, Native Build and deploy scenarios passed against local fixtures.
+Native Build produced unsigned EXE, NSIS and MSI
+artifacts for the sample application. Android tooling was unavailable. Linux,
+macOS and iOS builds require other hosts.
+
+Report Builder now supports responsive Repeater records, field insertion with
+per-field masks, fixed counts, heading creation, section colors, alternating rows
+and optional repeating headers. Label and Memo share formatting in the editor,
+print preview and generated PDF. Runtime sources and declarations were regenerated.
+Electron smoke steps and required evidence were updated. Validation was not requested.
+
+Report Builder consolidates the header and toolbar into a single responsive row.
+
+Report Builder now offers vertical fit beside horizontal fit, with Undo and
+preserved Repeater header and footer heights.
+
+Report Builder now uses a compact design workspace, searchable outline, rulers,
+container alignment and optional snapping. Label formatting and auto-growing Memo
+share the browser PDF layout with paged editor preview. Preview accepts temporary
+sample data and exports a draft PDF. Existing version-1 text nodes remain Labels.
+Runtime sources and language declarations were regenerated. Validation was not requested.
+
+Report Builder BarCode supports 15 formats with local vector rendering,
+transparent backgrounds, dynamic bindings, format-specific controls and offline compiler assets.
+
+Report Builder supports horizontal and vertical Line elements in the inspector,
+design canvas and PDF output. Existing lines default to horizontal.
+
+An empty Packages folder now shows only its Explorer row. Install package
+remains in the folder context menu. The existing Electron workflow covers
+both states. Verification is pending.
+
+Report Builder now uses the workspace below the native title bar. The
+header keeps the template actions separate from the toolbar. Band labels
+sit outside the sheet and use independent spacing at reduced zoom. The
+existing Electron editing flow now checks control clearance, label geometry
+and native dismissal. Visual and automated verification is pending.
+
+Floating Menu restores its configured initial selection and submenu state,
+clears the search and starts at the top on each opening. Clicks no longer
+set the default for the next row. Live item edits remain in effect.
+The existing Electron workflow now covers reopening on the same and different
+Data Grid rows. Interactive verification is pending.
+
+The Designer canvas now provides an external Close popup button with an Esc
+hint. Clicking it or pressing Escape returns focus and selection to the page,
+including when a child is selected. The control stays outside the project
+layout and the generated application. Both Electron runners require evidence
+of mouse and keyboard dismissal. Interactive verification is pending.
+
+The Designer header now offers fixed zoom levels from 50% to 150%.
+It displays Page fits when fitting would leave the current scale unchanged.
+Stretch pages keep their logical width and responsive layout as the visual
+scale changes. Existing Electron evidence and related assertions were
+updated. Interactive verification is pending.
+
+## Developer workflow review
+
+Implemented the 19 items from the WebRAD walkthrough. The following groups
+use the item numbers from that review.
+
+- **1, 6** — Data Grid offers offline schema sources, staged client creation,
+  a return path from RestGO, per-request discovery confirmation, separate
+  automatic loading approval and distinct empty, loading and error states.
+- **2, 3** — The compiler accepts optional numeric limits. Problems prioritizes
+  messages, links registered fields to the Inspector and copies full locations.
+- **4, 16, 18** — Component editors protect drafts. Report Builder supports
+  keyboard insertion and presents shorter coordinates. Save Project retains
+  both shortcuts and the current document has one active view indicator.
+- **5, 7, 15** — Welcome offers a tutorial, project actions explain prerequisites,
+  filters reset on project changes, tutorial menus navigate the host, and the
+  Explorer shortcut restores the previous sidebar.
+- **8, 9** — Canvas fitting, width and overflow navigation, insertion targets
+  and automatic placement preserve authored geometry.
+- **10, 11, 13, 19** — The Inspector filters CRUD settings by source, keeps
+  inactive mappings and links results across tabs. Styles distinguishes
+  editing from preview. Progress shapes have samples and consistent labels.
+- **12, 14, 17** — Preview opens declared pages with parameters, Build Application
+  shows the export environment and folder, and Debug shows pause context and
+  expandable Watch content.
+
+The embedded runtime sources were regenerated. Existing smoke interactions
+and evidence requirements were updated. Runtime, compiler, browser and native
+Electron verification of these changes remains pending.
+
 Page parameters now use a responsive table with compact rows on narrow screens
 and fixed add and save actions. The remove icon measures 16px.
 Electron layout verification is pending.

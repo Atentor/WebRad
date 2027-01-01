@@ -113,6 +113,8 @@ export interface DataGridConfiguration {
   readonly schemaVersion: typeof DATA_GRID_CONFIGURATION_VERSION;
   readonly apiClientId: string | null;
   readonly operationId: string | null;
+  /** Explicit auto-load consent for one potentially mutating HTTP operation. */
+  readonly autoLoadRequest?: string;
   /** JSON Pointer to a list in the selected operation response contract. */
   readonly listPath: string;
   readonly graphql?: DataGridGraphQLBinding;
@@ -191,6 +193,11 @@ const DataGridConfigurationV2Schema: z.ZodType<DataGridConfiguration> = z
     schemaVersion: z.literal(DATA_GRID_CONFIGURATION_VERSION),
     apiClientId: stableIdSchema.nullable(),
     operationId: stableIdSchema.nullable(),
+    autoLoadRequest: z
+      .string()
+      .max(52)
+      .regex(/^v1:[^:]{1,32}:[a-f0-9]{1,16}$/u)
+      .optional(),
     listPath: pointerSchema,
     graphql: z
       .object({

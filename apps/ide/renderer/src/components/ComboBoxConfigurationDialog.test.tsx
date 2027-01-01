@@ -32,16 +32,16 @@ function setup(bound = false) {
     user,
     onSave,
     onClose,
-    editor: within(screen.getByRole('dialog', { name: 'Configure ComboBox' })),
+    editor: within(screen.getByRole('dialog', { name: 'Configure Combo Box' })),
   };
 }
 
 it('selects the API Client, response list, displayed field, and key and saves one draft', async () => {
   const { user, onSave, editor } = setup();
-  await user.selectOptions(editor.getByLabelText('ComboBox data source'), 'customers-api');
+  await user.selectOptions(editor.getByLabelText('Combo Box data source'), 'customers-api');
   expect(editor.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-  await user.selectOptions(editor.getByLabelText('ComboBox display field'), '/name');
-  await user.selectOptions(editor.getByLabelText('ComboBox key field'), '/id');
+  await user.selectOptions(editor.getByLabelText('Combo Box display field'), '/name');
+  await user.selectOptions(editor.getByLabelText('Combo Box key field'), '/id');
   expect(onSave).not.toHaveBeenCalled();
   await user.click(editor.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(comboBoxBinding);
@@ -49,10 +49,10 @@ it('selects the API Client, response list, displayed field, and key and saves on
 
 it('reopens the saved binding, clears obsolete field choices on list changes, and supports primitive items', async () => {
   const { user, onSave, editor } = setup(true);
-  expect(editor.getByLabelText('ComboBox display field')).toHaveProperty('value', '/name');
-  expect(editor.getByLabelText('ComboBox key field')).toHaveProperty('value', '/id');
-  await user.selectOptions(editor.getByLabelText('ComboBox response list'), '/codes');
-  expect(editor.getByLabelText('ComboBox display field')).toHaveProperty('value', '');
+  expect(editor.getByLabelText('Combo Box display field')).toHaveProperty('value', '/name');
+  expect(editor.getByLabelText('Combo Box key field')).toHaveProperty('value', '/id');
+  await user.selectOptions(editor.getByLabelText('Combo Box response list'), '/codes');
+  expect(editor.getByLabelText('Combo Box display field')).toHaveProperty('value', '');
   await user.click(editor.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith({
     ...comboBoxBinding,
@@ -64,12 +64,13 @@ it('reopens the saved binding, clears obsolete field choices on list changes, an
 
 it('returns to static items explicitly and cancels without saving', async () => {
   const { user, onSave, onClose, editor } = setup(true);
-  await user.selectOptions(editor.getByLabelText('ComboBox data source'), '');
+  await user.selectOptions(editor.getByLabelText('Combo Box data source'), '');
   await user.click(editor.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(null);
   onSave.mockClear();
-  await user.selectOptions(editor.getByLabelText('ComboBox data source'), 'customers-api');
+  await user.selectOptions(editor.getByLabelText('Combo Box data source'), 'customers-api');
   await user.keyboard('{Escape}');
+  await user.click(screen.getByText('Discard changes'));
   expect(onClose).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
 });
@@ -89,9 +90,9 @@ it('allows removing a binding when its API Client was deleted', async () => {
     />,
   );
   const user = userEvent.setup();
-  expect(screen.getByLabelText('ComboBox data source')).toHaveProperty('value', 'customers-api');
+  expect(screen.getByLabelText('Combo Box data source')).toHaveProperty('value', 'customers-api');
   expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-  await user.selectOptions(screen.getByLabelText('ComboBox data source'), '');
+  await user.selectOptions(screen.getByLabelText('Combo Box data source'), '');
   await user.click(screen.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(null);
 });

@@ -8,7 +8,7 @@ buttons in one column. Changing orientation switches the default width and
 height together and preserves custom sizes. **Floating** fixes a horizontal
 bar across the top of the viewport and a vertical bar at the top left.
 Select a style in the Inspector.
-Under **Buttons**, set each action's visibility, Lucide icon and keyboard
+Under **Buttons**, choose a button to set its visibility, Lucide icon and keyboard
 shortcut. **Wrap buttons** allows horizontal toolbars to use multiple rows
 at narrow widths.
 
@@ -16,6 +16,15 @@ Aurora's **Data** page shows a toolbar inside a group, browsing the projects
 loaded from the bundled JSON by `DemoData.LoadProjects`.
 
 ## Configure the data source
+
+Choose **Data source** in **Visual**. **Event handlers** links directly to
+`BeforeAction`, `AfterAction` and `OnError` in **Interaction**. **Auto load**
+and **Page size** are also available for handlers that provide paged results.
+**HTTP** and **GraphQL** show the corresponding client and a **Request**
+selector for Query, Insert, Update and Delete. Searching temporarily shows
+matching fields across all requests. Switching sources preserves hidden settings
+and keeps each source's operations and parameter mappings separate. Undo
+restores the previous data source together with its request settings.
 
 | Source                | Configuration                                                                                                                                                                                                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

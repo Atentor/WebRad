@@ -1,4 +1,5 @@
 import { AssetPicker } from './AssetPicker';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import {
   useEffect,
   useContext,
@@ -379,6 +380,7 @@ export function MenuConfigurationDialog({
         ? createDefaultWebMenuConfiguration()
         : parseWebMenuConfiguration(component.props.configuration),
   );
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(draft), onClose);
   const [section, setSection] = useState<Section>('Items');
   const [selected, setSelected] = useState(draft.items[0]?.id ?? '');
   const [pickIcon, setPickIcon] = useState(false);
@@ -562,7 +564,7 @@ export function MenuConfigurationDialog({
     }
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      requestClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -621,7 +623,7 @@ export function MenuConfigurationDialog({
             type="button"
             className="wr-modal-close"
             aria-label={`Close ${title} configuration`}
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -1354,7 +1356,7 @@ export function MenuConfigurationDialog({
             </div>
           )}
           <footer className="wr-modal-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={error !== null}>
@@ -1363,6 +1365,7 @@ export function MenuConfigurationDialog({
           </footer>
         </form>
       </section>
+      {confirmation}
       {pickIcon && item && (
         <IconPickerDialog
           icons={LUCIDE_ICON_NAMES}

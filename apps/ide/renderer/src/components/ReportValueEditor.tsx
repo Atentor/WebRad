@@ -1,17 +1,18 @@
 import { AssetPicker } from './AssetPicker';
 import type { ComponentNode } from '@webrad/project-model';
 import type {
+  WebReportElement,
   WebReportParameter,
   WebReportRepeaterElement,
   WebReportValueSource,
 } from '@webrad/runtime/report-template';
 import type { ReactElement } from 'react';
 import { ReportApiBinding } from './ReportApiBinding';
-import { reportApiSource } from '@webrad/designer';
+import { reportRowFields } from '@webrad/designer';
 
 interface ReportValueEditorProps {
   readonly value: WebReportValueSource;
-  readonly image: boolean;
+  readonly type: Extract<WebReportElement, { value: WebReportValueSource }>['type'];
   readonly parameters: readonly WebReportParameter[];
   readonly components: readonly ComponentNode[];
   readonly row?: WebReportRepeaterElement['source'];
@@ -20,16 +21,21 @@ interface ReportValueEditorProps {
 
 export function ReportValueEditor({
   value,
-  image,
+  type,
   parameters,
   components,
   row,
   onChange,
 }: ReportValueEditorProps): ReactElement {
-  const rowFields =
-    row === undefined
-      ? []
-      : reportApiSource(components, row.apiClientId, row.operationId, row.listPath).rowFields;
+  const image = type === 'image';
+  const memo = type === 'memo';
+  const caption = {
+    image: 'Image URL',
+    text: 'Label value',
+    memo: 'Memo text',
+    barcode: 'Value',
+  }[type];
+  const rowFields = row === undefined ? [] : reportRowFields(components, row);
   return (
     <>
       <label>
@@ -59,16 +65,28 @@ export function ReportValueEditor({
         >
           <option value="static">{image ? 'Image URL or data URL' : 'Fixed text'}</option>
           <option value="parameter" disabled={parameters.length === 0}>
-            Parameter
+            {parameters.length > 0 ? 'Parameter' : 'Parameter (add in Parameters)'}
           </option>
           <option value="field">API response field</option>
-          {row !== undefined && <option value="row">Current row field</option>}
+          {(row !== undefined || value.kind === 'row') && (
+            <option value="row" disabled={rowFields.length === 0}>
+              {row?.scope === 'fixed' ? 'Record number' : 'Current row field'}
+            </option>
+          )}
           {!image && <option value="system">Page number / count</option>}
         </select>
       </label>
       {value.kind === 'static' && (
         <label>
-          <span>{image ? 'Image URL' : 'Text'}</span>
+          <span className="wr-report-content-caption">
+            {caption}
+            {memo && (
+              <span>
+                {value.value.length.toLocaleString()}{' '}
+                {value.value.length === 1 ? 'character' : 'characters'}
+              </span>
+            )}
+          </span>
           <AssetPicker
             formats={['image/png', 'image/jpeg']}
             disabled={!image}
@@ -76,11 +94,17 @@ export function ReportValueEditor({
             onChange={(source) => onChange({ kind: 'static', value: source })}
           >
             <textarea
-              aria-label={image ? 'Report image URL' : 'Report text'}
-              rows={image ? 3 : 4}
+              aria-label={image ? 'Report image URL' : memo ? 'Report memo text' : 'Report text'}
+              rows={memo ? 6 : image ? 3 : 2}
               value={value.value}
               onChange={(event) => onChange({ kind: 'static', value: event.currentTarget.value })}
-              placeholder={image ? 'https://… or data:image/png;base64,…' : 'Enter text'}
+              placeholder={
+                image
+                  ? 'https://… or data:image/png;base64,…'
+                  : memo
+                    ? 'Write or paste multiple lines of text'
+                    : 'Enter a value'
+              }
             />
           </AssetPicker>
         </label>
@@ -113,14 +137,14 @@ export function ReportValueEditor({
       )}
       {value.kind === 'row' && (
         <label>
-          <span>Current row field</span>
+          <span>{row?.scope === 'fixed' ? 'Sequence' : 'Current row field'}</span>
           <select
             aria-label="Report row field"
             value={rowFields.some((item) => item.path === value.path) ? value.path : '__missing__'}
             onChange={(event) => onChange({ kind: 'row', path: event.currentTarget.value })}
           >
             <option value="__missing__" disabled>
-              Choose a row field
+              {value.path ? `Missing field · ${value.path}` : 'Choose a row field'}
             </option>
             {rowFields.map((field) => (
               <option key={field.path} value={field.path}>
@@ -147,11 +171,6 @@ export function ReportValueEditor({
             <option value="pageCount">Total pages</option>
           </select>
         </label>
-      )}
-      {parameters.length === 0 && (
-        <p className="wr-report-hint">
-          Add parameters in the Parameters tab to supply values from code.
-        </p>
       )}
     </>
   );

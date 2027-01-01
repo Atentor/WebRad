@@ -223,6 +223,7 @@ export async function runDebuggerSmoke(
     if (
       frame?.location?.path !== sourcePath ||
       frame.location.line !== 15 ||
+      paused.pauseCause !== 'breakpoint' ||
       !paused.breakpoints[0]?.verified
     )
       throw new Error(`Breakpoint source mapping failed: ${JSON.stringify(paused)}`);
@@ -311,6 +312,26 @@ export async function runDebuggerSmoke(
     );
     if (!rejected) throw new Error('Unknown frame capability was accepted.');
     log('renderer debugger inspection and evaluation passed');
+    const badge = `document.querySelector('.wr-debug-status-paused')?.textContent`;
+    await waitFor(
+      `${badge} === ${JSON.stringify(`Breakpoint · ${page.name}.ts:15`)}`,
+      'confirmed breakpoint and TypeScript location',
+    );
+    const watchWidth = await bridge<number>(`(() => {
+      document.querySelector('.wr-debug-pause-details summary').click();
+      const watch = document.querySelector('[aria-label="Watch expressions"]');
+      const width = watch.getBoundingClientRect().width;
+      watch.querySelector('[aria-label="Expand Watch"]').click();
+      return width;
+    })()`);
+    await waitFor(
+      `document.querySelector('.wr-debug-pause-details[open] code')?.textContent === ${JSON.stringify(paused.reason)} &&
+        document.querySelector('[aria-label="Restore Watch width"]') !== null &&
+        document.querySelector('[aria-label="Watch expressions"]').getBoundingClientRect().width > ${watchWidth}`,
+      'raw pause reason and wider Watch expressions',
+    );
+    await bridge(`document.querySelector('[aria-label="Restore Watch width"]').click();
+      document.querySelector('.wr-debug-pause-details summary').click(); true`);
     await command('stepInto');
     paused = await waitPaused('step into authored method', frame.id);
     frame = paused.frames[0];
@@ -320,6 +341,10 @@ export async function runDebuggerSmoke(
       paused.frames.length < 2
     )
       throw new Error(`Step Into did not enter authored method: ${JSON.stringify(paused)}`);
+    await waitFor(
+      `${badge} === ${JSON.stringify(`Step into · ${page.name}.ts:20`)}`,
+      'step command and authored position',
+    );
     await command('stepOver');
     paused = await waitPaused('step over authored statement', frame.id);
     frame = paused.frames[0];
@@ -351,6 +376,10 @@ export async function runDebuggerSmoke(
       !paused.exception?.description.includes('debug-smoke-exception')
     )
       throw new Error(`Exception pause failed: ${JSON.stringify(paused)}`);
+    await waitFor(`${badge}?.startsWith('Exception')`, 'exception pause label');
+    log(
+      'renderer Debugger pause context passed: breakpoint source, raw reason, Watch width, stepping and exception labels',
+    );
     await waitFor(
       "window.__webradDebugSmokeEvents.some(event => event.type === 'console' && event.values.some(value => value.description.includes('debug-smoke-console')))",
       'console forwarding',

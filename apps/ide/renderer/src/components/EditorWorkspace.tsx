@@ -21,8 +21,10 @@ interface EditorWorkspaceProps {
   documents: readonly DocumentTab[];
   activeDocumentId: string | null;
   activeView: ViewMode;
+  designerControls?: ReactNode;
   onSelectView: (view: ViewMode) => void;
   onNewProject?: () => void;
+  onExploreExample?: () => void;
   onOpenProject?: () => void;
   children: ReactNode;
 }
@@ -31,8 +33,10 @@ export function EditorWorkspace({
   documents,
   activeDocumentId,
   activeView,
+  designerControls,
   onSelectView,
   onNewProject,
+  onExploreExample,
   onOpenProject,
   children,
 }: EditorWorkspaceProps): ReactElement {
@@ -58,6 +62,7 @@ export function EditorWorkspace({
           : 'wr-editor-workspace'
       }
     >
+      {hasDocumentViews && activeView === 'design' && designerControls}
       {hasDocumentViews && (
         <div className="wr-view-tabs" role="tablist" aria-label="Document view">
           {documentViews.map(({ view, label, icon }) => (
@@ -94,7 +99,7 @@ export function EditorWorkspace({
             >
               <Icon name={icon} />
               <span className="wr-view-tab-label">{label}</span>
-              {activeDocument?.dirty && (
+              {activeDocument?.dirty && activeView === view && (
                 <span aria-label="Unsaved changes">
                   <Icon name="circle" className="wr-unsaved-dot" />
                 </span>
@@ -144,6 +149,17 @@ export function EditorWorkspace({
               Open Project
             </button>
             <kbd>{shortcuts.key('file.openProject')}</kbd>
+            {onExploreExample && (
+              <button
+                type="button"
+                className="wr-welcome-action"
+                aria-label="Explore an example"
+                onClick={onExploreExample}
+              >
+                <Icon name="page" />
+                Explore an example
+              </button>
+            )}
           </div>
         </div>
       )}

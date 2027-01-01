@@ -16,6 +16,7 @@ interface InspectorSectionListProps {
   readonly sections: readonly InspectorSection[];
   readonly boundCount?: number;
   readonly hasDescriptions?: boolean;
+  readonly related?: { readonly label: string; readonly open: () => void };
 }
 
 export function InspectorSectionList({
@@ -25,6 +26,7 @@ export function InspectorSectionList({
   sections,
   boundCount,
   hasDescriptions,
+  related,
 }: InspectorSectionListProps): ReactElement {
   const grid = useRef<HTMLDivElement>(null);
   const events = boundCount !== undefined;
@@ -63,6 +65,10 @@ export function InspectorSectionList({
         onChange={view.setQuery}
         count={count}
         onEnter={() => {
+          if (!count && related) {
+            related.open();
+            return;
+          }
           const editor = grid.current?.querySelector<HTMLElement>(
             'details[open] .wr-inspector-value :is(input, select, textarea, button):enabled:not([readonly])',
           );
@@ -112,7 +118,13 @@ export function InspectorSectionList({
           />
         )}
       </SidebarSearch>
-      {sections.length === 0 && (
+      {related && (
+        <button type="button" className="wr-inspector-related" onClick={related.open}>
+          <span>{related.label}</span>
+          <Icon name="chevron-right" />
+        </button>
+      )}
+      {sections.length === 0 && !related && (
         <div className="wr-inspector-empty compact" role="status">
           {view.query.trim()
             ? `No ${noun} match your search.`

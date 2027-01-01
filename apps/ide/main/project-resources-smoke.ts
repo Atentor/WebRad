@@ -231,6 +231,23 @@ async function runFocusedProjectResourcesSmoke(
   await waitFor(`[...document.querySelector('[aria-label="Search project items"]').parentElement
     .querySelectorAll('button')].map(button => button.getAttribute('aria-label')).join('|') ===
     'Search project items|Add page|Duplicate selected project item|Delete selected project item'`);
+  window.webContents.focus();
+  await window.webContents.executeJavaScript(
+    `(() => {
+      const folder = document.querySelector('[data-explorer-key="folder:Packages"][aria-expanded="true"]');
+      if (!folder || folder.querySelector('[role="group"]')?.childElementCount !== 0)
+        throw new Error('Expected an empty Packages folder without inline controls.');
+      folder.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    })()`,
+    true,
+  );
+  await waitFor(`document.activeElement?.closest('[aria-label="Package actions"]') &&
+    [...document.querySelectorAll('[aria-label="Package actions"] [role="menuitem"]')]
+      .some(item => item.textContent.trim() === 'Install package...')`);
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  await waitFor(`!document.querySelector('[aria-label="Package actions"]')`);
+  log('renderer empty Packages folder and install context menu passed');
   await window.webContents.executeJavaScript(
     `document.querySelectorAll('.wr-project-tree [data-explorer-key^="folder:"][aria-expanded="true"] [data-explorer-toggle]')
       .forEach(toggle => toggle.click())`,

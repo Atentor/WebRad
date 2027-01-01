@@ -92,8 +92,7 @@ export function installApplicationMenu(window: BrowserWindow): void {
         commandItem(window, 'Open Project…', 'file.openProject'),
         commandItem(window, 'Close Project', 'file.closeProject'),
         { type: 'separator' },
-        commandItem(window, 'Save', 'file.save'),
-        commandItem(window, 'Save All', 'file.saveAll'),
+        commandItem(window, 'Save Project', 'file.save'),
         { type: 'separator' },
         {
           label: 'Exit',
@@ -156,6 +155,7 @@ export function installApplicationMenu(window: BrowserWindow): void {
       label: 'Run',
       submenu: [
         commandItem(window, 'Run', 'run.run'),
+        commandItem(window, 'Preview Current Page', 'run.page'),
         commandItem(window, 'Stop Preview', 'run.stop'),
         { type: 'separator' },
         commandItem(window, 'Start / Continue Debugging', 'debug.start'),

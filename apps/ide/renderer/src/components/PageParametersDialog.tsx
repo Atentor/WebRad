@@ -7,6 +7,7 @@ import { useId, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { useRowConfigurationDialog } from './useRowConfigurationDialog';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { useEditorDraftPending } from './useEditorDraftPending';
 import './PageParametersDialog.css';
 
@@ -48,8 +49,9 @@ export function PageParametersDialog({
   onClose,
 }: PageParametersDialogProps): ReactElement {
   const titleId = useId();
-  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(onClose);
   const [rows, setRows] = useState(() => (page.parameters ?? []).map(draftParameter));
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(rows), onClose);
+  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(requestClose);
   const [changed, setChanged] = useState(false);
   useEditorDraftPending(changed);
   const parsed = PageParametersSchema.safeParse(
@@ -98,7 +100,7 @@ export function PageParametersDialog({
             type="button"
             className="wr-modal-close"
             aria-label="Close page parameters"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -109,35 +111,37 @@ export function PageParametersDialog({
             if (parsed.success) onSave(parsed.data);
           }}
         >
-            <div className="wr-page-parameters-toolbar">
-              <span>{rows.length} {rows.length === 1 ? 'parameter' : 'parameters'}</span>
-              <button
-                type="button"
-                aria-label="Add parameter"
-                disabled={rows.length >= 100}
-                onClick={() => {
-                  const names = new Set(rows.map((row) => row.name));
-                  let number = 1;
-                  while (names.has(`parameter${String(number)}`)) number += 1;
-                  const parameter = draftParameter({
-                    name: `parameter${String(number)}`,
-                    type: 'string',
-                    required: false,
-                  });
-                  setRows((current) => [...current, parameter]);
-                  setChanged(true);
-                  requestAnimationFrame(() => {
-                    const input = dialogRef.current?.querySelector<HTMLInputElement>(
-                      `[data-parameter-key="${parameter.key}"] input`,
-                    );
-                    input?.focus();
-                    input?.select();
-                  });
-                }}
-              >
-                <Icon name="add" /> Add parameter
-              </button>
-            </div>
+          <div className="wr-page-parameters-toolbar">
+            <span>
+              {rows.length} {rows.length === 1 ? 'parameter' : 'parameters'}
+            </span>
+            <button
+              type="button"
+              aria-label="Add parameter"
+              disabled={rows.length >= 100}
+              onClick={() => {
+                const names = new Set(rows.map((row) => row.name));
+                let number = 1;
+                while (names.has(`parameter${String(number)}`)) number += 1;
+                const parameter = draftParameter({
+                  name: `parameter${String(number)}`,
+                  type: 'string',
+                  required: false,
+                });
+                setRows((current) => [...current, parameter]);
+                setChanged(true);
+                requestAnimationFrame(() => {
+                  const input = dialogRef.current?.querySelector<HTMLInputElement>(
+                    `[data-parameter-key="${parameter.key}"] input`,
+                  );
+                  input?.focus();
+                  input?.select();
+                });
+              }}
+            >
+              <Icon name="add" /> Add parameter
+            </button>
+          </div>
           <div className="wr-page-parameters-content">
             {rows.length === 0 ? (
               <p className="wr-modal-description">
@@ -260,7 +264,7 @@ export function PageParametersDialog({
             {error !== null && <p role="alert">{error}</p>}
           </div>
           <footer className="wr-modal-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={!parsed.success}>
@@ -268,6 +272,7 @@ export function PageParametersDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

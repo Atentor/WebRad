@@ -408,8 +408,9 @@ export function ProjectNativeSettings({
               )}
             </span>
             <small>
-              Absolute path or folder relative to the project. Native build intermediates use a
-              separate cache.
+              Build Application uses this parent folder for Web/PWA, native builds and CI exports.
+              Each project gets its own subfolder. An empty or unapproved relative path opens the
+              folder picker when you start.
             </small>
           </SettingsField>
         </div>

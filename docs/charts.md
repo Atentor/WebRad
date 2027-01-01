@@ -63,8 +63,8 @@ and uses Roboto. Designer and the editor
 show an explicitly identified sample illustration; Preview and exports show
 actual data or the configured empty state.
 
-**Save chart** saves one undoable `chartsConfig` change. Cancel and Escape discard
-the draft. Changing a source selects compatible endpoint/list/field defaults so
+**Save chart** applies one undoable `chartsConfig` change. Cancel and Escape
+ask before discarding changes. Changing a source selects compatible endpoint/list/field defaults so
 incompatible mappings cannot silently carry over. Compilation reports missing
 clients/endpoints, stale response paths and nonnumeric value fields.
 

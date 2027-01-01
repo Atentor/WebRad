@@ -1,4 +1,8 @@
 import { ProjectAssetsContext, resolveProjectImageSource } from '@webrad/components';
+import { ReportBarcodePreview } from './ReportBarcode';
+import { ReportRuler } from './ReportTools';
+import { useReportScale } from './useReportScale';
+import { formatReportLabel } from '@webrad/runtime/report-format';
 import {
   useContext,
   useRef,
@@ -12,11 +16,9 @@ import {
   reportPaperSize,
   reportGroupAppearance,
   reportRepeaterAppearance,
-  reportRepeaterColumnWidth,
   reportRepeaterLayout,
   reportRepeaterTemplateHeight,
   reportRepeaterSectionLayout,
-  reportRepeaterSectionColumnWidth,
   type WebReportElement,
   type WebReportTemplate,
 } from '@webrad/runtime/report-template';
@@ -24,11 +26,11 @@ import { Icon } from './Icon';
 import {
   editReportElement,
   REPORT_BAND_LABELS,
-  REPORT_CANVAS_PIXELS_PER_MM,
   reportContentWidth,
   reportContainer,
   reportOrderedBands,
   reportValueLabel,
+  resizeReportFrame,
   snapReportCoordinate,
   type ReportSelection,
   type ReportRepeaterSection,
@@ -38,6 +40,8 @@ interface ReportCanvasProps {
   readonly template: WebReportTemplate;
   readonly selection: ReportSelection;
   readonly zoom: number;
+  readonly snap?: boolean;
+  readonly rulers?: boolean;
   readonly paletteType: WebReportElement['type'] | null;
   readonly onInsert: (
     type: WebReportElement['type'],
@@ -68,10 +72,30 @@ function bounded(value: number, maximum: number, minimum = 0): number {
   return Math.min(Math.max(minimum, Math.round(value * 2) / 2), Math.max(minimum, maximum));
 }
 
+const bandLabelHeight = 24;
+
+/** Keep the labels separate at low zoom without changing the printed band positions. */
+function canvasBands(template: WebReportTemplate, scale: number, pageHeight: number) {
+  const { top, bottom } = template.paper.margins;
+  const contentHeight = (pageHeight - top - bottom) * scale;
+  let bandEnd = 0;
+  let nextLabel = 0;
+  return reportOrderedBands(template).map((band) => {
+    const height = Math.max(0.5, band.height) * scale;
+    const start = band.kind === 'pageFooter' ? Math.max(bandEnd, contentHeight - height) : bandEnd;
+    const label = Math.max(start, nextLabel);
+    nextLabel = label + bandLabelHeight + 3;
+    bandEnd = start + height;
+    return { band, height, labelOffset: label - start };
+  });
+}
+
 export function ReportCanvas({
   template,
   selection,
   zoom,
+  snap = true,
+  rulers = true,
   paletteType,
   onInsert,
   onSelect,
@@ -80,8 +104,10 @@ export function ReportCanvas({
   const assets = useContext(ProjectAssetsContext);
   const drag = useRef<ReportDrag | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const scale = REPORT_CANVAS_PIXELS_PER_MM * zoom;
   const paper = reportPaperSize(template);
+  const { viewport, scale } = useReportScale(zoom, paper.width);
+  const coordinate = (value: number, max: number, min = 0): number =>
+    snapReportCoordinate(value, max, min, snap);
   const width = reportContentWidth(template);
   const canDrop = (target: ReportSelection): boolean => {
     if (paletteType === null) return false;
@@ -134,7 +160,12 @@ export function ReportCanvas({
     event.preventDefault();
     event.stopPropagation();
     onSelect(target);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Capture on an empty record cell so its double-click still targets the right section.
+    const capture =
+      event.target instanceof HTMLElement && event.target.matches('.wr-report-section-column')
+        ? event.target
+        : event.currentTarget;
+    capture.setPointerCapture(event.pointerId);
     drag.current = {
       changed: false,
       pointerId: event.pointerId,
@@ -162,15 +193,12 @@ export function ReportCanvas({
           width:
             dx === 0
               ? original.width
-              : snapReportCoordinate(
-                  original.x + original.width + dx,
-                  gesture.width,
-                  original.x + 0.5,
-                ) - original.x,
+              : coordinate(original.x + original.width + dx, gesture.width, original.x + 0.5) -
+                original.x,
           height:
             dy === 0
               ? original.height
-              : snapReportCoordinate(
+              : coordinate(
                   original.y + original.height + extraHeight + dy,
                   gesture.height,
                   original.y + extraHeight + 0.5,
@@ -179,17 +207,11 @@ export function ReportCanvas({
                 extraHeight,
         }
       : {
-          x:
-            dx === 0
-              ? original.x
-              : snapReportCoordinate(original.x + dx, gesture.width - original.width),
+          x: dx === 0 ? original.x : coordinate(original.x + dx, gesture.width - original.width),
           y:
             dy === 0
               ? original.y
-              : snapReportCoordinate(
-                  original.y + dy,
-                  gesture.height - original.height - extraHeight,
-                ),
+              : coordinate(original.y + dy, gesture.height - original.height - extraHeight),
         };
     const next = { ...original, ...geometry };
     if (
@@ -205,10 +227,9 @@ export function ReportCanvas({
       gesture.changed = true;
     }
     onChange(
-      editReportElement(gesture.snapshot, gesture.selection, (element) => ({
-        ...element,
-        ...geometry,
-      })),
+      editReportElement(gesture.snapshot, gesture.selection, (element) =>
+        resizeReportFrame(element, { ...element, ...geometry }),
+      ),
       false,
     );
   };
@@ -217,6 +238,8 @@ export function ReportCanvas({
     event.stopPropagation();
     drag.current = null;
   };
+  // Always render the authored tree. Bound duplicate projections in deeply nested grids.
+  let projectionBudget = 2_000;
   const renderElement = (
     element: WebReportElement,
     bandId: string,
@@ -228,6 +251,7 @@ export function ReportCanvas({
     primaryProjection = true,
     projectionLabel = '',
     previewColumn = 0,
+    numberedRecord = false,
   ): ReactElement => {
     const target: ReportSelection = {
       bandId,
@@ -252,19 +276,13 @@ export function ReportCanvas({
         (element.type === 'repeater' ? reportRepeaterTemplateHeight(element) : element.height) *
         scale,
     };
-    if (element.type === 'text')
+    if (element.type === 'text' || element.type === 'memo')
       Object.assign(style, {
         color: element.color,
         fontSize: ((element.fontSize * 25.4) / 72) * scale,
         fontWeight: element.bold ? 700 : 400,
         textAlign: element.align,
       });
-    if (element.type === 'repeater') {
-      const paint = reportRepeaterAppearance(element);
-      Object.assign(style, {
-        backgroundColor: paint.backgroundColor ?? undefined,
-      });
-    }
     if (element.type === 'group') {
       const paint = reportGroupAppearance(element);
       Object.assign(style, {
@@ -287,6 +305,18 @@ export function ReportCanvas({
           event.stopPropagation();
           onSelect(target);
         }}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          if (element.type !== 'memo' && element.type !== 'text') return;
+          const inspector = event.currentTarget
+            .closest('.wr-report-workspace')
+            ?.querySelector('.wr-report-inspector');
+          if (element.value.kind === 'static') {
+            const input = inspector?.querySelector('textarea');
+            input?.focus();
+            input?.select();
+          } else inspector?.querySelector('select')?.focus();
+        }}
         onFocus={(event) => {
           if (event.currentTarget === event.target) onSelect(target);
         }}
@@ -295,6 +325,7 @@ export function ReportCanvas({
         onPointerUp={end}
         onPointerCancel={end}
         onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             event.stopPropagation();
@@ -328,8 +359,20 @@ export function ReportCanvas({
           );
         }}
       >
-        {element.type === 'text' && (
-          <span className="wr-report-text-value">{reportValueLabel(element.value)}</span>
+        {element.type === 'barcode' && <ReportBarcodePreview element={element} />}
+        {(element.type === 'text' || element.type === 'memo') && (
+          <span className="wr-report-text-value">
+            {element.value.kind === 'static'
+              ? formatReportLabel(element.value.value, element.format)
+              : numberedRecord && element.value.kind === 'row' && element.value.path === ''
+                ? 'Record number'
+                : reportValueLabel(element.value)}
+          </span>
+        )}
+        {selected && element.type === 'memo' && element.autoGrow && (
+          <span className="wr-report-flow-tag" title="Preview to see the expanded height">
+            Auto
+          </span>
         )}
         {element.type === 'image' &&
           (element.value.kind === 'static' &&
@@ -352,9 +395,10 @@ export function ReportCanvas({
         {element.type === 'line' && (
           <span
             className="wr-report-line-value"
+            data-orientation={element.orientation ?? 'horizontal'}
             style={{
-              borderTopColor: element.color,
-              borderTopWidth: ((element.strokeWidth * 25.4) / 72) * scale,
+              borderColor: element.color,
+              borderWidth: ((element.strokeWidth * 25.4) / 72) * scale,
             }}
           />
         )}
@@ -400,6 +444,8 @@ export function ReportCanvas({
                     cellPath,
                     primaryProjection,
                     projectionLabel,
+                    0,
+                    numberedRecord,
                   ),
                 )}
               </div>
@@ -407,9 +453,20 @@ export function ReportCanvas({
           })()}
         {element.type === 'repeater' && (
           <>
-            <span className="wr-report-repeater-label">
-              Repeated row · {element.source.listPath || 'choose a response list'}
-            </span>
+            {(selected || selection.parentId === element.id || !element.children.length) && (
+              <span className="wr-report-repeater-label">
+                {element.name} ·{' '}
+                {element.source.scope === 'fixed'
+                  ? `${element.source.count} fixed ${element.source.count === 1 ? 'record' : 'records'}`
+                  : element.source.listPath ||
+                    (element.source.scope === 'row'
+                      ? 'Row value'
+                      : element.source.operationId
+                        ? 'Response'
+                        : 'Choose a data source')}
+                {element.layout?.responsive ? ' · Responsive' : ''}
+              </span>
+            )}
             {(['header', 'row', 'footer'] as const).map((kind) => {
               const part = kind === 'row' ? undefined : element[kind];
               if (kind !== 'row' && part === undefined) return null;
@@ -429,10 +486,18 @@ export function ReportCanvas({
               const layout =
                 kind === 'row' ? reportRepeaterLayout(element) : reportRepeaterSectionLayout(part);
               const columns = Math.max(1, Math.min(24, Math.trunc(layout.columns) || 1));
-              const columnWidth =
-                kind === 'row'
-                  ? reportRepeaterColumnWidth(element)
-                  : reportRepeaterSectionColumnWidth(element, kind);
+              const gap =
+                columns === 1 || !Number.isFinite(layout.columnGap)
+                  ? 0
+                  : Math.max(
+                      0,
+                      Math.min(layout.columnGap, (element.width - 0.1 * columns) / (columns - 1)),
+                    );
+              const columnWidth = Math.max(0.1, (element.width - (columns - 1) * gap) / columns);
+              const fill =
+                part?.backgroundColor === undefined ? paint.backgroundColor : part.backgroundColor;
+              const active =
+                selection.parentId === element.id && (selection.section ?? 'row') === kind;
               return (
                 <div
                   key={kind}
@@ -442,6 +507,7 @@ export function ReportCanvas({
                     top: top * scale,
                     height: height * scale,
                     width: element.width * scale,
+                    backgroundColor: fill ?? 'transparent',
                   }}
                   onDragOver={(event) => {
                     event.stopPropagation();
@@ -457,10 +523,15 @@ export function ReportCanvas({
                   <button
                     type="button"
                     className="wr-report-repeater-section-tag"
+                    title={`Edit ${kind === 'row' ? 'row template' : kind}`}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();
-                      onSelect(target);
+                      onSelect({
+                        ...target,
+                        column: 0,
+                        canvasPath: `${canvasPath}${JSON.stringify([element.id, kind, 0])}`,
+                      });
                     }}
                   >
                     {kind === 'row'
@@ -482,8 +553,7 @@ export function ReportCanvas({
                         key={index}
                         className="wr-report-repeater-divider"
                         style={{
-                          left:
-                            ((index + 1) * columnWidth + (index + 0.5) * layout.columnGap) * scale,
+                          left: ((index + 1) * columnWidth + (index + 0.5) * gap) * scale,
                           borderLeft: `${paint.lineWidth * scale}px solid ${paint.lineColor}`,
                         }}
                       />
@@ -497,16 +567,35 @@ export function ReportCanvas({
                         : projectionLabel;
                     const cellTarget: ReportSelection = { ...target, column, canvasPath: cellPath };
                     const dropKey = `${cellPath}:drop`;
+                    const editing =
+                      active &&
+                      (selection.canvasPath === undefined
+                        ? primaryProjection && column === (selection.column ?? 0)
+                        : selection.canvasPath === cellPath);
+                    const contents =
+                      kind === 'row'
+                        ? children
+                        : children.filter((child) => (child.column ?? 0) === column);
+                    const condensed =
+                      !cellPrimary &&
+                      !selection.canvasPath?.startsWith(cellPath) &&
+                      contents.length > projectionBudget;
+                    if (!cellPrimary && !condensed) projectionBudget -= contents.length;
                     return (
                       <div
                         key={column}
-                        className={`wr-report-section-column${dropTarget === dropKey ? ' is-drop-target' : ''}`}
+                        className={`wr-report-section-column${editing ? ' is-editing' : ''}${dropTarget === dropKey ? ' is-drop-target' : ''}`}
                         data-report-section-column={column}
                         data-report-primary={cellPrimary}
                         style={{
-                          left: column * (columnWidth + layout.columnGap) * scale,
+                          left: column * (columnWidth + gap) * scale,
                           width: columnWidth * scale,
                           height: height * scale,
+                        }}
+                        onDoubleClick={(event) => {
+                          if (event.target !== event.currentTarget) return;
+                          event.stopPropagation();
+                          onSelect(cellTarget);
                         }}
                         onDragOver={(event) => {
                           over(event, cellTarget);
@@ -528,9 +617,20 @@ export function ReportCanvas({
                             Column {column + 1}
                           </button>
                         )}
-                        {children
-                          .filter((child) => kind === 'row' || (child.column ?? 0) === column)
-                          .map((child) =>
+                        {(condensed ||
+                          (!contents.length &&
+                            columnWidth * scale > 115 &&
+                            height * scale > 28)) && (
+                          <span className="wr-report-repeater-empty">
+                            {condensed
+                              ? 'Shared template'
+                              : editing
+                                ? 'Drop components here'
+                                : `Double-click to edit ${kind === 'row' ? 'row' : kind}`}
+                          </span>
+                        )}
+                        {!condensed &&
+                          contents.map((child) =>
                             renderElement(
                               child,
                               bandId,
@@ -542,6 +642,7 @@ export function ReportCanvas({
                               cellPrimary,
                               cellLabel,
                               column,
+                              kind === 'row' ? element.source.scope === 'fixed' : numberedRecord,
                             ),
                           )}
                       </div>
@@ -587,24 +688,42 @@ export function ReportCanvas({
     );
   };
   return (
-    <div className="wr-report-canvas-scroll">
+    <div
+      className="wr-report-canvas-scroll"
+      ref={viewport}
+      style={
+        {
+          '--wr-report-paper-width': `${paper.width * scale}px`,
+          '--wr-report-left-margin': `${template.paper.margins.left * scale}px`,
+        } as CSSProperties
+      }
+    >
       <div className="wr-report-paper-caption">
-        {template.paper.size} · {template.paper.orientation} · millimetres
+        <span>
+          {template.paper.size} · {paper.width} × {paper.height} mm
+        </span>
+        <span>{template.paper.orientation}</span>
       </div>
       <div
         className="wr-report-paper"
         style={{
-          width: paper.width * scale,
           minHeight: paper.height * scale,
           padding: `${String(template.paper.margins.top * scale)}px ${String(template.paper.margins.right * scale)}px ${String(template.paper.margins.bottom * scale)}px ${String(template.paper.margins.left * scale)}px`,
         }}
       >
-        {reportOrderedBands(template).map((band) => (
+        {rulers && (
+          <>
+            <ReportRuler size={paper.width} scale={scale} />
+            <ReportRuler size={paper.height} scale={scale} vertical />
+          </>
+        )}
+        {canvasBands(template, scale, paper.height).map(({ band, height, labelOffset }) => (
           <section
             key={band.id}
             data-report-band-kind={band.kind}
+            data-report-band={band.id}
             className={`wr-report-band${selection.bandId === band.id ? ' is-active' : ''}${paletteType !== null && dropTarget === band.id ? ' is-drop-target' : ''}`}
-            style={{ height: Math.max(0.5, band.height) * scale }}
+            style={{ height }}
             onDragOver={(event) => over(event, { bandId: band.id, elementId: null })}
             onDrop={(event) => drop(event, { bandId: band.id, elementId: null })}
             onDragLeave={() => setDropTarget(null)}
@@ -613,16 +732,20 @@ export function ReportCanvas({
             <button
               type="button"
               className="wr-report-band-tag"
-              onClick={() => onSelect({ bandId: band.id, elementId: null })}
+              aria-pressed={selection.bandId === band.id}
+              style={{ top: labelOffset - 1, height: bandLabelHeight }}
+              title={`${REPORT_BAND_LABELS[band.kind]} · ${Number(band.height.toFixed(3))} mm`}
             >
-              {REPORT_BAND_LABELS[band.kind]} <span>{band.height} mm</span>
+              <span>{REPORT_BAND_LABELS[band.kind]}</span>
+              <small>{Number(band.height.toFixed(2))} mm</small>
             </button>
             {band.elements.map((element) => renderElement(element, band.id, width, band.height))}
           </section>
         ))}
       </div>
       <p className="wr-report-canvas-note">
-        8 px snapping · drag to move · use the corner to resize · arrows move by 0.5 mm
+        {snap ? '8 px snapping' : 'Free positioning'} · Arrows move 0.5 mm · Shift + arrows move 5
+        mm
       </p>
     </div>
   );

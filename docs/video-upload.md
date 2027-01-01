@@ -42,6 +42,11 @@ not expose an absolute local path.
 | Maximum file size (MB)     | `maxFileSizeMB`      | Optional positive limit; 1 MB = 1024² bytes; empty/`null` disables.                   |
 | Maximum duration (seconds) | `maxDurationSeconds` | Optional positive limit; empty/`null` disables.                                       |
 
+An untouched Video Upload can be previewed with both limits empty. The
+compiler accepts `null` for these optional limits and checks any supplied
+number before building. Invalid limits point to the component's **Limits**
+group in the Inspector.
+
 Limits are checked on selection and before upload, including code changes.
 Duration comes from video `loadedmetadata` without playback. Unsupported codecs
 or containers can yield `null`; selection then fails explicitly if a duration

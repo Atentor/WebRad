@@ -7,6 +7,7 @@ import type {
   DebugEvent,
   DebugExceptionMode,
   DebugFrame,
+  DebugPauseCause,
   DebugState,
   DebugValue,
   DebugVariable,
@@ -43,9 +44,26 @@ const frameSchema = z.object({
 });
 const pausedSchema = z.object({
   reason: z.string(),
+  hitBreakpoints: z.array(z.string()).default([]),
   callFrames: z.array(frameSchema),
   data: z.unknown().optional(),
 });
+
+type PauseCommand = Extract<DebugAction, DebugPauseCause>;
+
+function pauseCause(
+  reason: string,
+  hitBreakpoints: readonly string[],
+  registered: ReadonlyMap<string, number>,
+  command: PauseCommand | undefined,
+): DebugPauseCause | undefined {
+  if (reason === 'exception' || reason === 'promiseRejection') return reason;
+  if (hitBreakpoints.some((id) => registered.has(id))) return 'breakpoint';
+  if (hitBreakpoints.length > 0) return undefined;
+  if (reason === 'step') return command && command !== 'pause' ? command : 'step';
+  if (reason === 'other' || reason === 'debugCommand') return command;
+  return undefined;
+}
 
 /** A session owns CDP identifiers; renderer-visible handles are opaque and pause scoped. */
 export class DebugSession {
@@ -57,7 +75,7 @@ export class DebugSession {
   private readonly breakpointIds = new Map<string, number>();
   private readonly scriptIds = new Set<string>();
   private readonly scriptEnds = new Map<string, { lineNumber: number; columnNumber: number }>();
-  private stepping = false;
+  private pendingPause: PauseCommand | undefined;
   private scriptStart = { line: 0, column: 0 };
   private instrumentationId: string | undefined;
   private authoredBreakpoints: readonly DebugBreakpoint[] = [];
@@ -305,8 +323,16 @@ export class DebugSession {
       const parsed = pausedSchema.safeParse(input);
       if (!parsed.success) return;
       const top = parsed.data.callFrames[0];
+      const cause = pauseCause(
+        parsed.data.reason,
+        parsed.data.hitBreakpoints,
+        this.breakpointIds,
+        this.pendingPause,
+      );
       if (
-        this.stepping &&
+        this.pendingPause !== undefined &&
+        this.pendingPause !== 'pause' &&
+        cause !== 'breakpoint' &&
         top !== undefined &&
         parsed.data.reason !== 'exception' &&
         parsed.data.reason !== 'promiseRejection' &&
@@ -316,7 +342,7 @@ export class DebugSession {
         await this.transport.send('Debugger.stepOut');
         return;
       }
-      this.stepping = false;
+      this.pendingPause = undefined;
       this.clearPause();
       const exception = remoteObjectSchema.safeParse(parsed.data.data);
       const frames: DebugFrame[] = parsed.data.callFrames.map((frame) => {
@@ -339,12 +365,19 @@ export class DebugSession {
         status: 'paused',
         frames,
         reason: parsed.data.reason,
+        pauseCause: cause,
         exception: exception.success ? this.value(exception.data, true) : undefined,
         message: undefined,
       });
     } else if (method === 'Debugger.resumed') {
       this.clearPause();
-      this.update({ status: 'running', frames: [], reason: undefined, exception: undefined });
+      this.update({
+        status: 'running',
+        frames: [],
+        reason: undefined,
+        pauseCause: undefined,
+        exception: undefined,
+      });
     } else if (method === 'Runtime.consoleAPICalled') {
       const parsed = z
         .object({ type: z.string(), args: z.array(remoteObjectSchema) })
@@ -380,13 +413,25 @@ export class DebugSession {
   async command(action: Exclude<DebugAction, 'stop' | 'restart'>): Promise<DebugState> {
     if (action === 'pause') {
       if (this.state.status !== 'running') throw new Error('The application is not running.');
-      await this.transport.send('Debugger.pause');
+      this.pendingPause = action;
+      try {
+        await this.transport.send('Debugger.pause');
+      } catch (error) {
+        this.pendingPause = undefined;
+        throw error;
+      }
     } else {
       if (this.state.status !== 'paused') throw new Error('The application must be paused.');
       // Invalidate renderer capabilities before any asynchronous resume or step operation.
       this.clearPause();
-      this.stepping = action !== 'resume';
-      this.update({ status: 'running', frames: [], reason: undefined, exception: undefined });
+      this.pendingPause = action === 'resume' ? undefined : action;
+      this.update({
+        status: 'running',
+        frames: [],
+        reason: undefined,
+        pauseCause: undefined,
+        exception: undefined,
+      });
       const skipList =
         action === 'stepOver' || action === 'stepInto'
           ? [...this.scriptIds].flatMap((scriptId) => {
@@ -399,10 +444,15 @@ export class DebugSession {
               });
             })
           : undefined;
-      await this.transport.send(
-        `Debugger.${action}`,
-        skipList === undefined ? undefined : { skipList },
-      );
+      try {
+        await this.transport.send(
+          `Debugger.${action}`,
+          skipList === undefined ? undefined : { skipList },
+        );
+      } catch (error) {
+        this.pendingPause = undefined;
+        throw error;
+      }
     }
     return this.state;
   }
@@ -510,12 +560,13 @@ export class DebugSession {
   }
 
   stopped(message?: string, error = false): void {
-    this.stepping = false;
+    this.pendingPause = undefined;
     this.clearPause();
     this.update({
       status: error ? 'error' : 'stopped',
       frames: [],
       reason: undefined,
+      pauseCause: undefined,
       exception: undefined,
       message,
     });

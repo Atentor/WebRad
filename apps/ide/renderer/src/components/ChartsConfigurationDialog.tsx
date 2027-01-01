@@ -12,6 +12,7 @@ import { ChartsAppearanceEditor } from './ChartsAppearanceEditor';
 import { ChartsSeriesEditor } from './ChartsSeriesEditor';
 import { ChartsTypePicker } from './ChartsTypePicker';
 import { CHART_SERIES_COLORS, chartSeriesIssue } from './charts-configuration';
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import './charts-configuration.css';
 
@@ -37,6 +38,7 @@ export function ChartsConfigurationDialog({
     const parsed = ChartsConfigurationSchema.safeParse(component.props.chartsConfig);
     return parsed.success ? parsed.data : createDefaultChartsConfiguration();
   });
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(draft), onClose);
   const [section, setSection] = useState<'data' | 'appearance'>('data');
   const [selectedId, setSelectedId] = useState<string | null>(draft.series[0]?.id ?? null);
   const selected = draft.series.find((series) => series.id === selectedId) ?? draft.series[0];
@@ -63,7 +65,7 @@ export function ChartsConfigurationDialog({
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      requestClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -145,7 +147,7 @@ export function ChartsConfigurationDialog({
             type="button"
             className="wr-modal-close"
             aria-label="Close Charts configuration"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -288,7 +290,7 @@ export function ChartsConfigurationDialog({
                 ? `Finish configuring ${invalidSeries.length} series to save.`
                 : (configurationIssue ?? 'Changes apply when you save.')}
             </p>
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={!valid}>
@@ -296,6 +298,7 @@ export function ChartsConfigurationDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

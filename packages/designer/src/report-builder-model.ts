@@ -4,6 +4,7 @@ import {
   type WebReportBandKind,
   type WebReportElement,
   type WebReportParameter,
+  type WebReportRepeaterElement,
   type WebReportTemplate,
   type WebReportValueSource,
 } from '@webrad/runtime/report-template';
@@ -77,36 +78,43 @@ export function createReportElement(
   width: number,
   height: number,
 ): WebReportElement {
+  const defaults = {
+    text: { name: 'Label', width: 60, height: 8 },
+    memo: { name: 'Memo', width: 90, height: 18 },
+    barcode: { name: 'BarCode', width: 60, height: 20 },
+    image: { name: 'Image', width: 30, height: 20 },
+    line: { name: 'Line', width: 60, height: 1 },
+    repeater: { name: 'Repeater', width, height: 18 },
+    group: { name: 'Group', width, height: 30 },
+  }[type];
   const base = {
     id: crypto.randomUUID(),
-    name: { text: 'Text', image: 'Image', line: 'Line', repeater: 'Repeater', group: 'Group' }[
-      type
-    ],
+    name: defaults.name,
     x: 0,
     y: 0,
-    width: Math.min(
-      width,
-      type === 'repeater' || type === 'group' ? width : type === 'image' ? 30 : 60,
-    ),
-    height: Math.min(
-      height,
-      type === 'line'
-        ? 1
-        : type === 'repeater'
-          ? 18
-          : type === 'group'
-            ? 30
-            : type === 'image'
-              ? 20
-              : 8,
-    ),
+    width: Math.min(width, defaults.width),
+    height: Math.min(height, defaults.height),
   };
   switch (type) {
-    case 'text':
+    case 'barcode':
       return {
         ...base,
         type,
-        value: { kind: 'static', value: 'Text' },
+        value: { kind: 'static', value: '123456789012' },
+        format: 'code128',
+        color: '#000000',
+        padding: 12,
+        showText: true,
+        textSize: 10,
+        barHeight: 12,
+        errorCorrection: 'M',
+      };
+    case 'memo':
+    case 'text':
+      return {
+        ...base,
+        ...(type === 'memo' ? { type, autoGrow: true } : { type }),
+        value: { kind: 'static', value: base.name },
         fontSize: 11,
         color: '#1e293b',
         bold: false,
@@ -123,6 +131,7 @@ export function createReportElement(
         ...base,
         type,
         source: { apiClientId: '', operationId: '', listPath: '' },
+        layout: { columns: 1, rows: 0, columnGap: 0, fill: 'rows', responsive: true },
         gap: 0,
         children: [],
       };
@@ -238,13 +247,19 @@ export function reportBindingError(
   template: WebReportTemplate,
   components: readonly ComponentNode[],
 ): string | null {
+  const sources = new Map<string, ReturnType<typeof reportApiSource>>();
+  const lookup = (client: string, operation: string, list = '') => {
+    const key = JSON.stringify([client, operation, list]);
+    let source = sources.get(key);
+    if (!source) {
+      source = reportApiSource(components, client, operation, list);
+      sources.set(key, source);
+    }
+    return source;
+  };
   const visit = (
     element: WebReportElement,
-    rowSource?: {
-      readonly apiClientId: string;
-      readonly operationId: string;
-      readonly listPath: string;
-    },
+    rowSource?: WebReportRepeaterElement['source'],
   ): string | null => {
     if (element.type === 'group') {
       for (const child of element.children) {
@@ -252,18 +267,19 @@ export function reportBindingError(
         if (error !== null) return error;
       }
     } else if (element.type === 'repeater') {
+      if (element.source.scope === 'row' && (!rowSource || rowSource.scope === 'fixed'))
+        return `${element.name}: choose an API source or a parent with a list field.`;
       const effective =
         element.source.scope === 'row' && rowSource !== undefined
           ? { ...rowSource, listPath: `${rowSource.listPath}/*${element.source.listPath}` }
           : element.source;
-      const source = reportApiSource(
-        components,
-        effective.apiClientId,
-        effective.operationId,
-        effective.listPath,
-      );
-      if (source.operation === undefined || !source.listExists)
-        return `${element.name}: choose an API Client, operation and response list.`;
+      if (effective.scope !== 'fixed') {
+        const source = lookup(effective.apiClientId, effective.operationId, effective.listPath);
+        if (source.operation === undefined || !source.listExists)
+          return element.source.scope === 'row'
+            ? `${element.name}: choose an available parent row list.`
+            : `${element.name}: choose an API Client, operation and response list or use Fixed count.`;
+      }
       for (const child of [
         ...(element.header?.elements ?? []),
         ...(element.footer?.elements ?? []),
@@ -278,7 +294,7 @@ export function reportBindingError(
     } else if ('value' in element) {
       if (element.value.kind === 'field') {
         const value = element.value;
-        const source = reportApiSource(components, value.apiClientId, value.operationId);
+        const source = lookup(value.apiClientId, value.operationId);
         if (
           source.operation === undefined ||
           !source.fields.some((item) => item.path === value.path)
@@ -287,14 +303,14 @@ export function reportBindingError(
       }
       if (element.value.kind === 'row' && rowSource !== undefined) {
         const value = element.value;
-        const source = reportApiSource(
-          components,
-          rowSource.apiClientId,
-          rowSource.operationId,
-          rowSource.listPath,
-        );
-        if (!source.rowFields.some((item) => item.path === value.path))
-          return `${element.name}: choose an available row field.`;
+        if (rowSource.scope === 'fixed') {
+          if (value.path !== '')
+            return `${element.name}: choose Record number or a different value source.`;
+        } else {
+          const source = lookup(rowSource.apiClientId, rowSource.operationId, rowSource.listPath);
+          if (!source.rowFieldTypes.has(value.path))
+            return `${element.name}: choose an available row field. Missing ${value.path || 'row value'}.`;
+        }
       }
     }
     return null;

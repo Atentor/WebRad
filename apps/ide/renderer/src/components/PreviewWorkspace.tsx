@@ -9,8 +9,12 @@ import { PreviewDimension, PreviewResizeHandles } from './PreviewSizing';
 import { previewDimensions, type PreviewViewport } from './preview-viewport';
 import { ErrorBoundary } from './ErrorBoundary';
 import { previewPageAddress } from '../../../shared/preview-route';
+import type { WebRadProject } from '@webrad/project-model';
+import { previewRouteName } from '../../../shared/preview-target';
+import { PreviewPageDialog } from './PreviewPageDialog';
 
 interface PreviewWorkspaceProps {
+  project?: WebRadProject | null;
   projectName: string;
   url: string | null;
   building: boolean;
@@ -34,6 +38,7 @@ const VIEWPORT_ICONS: Record<DesignerViewportName, IconName> = {
 };
 
 export function PreviewWorkspace({
+  project,
   projectName,
   url,
   building,
@@ -51,6 +56,7 @@ export function PreviewWorkspace({
   const viewportRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [copyStatus, setCopyStatus] = useState('');
+  const [choosing, setChoosing] = useState(false);
   const addressRef = useRef<HTMLInputElement>(null);
   const { width, height } = previewDimensions(viewport);
   useEffect(() => {
@@ -101,7 +107,7 @@ export function PreviewWorkspace({
   }, [publicationId, url, onError]);
   usePreviewBounds(
     viewportRef,
-    visible ? (debug?.sessionId ?? publicationId ?? null) : null,
+    visible && !choosing ? (debug?.sessionId ?? publicationId ?? null) : null,
     debug ? debug.boundsVersion : 2,
     onError,
   );
@@ -118,6 +124,19 @@ export function PreviewWorkspace({
         onStop();
       }}
     >
+      {choosing && project && publicationId && !debug && (
+        <PreviewPageDialog
+          project={project}
+          initialPage={
+            project.pages.find(
+              (page) => previewRouteName(page, project.entryPage) === pageAddress.split('?')[0],
+            )?.id ?? project.entryPage
+          }
+          onClose={() => setChoosing(false)}
+          onOpen={(target) => window.webrad.build.navigatePreview(publicationId, target)}
+          onRestart={() => window.webrad.build.navigatePreview(publicationId, null)}
+        />
+      )}
       <header className="wr-preview-toolbar" aria-label="Preview controls">
         <div
           className="wr-preview-brand"
@@ -129,6 +148,18 @@ export function PreviewWorkspace({
             {projectName}
           </span>
         </div>
+        {project && publicationId && route?.url === url && !debug && (
+          <button
+            type="button"
+            className="wr-preview-page-picker"
+            aria-label="Choose preview page"
+            title="Choose a page or restart at entry"
+            onClick={() => setChoosing(true)}
+          >
+            <Icon name="page" />
+            <span>Page</span>
+          </button>
+        )}
         <div className="wr-preview-address">
           <Icon name="globe" />
           <input

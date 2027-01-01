@@ -208,6 +208,7 @@ export async function runPageTabsConfigurationSmoke(
       `document.querySelectorAll(${JSON.stringify(option)}).length === 1 && ${caption}?.value !== 'Details'`,
     );
     await click(`${dialog} .wr-page-tabs-cancel`);
+    await click('.wr-draft-confirmation button:last-child');
     await ready(`${query(dialog)} === null`);
     await click(configure);
     await ready(

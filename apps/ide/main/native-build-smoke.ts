@@ -331,6 +331,29 @@ export async function runNativeBuildSmoke(
   log('renderer Native Build settings separation passed');
   const requirementsScope = `${buildScope} [aria-label="Build Requirements"]`;
   await setField(buildScope, 'Target Platform', 'web');
+  const expectedEnvironment =
+    saved.project.settings.build.environment === 'production' ? 'Production' : 'Development';
+  const checkDestination = (directory: string) =>
+    waitFor(`document.querySelector('${buildScope} .wr-build-destination code')?.textContent ===
+      ${JSON.stringify(path.join(directory, saved.project.name))} &&
+      document.querySelector('${buildScope} .wr-build-environment strong')?.textContent ===
+      ${JSON.stringify(expectedEnvironment)}`);
+  await checkDestination(destination);
+  const alternate = path.join(destination, 'web');
+  await fs.mkdir(alternate);
+  try {
+    for (const directory of [alternate, destination]) {
+      dialog.showOpenDialog = (async () => ({
+        canceled: false,
+        filePaths: [directory],
+      })) as typeof dialog.showOpenDialog;
+      await clickButton('Change folder');
+      await checkDestination(directory);
+    }
+  } finally {
+    dialog.showOpenDialog = originalPicker;
+  }
+  log('renderer Build Application destination passed: Web/PWA folder, picker and environment');
   await waitFor(`(() => {
     const rows = [...document.querySelectorAll('${requirementsScope} [data-status]')];
     return rows.length > 0 && rows.every((row) => row.dataset.status === 'available')

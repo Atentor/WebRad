@@ -1,9 +1,6 @@
-import {
-  ChangePropertyCommand,
-  synchronizeRestGoApiConfiguration,
-  type RestGoPublishedApi,
-} from '@webrad/designer';
+import { synchronizeRestGoApiConfiguration, type RestGoPublishedApi } from '@webrad/designer';
 import { parseApiClientConfiguration, type PageModel } from '@webrad/project-model';
+import { dataGridClientCommands } from '../data-grid-clients';
 import type { DesignerController } from './designer-controller';
 import type { ProjectController } from './project-controller';
 
@@ -32,14 +29,21 @@ export function synchronizeProjectRestGoClients(
   let updated = 0;
   const issues: string[] = [];
   const synchronize = <T extends PageModel>(document: T): T => {
-    const commands: ChangePropertyCommand[] = [];
+    const commands: ReturnType<typeof dataGridClientCommands> = [];
     for (const component of document.components) {
       if (component.type !== 'WebApiClient') continue;
       try {
         const current = parseApiClientConfiguration(component.props.apiClientConfig);
         const next = synchronizeRestGoApiConfiguration(current, apis);
         if (next === current) continue;
-        commands.push(new ChangePropertyCommand(component.id, 'apiClientConfig', next));
+        commands.push(
+          ...dataGridClientCommands(
+            document,
+            { ...component, props: { ...component.props, apiClientConfig: next } },
+            baseUrl,
+          ),
+        );
+        updated++;
       } catch (reason) {
         issues.push(
           `${document.name}.${component.name}: ${reason instanceof Error ? reason.message : 'Could not synchronize this API Client.'}`,
@@ -47,7 +51,6 @@ export function synchronizeProjectRestGoClients(
       }
     }
     if (commands.length === 0) return document;
-    updated += commands.length;
     return designerController.executeMany(
       document,
       'Synchronize RestGo API Clients',

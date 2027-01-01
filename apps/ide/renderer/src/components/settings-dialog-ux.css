@@ -1,3 +1,21 @@
+.wr-draft-scope {
+  min-width: 0;
+  align-self: center;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--wr-muted-text);
+  line-height: 1.35;
+}
+
+.wr-draft-confirmation {
+  padding: 0;
+  color: var(--wr-text);
+}
+
+.wr-draft-confirmation::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
 .wr-settings-field-error {
   color: var(--wr-danger, #f87171);
   font-size: 12px;
@@ -75,4 +93,45 @@
 .wr-build-result-target {
   margin: 0 0 12px;
   line-height: 1.5;
+}
+
+.wr-build-environment {
+  display: grid;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.wr-build-environment strong {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wr-build-destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 12px;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.wr-build-destination button {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.wr-build-destination code {
+  grid-column: 1 / -1;
+  max-height: 5.5em;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--wr-panel-alt);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  user-select: text;
+  line-height: 1.45;
 }

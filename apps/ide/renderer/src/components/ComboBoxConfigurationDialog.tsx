@@ -1,3 +1,4 @@
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import {
   ComboBoxConfigurationSchema,
@@ -41,6 +42,7 @@ export function ComboBoxConfigurationDialog({
     const parsed = ComboBoxConfigurationSchema.safeParse(component.props.comboBoxConfig);
     return parsed.success ? parsed.data : null;
   });
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(draft), onClose);
   const clients = availableComponents.filter(
     (candidate) => candidate.type === 'WebApiClient' || candidate.type === 'WebGraphQLClient',
   );
@@ -86,7 +88,7 @@ export function ComboBoxConfigurationDialog({
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      requestClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -117,14 +119,14 @@ export function ComboBoxConfigurationDialog({
       >
         <header className="wr-modal-header">
           <div>
-            <span className="wr-modal-eyebrow">ComboBox / {component.name}</span>
-            <h2 id={titleId}>Configure ComboBox</h2>
+            <span className="wr-modal-eyebrow">Combo Box / {component.name}</span>
+            <h2 id={titleId}>Configure Combo Box</h2>
           </div>
           <button
             type="button"
             className="wr-modal-close"
-            aria-label="Close ComboBox configuration"
-            onClick={onClose}
+            aria-label="Close Combo Box configuration"
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -142,7 +144,7 @@ export function ComboBoxConfigurationDialog({
                 <span>Data source</span>
                 <select
                   ref={sourceRef}
-                  aria-label="ComboBox data source"
+                  aria-label="Combo Box data source"
                   value={draft === null ? '' : (sourceId ?? UNSELECTED)}
                   onChange={(event) => {
                     const id = event.currentTarget.value;
@@ -193,7 +195,7 @@ export function ComboBoxConfigurationDialog({
               <label>
                 <span>Operation</span>
                 <select
-                  aria-label="ComboBox operation"
+                  aria-label="Combo Box operation"
                   disabled={client === undefined}
                   value={
                     graphQL === undefined
@@ -230,7 +232,7 @@ export function ComboBoxConfigurationDialog({
                 <label>
                   <span>Response list</span>
                   <select
-                    aria-label="ComboBox response list"
+                    aria-label="Combo Box response list"
                     disabled={operation === undefined}
                     value={
                       choices.lists.some((choice) => choice.path === draft?.listPath)
@@ -263,7 +265,7 @@ export function ComboBoxConfigurationDialog({
                   <label key={field}>
                     <span>{label}</span>
                     <select
-                      aria-label={`ComboBox ${label.toLowerCase()}`}
+                      aria-label={`Combo Box ${label.toLowerCase()}`}
                       disabled={draft === null || choices.fields.length === 0}
                       value={
                         choices.fields.some((choice) => choice.path === draft?.[field])
@@ -308,7 +310,7 @@ export function ComboBoxConfigurationDialog({
             )}
           </div>
           <footer className="wr-modal-actions wr-data-grid-configuration-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={!valid}>
@@ -316,6 +318,7 @@ export function ComboBoxConfigurationDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

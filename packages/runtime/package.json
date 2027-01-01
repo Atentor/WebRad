@@ -24,6 +24,10 @@
       "types": "./src/data-grid-labels.ts",
       "default": "./src/data-grid-labels.ts"
     },
+    "./data-grid-request": {
+      "types": "./src/data-grid-request.ts",
+      "default": "./src/data-grid-request.ts"
+    },
     "./graphql-editor-choice": {
       "types": "./src/graphql-editor-choice.ts",
       "default": "./src/graphql-editor-choice.ts"
@@ -55,6 +59,18 @@
     "./report-template": {
       "types": "./src/report-template.ts",
       "default": "./src/report-template.ts"
+    },
+    "./report-format": {
+      "types": "./src/report-format.ts",
+      "default": "./src/report-format.ts"
+    },
+    "./report-barcode": {
+      "types": "./src/report-barcode.ts",
+      "default": "./src/report-barcode.ts"
+    },
+    "./report-pdf": {
+      "types": "./src/report-pdf.ts",
+      "default": "./src/report-pdf.ts"
     },
     "./panel-progress": {
       "types": "./src/panel-progress.ts",
@@ -95,6 +111,7 @@
   },
   "types": "./src/index.ts",
   "dependencies": {
+    "@bwip-js/browser": "4.11.4",
     "@webrad/restgo-sdk": "0.1.0",
     "lucide": "1.88.0",
     "pdf-lib": "1.17.1",

@@ -1,0 +1,196 @@
+/* Keep the document tabs centered, independently of the two outer controls. */
+.wr-editor-workspace-with-views > .wr-view-tabs,
+.wr-designer-view-controls {
+  grid-area: 1 / 1;
+}
+
+.wr-designer-view-controls {
+  container: designer-controls / inline-size;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 6px;
+  min-width: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.wr-designer-view-controls > div,
+.wr-designer-view-controls button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wr-designer-view-controls button {
+  pointer-events: auto;
+  height: 25px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wr-muted-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wr-designer-view-controls strong {
+  color: var(--wr-text);
+  font-weight: 550;
+}
+
+.wr-designer-view-controls select {
+  pointer-events: auto;
+  height: 25px;
+  width: 76px;
+  padding-inline: 6px 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--wr-text);
+  background-color: var(--wr-panel-alt);
+  border: 1px solid var(--wr-border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wr-designer-view-controls select:has(option[value='fit']) {
+  width: 88px;
+}
+
+.wr-designer-view-controls select:hover {
+  border-color: var(--wr-accent);
+}
+
+.wr-designer-view-controls :is(select, button):focus-visible {
+  outline: 1px solid var(--wr-accent);
+  outline-offset: 1px;
+}
+
+.wr-designer-view-controls button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.wr-designer-view-controls button:hover:not(:disabled),
+.wr-responsive-overflow button:hover {
+  background: var(--wr-surface-hover);
+  color: var(--wr-text);
+}
+
+.wr-designer-view-controls button[aria-pressed='true'] {
+  background: var(--wr-panel-alt);
+  color: var(--wr-text);
+  border-color: var(--wr-border);
+}
+
+.wr-designer-view-controls .wr-icon,
+.wr-placement-warning .wr-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.wr-designer-view-width .wr-icon,
+.wr-placement-warning .wr-icon {
+  color: var(--wr-warning);
+}
+
+@container designer-controls (width < 620px) {
+  .wr-designer-view-controls button span {
+    display: none;
+  }
+}
+
+@container designer-controls (width < 460px) {
+  .wr-designer-view-controls button {
+    padding-inline: 3px;
+    gap: 2px;
+    font-size: 11px;
+  }
+
+  .wr-designer-view-controls select,
+  .wr-designer-view-controls select:has(option[value='fit']) {
+    width: 76px;
+    font-size: 11px;
+    padding-inline: 3px 0;
+  }
+}
+
+@container (width < 455px) {
+  .wr-designer-view-controls + .wr-view-tabs button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .wr-designer-view-controls + .wr-view-tabs .wr-view-tab-label {
+    display: none;
+  }
+}
+
+.wr-tool-palette-compact:has(.wr-palette-target) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.wr-palette-target {
+  padding: 4px 9px;
+  border-bottom: 1px solid var(--wr-border);
+  color: var(--wr-muted-text);
+  font-size: 11px;
+}
+
+.wr-palette-target > div {
+  display: flex;
+  gap: 4px;
+}
+
+.wr-palette-target strong,
+.wr-responsive-overflow strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+  color: var(--wr-text);
+}
+
+.wr-placement-warning {
+  margin-top: 4px;
+  color: var(--wr-text);
+  overflow-wrap: anywhere;
+}
+
+.wr-responsive-overflow ul {
+  display: grid;
+  gap: 8px;
+  max-height: 190px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.wr-responsive-overflow li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+  color: var(--wr-muted-text);
+}
+
+.wr-responsive-overflow li > div {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 4px;
+}
+
+.wr-responsive-overflow button {
+  padding: 3px 5px;
+  border: 1px solid var(--wr-border);
+  border-radius: 4px;
+  background: var(--wr-surface);
+  color: var(--wr-text);
+  font-size: 11px;
+}

@@ -8,7 +8,7 @@ import { comboBoxBinding, comboBoxProject, comboBoxUserSources } from './fixture
 import { withChromium } from './chromium';
 const browserPath = process.env.WEBRAD_BROWSER_PATH;
 it.runIf(browserPath !== undefined).each(['api', 'static'] as const)(
-  'configures a %s ComboBox in Chromium and executes its compiled F9 Preview',
+  'configures a %s Combo Box in Chromium and executes its compiled F9 Preview',
   async (mode) => {
     const screenshotPath = process.env.WEBRAD_COMBOBOX_SCREENSHOT?.replace(
       /\.png$/u,
@@ -16,6 +16,7 @@ it.runIf(browserPath !== undefined).each(['api', 'static'] as const)(
     );
     let previewHtml = '';
     let dialogScript = '';
+    let dialogCss = '';
     const ideCss = (
       await Promise.all(
         ['theme.css', 'layout.css'].map((file) =>
@@ -58,7 +59,7 @@ it.runIf(browserPath !== undefined).each(['api', 'static'] as const)(
           : request.url === '/dialog.js'
             ? dialogScript
             : request.url === '/ide.css'
-              ? ideCss
+              ? ideCss + '\n' + dialogCss
               : '<!doctype html><html><head><link rel="stylesheet" href="/ide.css"></head><body><div id="root" style="height:0"></div><iframe style="width:100%;height:350px;border:0" title="Compiled F9 Preview" src="/index.html"></iframe><script src="/dialog.js"></script></body></html>',
       );
     });
@@ -120,11 +121,13 @@ it.runIf(browserPath !== undefined).each(['api', 'static'] as const)(
         },
         bundle: true,
         write: false,
+        outfile: 'dialog.js',
         platform: 'browser',
         format: 'iife',
         jsx: 'automatic',
       });
-      dialogScript = dialogBundle.outputFiles[0]?.text ?? '';
+      dialogScript = dialogBundle.outputFiles.find((file) => file.path.endsWith('.js'))?.text ?? '';
+      dialogCss = dialogBundle.outputFiles.find((file) => file.path.endsWith('.css'))?.text ?? '';
       await withChromium(browserPath!, url, async (send) => {
         const evaluate = async (expression: string): Promise<unknown> => {
           const result = await send('Runtime.evaluate', {
@@ -146,7 +149,7 @@ it.runIf(browserPath !== undefined).each(['api', 'static'] as const)(
           .poll(
             async () =>
               evaluate(
-                `Boolean(document.querySelector('[aria-label="${mode === 'api' ? 'ComboBox data source' : 'ComboBox Items'}"]')) && document.querySelector('iframe').contentDocument.querySelector('select')?.options.length === 2`,
+                `Boolean(document.querySelector('[aria-label="${mode === 'api' ? 'Combo Box data source' : 'Combo Box Items'}"]')) && document.querySelector('iframe').contentDocument.querySelector('select')?.options.length === 2`,
               ),
             { timeout: 15000 },
           )
@@ -154,24 +157,24 @@ it.runIf(browserPath !== undefined).each(['api', 'static'] as const)(
         if (mode === 'api') {
           await evaluate(`(() => {
         const change = (label, value) => { const select = document.querySelector('[aria-label="' + label + '"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
-        change('ComboBox data source', 'customers-api');
+        change('Combo Box data source', 'customers-api');
       })()`);
           await expect
             .poll(async () =>
               evaluate(
-                `document.querySelector('[aria-label="ComboBox display field"]').options.length`,
+                `document.querySelector('[aria-label="Combo Box display field"]').options.length`,
               ),
             )
             .toBe(4);
           await evaluate(`(() => {
-        for (const [label, value] of [['ComboBox display field', '/name'], ['ComboBox key field', '/id']]) {
+        for (const [label, value] of [['Combo Box display field', '/name'], ['Combo Box key field', '/id']]) {
           const select = document.querySelector('[aria-label="' + label + '"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true }));
         }
       })()`);
         } else {
           await evaluate(`(() => {
             const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-            for (const [label, rows] of [['ComboBox Items', ['Ana', 'Bruno']], ['ComboBox Values', ['1', '2']]]) {
+            for (const [label, rows] of [['Combo Box Items', ['Ana', 'Bruno']], ['Combo Box Values', ['1', '2']]]) {
               const field = document.querySelector('[aria-label="' + label + '"]');
               setter.call(field, rows.join(String.fromCharCode(10))); field.dispatchEvent(new Event('input', { bubbles: true }));
             }

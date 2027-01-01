@@ -1,3 +1,4 @@
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import {
   RepeatingGroupConfigurationSchema,
@@ -28,7 +29,6 @@ export function RepeatingGroupConfigurationDialog({
   onSave,
 }: RepeatingGroupConfigurationDialogProps): ReactElement {
   const titleId = useId();
-  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(onClose);
   const [draft, setDraft] = useState(() =>
     normalizeRepeatingGroupConfiguration(component.props.repeatingGroupConfig),
   );
@@ -38,6 +38,11 @@ export function RepeatingGroupConfigurationDialog({
     maxRowHeight: draft.maxRowHeight === null ? '' : String(draft.maxRowHeight),
     gap: String(draft.gap),
   }));
+  const { requestClose, confirmation } = useDraftClose(
+    useChangedDraft({ draft, numberDrafts }),
+    onClose,
+  );
+  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(requestClose);
   const source = repeatingGroupSource(availableComponents, draft);
   const apiClients = availableComponents.filter((candidate) => candidate.type === 'WebApiClient');
   const parsed = RepeatingGroupConfigurationSchema.safeParse(draft);
@@ -93,7 +98,7 @@ export function RepeatingGroupConfigurationDialog({
             type="button"
             className="wr-modal-close"
             aria-label="Close Repeating Group configuration"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -296,7 +301,7 @@ export function RepeatingGroupConfigurationDialog({
             </p>
           </div>
           <footer className="wr-modal-actions wr-data-grid-configuration-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={!valid}>
@@ -304,6 +309,7 @@ export function RepeatingGroupConfigurationDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

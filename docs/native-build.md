@@ -80,9 +80,18 @@ reject them explicitly instead of silently ignoring them.
 ## Build Application
 
 **Project → Build Application** selects the export platform, including **Web/PWA**.
-Name, version, architecture, format, configuration, and output belong in Project
-Settings. Web compiler options belong in **Build and publishing**; PWA options
-belong in **PWA and metadata**. Incompatible architecture/format choices adapt to
+The dialog previews the final project folder and export environment before
+you start. **Change folder** chooses a parent for the next build or CI export.
+Starting the operation saves it under **Project Settings → Native Application
+→ Output Directory**. Closing the dialog discards an unused folder choice.
+This setting applies to Web/PWA and native targets. For example, building
+`Portal` into `/srv/apps` produces `/srv/apps/Portal`.
+
+**Build and publishing → Deploy directory** only controls the separate
+`project.deploy` command. **Deploy environment** supplies the environment
+variables for Build Application, CI exports and Deploy. Preview has its own
+environment. Web compiler options belong in **Build and publishing** and PWA
+options belong in **PWA and metadata**. Incompatible architecture/format choices adapt to
 defaults for the selected platform. **Export for GitHub Actions** exports a
 standalone project without running a local native build.
 

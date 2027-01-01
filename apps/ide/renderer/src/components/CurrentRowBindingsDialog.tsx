@@ -1,3 +1,4 @@
+import { useChangedDraft, useDraftClose } from './useDraftClose';
 import { Icon } from './Icon';
 import { componentRegistry, getCurrentRowBindableProperties } from '@webrad/component-registry';
 import {
@@ -28,10 +29,11 @@ export function CurrentRowBindingsDialog({
   onSave,
 }: CurrentRowBindingsDialogProps): ReactElement {
   const titleId = useId();
-  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(onClose);
   const [draft, setDraft] = useState(() =>
     normalizeCurrentRowBindings(component.props.currentRowBindings),
   );
+  const { requestClose, confirmation } = useDraftClose(useChangedDraft(draft), onClose);
+  const { dialogRef, handleKeyDown } = useRowConfigurationDialog(requestClose);
   const definition = componentRegistry.get(component.type);
   const properties =
     definition === undefined
@@ -80,7 +82,7 @@ export function CurrentRowBindingsDialog({
             type="button"
             className="wr-modal-close"
             aria-label="Close current row bindings"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <Icon name="close" />
           </button>
@@ -195,7 +197,7 @@ export function CurrentRowBindingsDialog({
             </p>
           </div>
           <footer className="wr-modal-actions wr-data-grid-configuration-actions">
-            <button type="button" onClick={onClose}>
+            <button type="button" onClick={requestClose}>
               Cancel
             </button>
             <button type="submit" className="primary" disabled={!valid}>
@@ -203,6 +205,7 @@ export function CurrentRowBindingsDialog({
             </button>
           </footer>
         </form>
+        {confirmation}
       </section>
     </div>,
     document.body,

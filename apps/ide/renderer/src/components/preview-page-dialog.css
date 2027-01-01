@@ -1,0 +1,55 @@
+.wr-modal.wr-preview-page-dialog {
+  padding: 20px;
+  width: min(500px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.wr-preview-page-dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+
+.wr-preview-page-dialog form,
+.wr-preview-page-dialog label {
+  display: grid;
+  gap: 12px;
+}
+
+.wr-modal.wr-preview-page-dialog form {
+  padding: 0;
+}
+
+.wr-preview-page-dialog label {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.wr-preview-page-dialog h2 {
+  font-size: 16px;
+  margin: 0;
+}
+
+.wr-preview-page-dialog p {
+  color: var(--wr-muted-text);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.wr-preview-page-dialog p[role='alert'] {
+  color: var(--wr-danger);
+}
+
+.wr-preview-page-dialog .wr-modal-actions {
+  flex-wrap: wrap;
+}
+
+.wr-preview-page-dialog :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: 4px;
+  background: var(--wr-control-surface);
+  color: var(--wr-text);
+  border: 1px solid var(--wr-border-strong);
+}

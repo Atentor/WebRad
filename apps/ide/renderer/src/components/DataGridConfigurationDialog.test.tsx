@@ -621,6 +621,7 @@ describe('DataGridConfigurationDialog', () => {
     await user.click(screen.getByRole('tab', { name: 'Appearance' }));
     await user.type(screen.getByLabelText('Data Grid empty-state message'), ' — draft only');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByText('Discard changes'));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
 

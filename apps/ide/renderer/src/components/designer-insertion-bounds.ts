@@ -1,4 +1,7 @@
-import { componentRegistry } from '@webrad/component-registry';
+import {
+  componentRegistry,
+  resolveComponentDesignerPresentation,
+} from '@webrad/component-registry';
 import {
   normalizeRepeatingGroupConfiguration,
   type Bounds,
@@ -7,6 +10,42 @@ import {
 } from '@webrad/project-model';
 import { projectRepeatingGroupRowStyle } from '@webrad/runtime';
 import { measureDesignerChildrenHost } from './designer-host-geometry';
+
+export function designerInsertionSiblings(
+  parent: ComponentNode,
+  page: PageModel,
+  surface: HTMLElement | null,
+  scale: number,
+): Bounds[] {
+  const siblings = page.components.filter((node) => {
+    if (node.parentId !== parent.id) return false;
+    const definition = componentRegistry.get(node.type);
+    return definition && resolveComponentDesignerPresentation(definition) === 'canvas';
+  });
+  const host = measureDesignerChildrenHost(surface, parent.id, scale);
+  if (!surface || !host) return siblings.map((node) => node.bounds);
+  const elements = new Map(
+    Array.from(
+      surface.querySelectorAll<HTMLElement>('[data-designer-node-id]'),
+      (element) => [element.dataset.designerNodeId, element] as const,
+    ),
+  );
+  const origin = surface.getBoundingClientRect();
+  return siblings.flatMap((node) => {
+    const element = elements.get(node.id);
+    if (!element) return [node.bounds];
+    if (element.getClientRects().length === 0) return [];
+    const rect = element.getBoundingClientRect();
+    return [
+      {
+        x: Math.round((rect.left - origin.left) / scale - host.origin.x),
+        y: Math.round((rect.top - origin.top) / scale - host.origin.y),
+        width: Math.round(rect.width / scale),
+        height: Math.round(rect.height / scale),
+      },
+    ];
+  });
+}
 
 /** A repeating template accepts children inside one row, independently of the list height. */
 export function designerInsertionBounds(
