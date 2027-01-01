@@ -86,6 +86,7 @@ describe('integrated debugger controller', () => {
     expect(test.bridge.debugger.start).toHaveBeenCalledWith(
       expect.objectContaining({
         rootPath: 'C:/projects/Debug',
+        projectSaved: true,
         breakpoints: [{ path: 'pages/index.ts', line: 7, enabled: true }],
         pauseOnExceptions: 'uncaught',
       }),

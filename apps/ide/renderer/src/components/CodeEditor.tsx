@@ -72,6 +72,7 @@ interface CodeEditorProps {
   readonly breadcrumb: readonly string[];
   readonly extraLibraries: Readonly<Record<string, string>>;
   readonly projectSources: Readonly<Record<string, string>>;
+  readonly projectSourceUri?: (sourceKey: string) => string;
   readonly pageComponents: readonly PageComponentSymbol[];
   readonly buildProblems: readonly EditorProblem[];
   readonly navigateTo?: EditorNavigationTarget | null;
@@ -334,6 +335,7 @@ export function CodeEditor({
   breadcrumb,
   extraLibraries,
   projectSources,
+  projectSourceUri,
   pageComponents,
   buildProblems,
   navigateTo,
@@ -401,9 +403,12 @@ export function CodeEditor({
   const modelDisposablesRef = useRef(new Map<string, ModelSubscription>());
   const synchronizingModelsRef = useRef(new Set<string>());
   const projectSourceUrisRef = useRef(new Set<string>());
+  const projectSourceKeysRef = useRef(new Set<string>());
   const projectSourceResourcesRef = useRef(new Map<string, string>());
   const completionResourceRef = useRef(canonicalResource(path));
   const projectSourcesRef = useRef(projectSources);
+  const projectSourceUriRef = useRef(projectSourceUri);
+  const synchronizedUriRef = useRef<typeof projectSourceUri | null>(null);
   const extraLibrariesRef = useRef(extraLibraries);
   const buildProblemsRef = useRef(buildProblems);
   const completionSessionRef = useRef(0);
@@ -533,9 +538,10 @@ export function CodeEditor({
 
   useLayoutEffect(() => {
     projectSourcesRef.current = projectSources;
+    projectSourceUriRef.current = projectSourceUri;
     extraLibrariesRef.current = extraLibraries;
     buildProblemsRef.current = buildProblems;
-  }, [buildProblems, extraLibraries, projectSources]);
+  }, [buildProblems, extraLibraries, projectSources, projectSourceUri]);
 
   const publishMarkers = useCallback((): void => {
     const markers = [...projectSourceUrisRef.current].flatMap((resource) =>
@@ -581,34 +587,44 @@ export function CodeEditor({
     // Effects can synchronize project sources while the React editor loader is
     // still pending. Install the grammar before creating the first model, not
     // only from the editor's later beforeMount callback.
+    const sources = projectSourcesRef.current;
+    const toUri = projectSourceUriRef.current;
     configureMonaco();
-    const canonicalSources = new Map(
-      Object.entries(projectSourcesRef.current).map(([resource, content]) => [
-        canonicalResource(resource),
-        { content, externalResource: resource },
-      ]),
-    );
-    const nextResources = new Set(canonicalSources.keys());
-    const resourcesChanged =
-      nextResources.size !== projectSourceUrisRef.current.size ||
-      [...nextResources].some((resource) => !projectSourceUrisRef.current.has(resource));
-    projectSourceUrisRef.current = nextResources;
-    projectSourceResourcesRef.current = new Map(
-      [...canonicalSources].map(([resource, source]) => [resource, source.externalResource]),
-    );
-
-    for (const resource of [...managedModelUris]) {
-      if (nextResources.has(resource)) continue;
-      modelDisposablesRef.current.get(resource)?.disposable.dispose();
-      modelDisposablesRef.current.delete(resource);
-      disposeManagedModel(resource);
+    const sourceKeys = Object.keys(sources);
+    const previousKeys = projectSourceKeysRef.current;
+    let resourcesChanged = false;
+    if (
+      synchronizedUriRef.current !== toUri ||
+      sourceKeys.length !== previousKeys.size ||
+      sourceKeys.some((key) => !previousKeys.has(key))
+    ) {
+      const sourceKeysByResource = new Map(
+        sourceKeys.map((key) => [canonicalResource(toUri?.(key) ?? key), key] as const),
+      );
+      const nextResources = new Set(sourceKeysByResource.keys());
+      const previousResources = projectSourceUrisRef.current;
+      resourcesChanged =
+        nextResources.size !== previousResources.size ||
+        [...nextResources].some((resource) => !previousResources.has(resource));
+      projectSourceKeysRef.current = new Set(sourceKeys);
+      projectSourceResourcesRef.current = sourceKeysByResource;
+      projectSourceUrisRef.current = nextResources;
+      for (const resource of [...managedModelUris]) {
+        if (nextResources.has(resource)) continue;
+        modelDisposablesRef.current.get(resource)?.disposable.dispose();
+        modelDisposablesRef.current.delete(resource);
+        disposeManagedModel(resource);
+      }
     }
 
-    for (const [resource, source] of canonicalSources) {
-      const { content } = source;
+    for (const [resource, sourceKey] of projectSourceResourcesRef.current) {
+      const content = sources[sourceKey];
+      if (content === undefined) continue;
+      const current = modelDisposablesRef.current.get(resource);
+      // Changes from this model are already present by the time React acknowledges them.
+      if (current?.content === content && !current.model.isDisposed()) continue;
       const uri = monacoApi.Uri.parse(resource);
       let model = monacoApi.editor.getModel(uri);
-      const current = modelDisposablesRef.current.get(resource);
       if (model === null) {
         model = monacoApi.editor.createModel(content, 'typescript', uri);
       } else {
@@ -671,7 +687,14 @@ export function CodeEditor({
       }
     }
 
+    synchronizedUriRef.current = toUri;
     return resourcesChanged;
+  }, []);
+
+  const synchronizeProjectLibraries = useCallback((): void => {
+    const toUri = projectSourceUriRef.current;
+    const keys = Object.keys(projectSourcesRef.current);
+    synchronizeMonacoExtraLibraries(extraLibrariesRef.current, toUri ? keys.map(toUri) : keys);
   }, []);
 
   const publishCursor = useCallback((editor: monacoApi.editor.IStandaloneCodeEditor): void => {
@@ -756,10 +779,7 @@ export function CodeEditor({
 
   const beforeMount = (): void => {
     configureMonaco();
-    synchronizeMonacoExtraLibraries(
-      extraLibrariesRef.current,
-      Object.keys(projectSourcesRef.current),
-    );
+    synchronizeProjectLibraries();
     synchronizeProjectModels();
   };
 
@@ -906,10 +926,7 @@ export function CodeEditor({
       }),
     ];
     synchronizeProjectModels();
-    synchronizeMonacoExtraLibraries(
-      extraLibrariesRef.current,
-      Object.keys(projectSourcesRef.current),
-    );
+    synchronizeProjectLibraries();
     synchronizeBuildMarkers(buildProblemsRef.current);
     activateProjectModel(editor, true);
     updateActiveFunctionHighlight(editor, highlightEnabledRef.current);
@@ -927,11 +944,18 @@ export function CodeEditor({
     if (editor !== null) activateProjectModel(editor);
     // Diagnostic changes are delivered by Monaco's marker events, not source commits.
     if (resourcesChanged) publishMarkers();
-  }, [activateProjectModel, path, projectSources, publishMarkers, synchronizeProjectModels]);
+  }, [
+    activateProjectModel,
+    path,
+    projectSources,
+    projectSourceUri,
+    publishMarkers,
+    synchronizeProjectModels,
+  ]);
 
   useEffect(() => {
-    synchronizeMonacoExtraLibraries(extraLibraries, Object.keys(projectSourcesRef.current));
-  }, [extraLibraries]);
+    synchronizeProjectLibraries();
+  }, [extraLibraries, projectSourceUri, synchronizeProjectLibraries]);
 
   useEffect(() => {
     const release = definitionNavigation.close;
@@ -1000,6 +1024,7 @@ export function CodeEditor({
       }
       debugDecorationsRef.current.clear();
       projectSourceResourcesRef.current.clear();
+      synchronizedUriRef.current = null;
       editorRef.current = null;
     },
     [],

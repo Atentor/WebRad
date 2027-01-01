@@ -3,7 +3,7 @@ import { ProjectPackagesFolder } from './ProjectPackagesFolder';
 import type { PackageAction, PackageStatus } from '../../../shared/package-contracts';
 import { projectResourceGroups } from './project-explorer-resources';
 import type { WebRadProject } from '@webrad/project-model';
-import { useRef, useState, type DragEvent, type ReactElement } from 'react';
+import { memo, useRef, useState, type DragEvent, type ReactElement } from 'react';
 import { Icon } from './Icon';
 import { useShortcuts } from '../shortcuts';
 import { Panel } from './Panel';
@@ -39,7 +39,7 @@ interface ProjectExplorerProps {
   onPackageOperation?: (action: PackageAction, name?: string) => void;
 }
 
-export function ProjectExplorer({
+export const ProjectExplorer = memo(function ProjectExplorer({
   project,
   dirtyDocumentIds,
   activeResourceId,
@@ -592,4 +592,4 @@ export function ProjectExplorer({
       )}
     </Panel>
   );
-}
+});

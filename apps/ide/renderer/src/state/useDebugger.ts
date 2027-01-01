@@ -176,11 +176,14 @@ export function useDebugger({
     callbacks.current.onShow();
     callbacks.current.onOutput('COMPILER', 'Building the browser application for debugging.');
     try {
-      await controller.save();
+      const saved = await controller.save();
       const current = controller.getSnapshot();
       if (!current.project || !current.rootPath || request !== requestRef.current) return;
       const preferences = current.project.debugger ?? EMPTY_SETTINGS;
       const result = await bridge.start({
+        ...(saved !== null && current.session === saved && !current.dirty
+          ? { projectSaved: true as const }
+          : {}),
         rootPath: current.rootPath,
         project: current.project,
         userSources: { ...current.userSources },

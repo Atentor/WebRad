@@ -47,6 +47,7 @@ const startSchema = z
     project: z.unknown(),
     userSources: z.record(z.string(), z.string()),
     outputDirectory: z.string().min(1).optional(),
+    projectSaved: z.literal(true).optional(),
     breakpoints: breakpointsSchema,
     pauseOnExceptions: exceptionModeSchema,
   })

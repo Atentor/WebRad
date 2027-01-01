@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { collectExternalPackageImports } from '@webrad/language';
+import { createExternalPackageImportCollector } from '@webrad/language';
 import type { PackageAction } from '../../shared/package-contracts';
 import type { ProjectController, ProjectControllerSnapshot } from './state/project-controller';
 import { PackageController } from './state/package-controller';
@@ -32,11 +32,11 @@ export function useProjectPackages({
   const hasPackages = !!packageState && Object.keys(packageState.dependencies).length > 0;
   const dependencyRevision =
     packageState?.lockfile ?? JSON.stringify(packageState?.dependencies ?? {});
-  const imports = useMemo(
-    () => collectExternalPackageImports(snapshot.userSources),
-    [snapshot.userSources],
+  const [collectImports] = useState(createExternalPackageImportCollector);
+  const importsKey = useMemo(
+    () => JSON.stringify(collectImports(hasPackages ? snapshot.userSources : EMPTY_LIBRARIES)),
+    [collectImports, hasPackages, snapshot.userSources],
   );
-  const importsKey = JSON.stringify(imports);
 
   useEffect(() => manager.activate(), [manager]);
   useEffect(() => {

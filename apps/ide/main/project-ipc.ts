@@ -122,6 +122,7 @@ const buildRequestSchema = saveProjectSchema
   .extend({
     outputDirectory: z.string().min(1).optional(),
     previewTarget: previewTargetSchema.optional(),
+    projectSaved: z.literal(true).optional(),
   })
   .strict();
 const deployRequestSchema = saveProjectSchema
@@ -317,6 +318,24 @@ function previewSessionOptions(
   return { rootPath, projectId: project.id, userDataPath, baseUrl, storageKey };
 }
 
+async function persistBuildProject(
+  ownerId: number,
+  request: Omit<BuildRequest, 'project'>,
+  project: WebRadProject,
+): Promise<void> {
+  if (
+    request.projectSaved === true &&
+    openedProjectIds.get(ownerId)?.get(normalizedRoot(request.rootPath)) === project.id
+  ) {
+    return;
+  }
+  await saveProjectFiles({
+    rootPath: request.rootPath,
+    project,
+    userSources: request.userSources,
+  });
+}
+
 async function buildHandler(
   event: IpcMainInvokeEvent,
   input: BuildRequest,
@@ -357,11 +376,7 @@ async function buildHandler(
     closeRunPreview(event.sender.id);
     const project = parseProject(request.project);
     progress('save');
-    await saveProjectFiles({
-      rootPath: request.rootPath,
-      project,
-      userSources: request.userSources,
-    });
+    await persistBuildProject(ownerId, request, project);
     const outputDirectory = await resolveInsideProjectSecure(
       request.rootPath,
       request.outputDirectory ?? project.settings.outputDirectory,
@@ -572,11 +587,7 @@ async function debugCompileHandler(
   return withCompilation(event.sender.id, async () => {
     closeRunPreview(event.sender.id);
     const project = parseProject(request.project);
-    await saveProjectFiles({
-      rootPath: request.rootPath,
-      project,
-      userSources: request.userSources,
-    });
+    await persistBuildProject(event.sender.id, request, project);
     const outputDirectory = await resolveInsideProjectSecure(
       request.rootPath,
       request.outputDirectory ?? project.settings.outputDirectory,

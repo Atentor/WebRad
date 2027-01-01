@@ -15,6 +15,18 @@ marked, restoring saved content clears its dot, and only accepted successful sav
 or loading/closing a project reset the baseline. This state is not persisted and
 does not change the Project Model format.
 
+The controller indexes documents by stable ID and source path. A source edit
+updates the dirty status of its own document and preserves the dirty set when
+membership is unchanged. Monaco derives model URIs from the source catalog and
+reuses them across text edits. It synchronizes changed model content in place,
+preserving the editor's view and undo state. Package import discovery reuses the
+last parsed import list for each source path and runs only with project dependencies.
+
+The workbench generates the TypeScript declarations for authored sources when opening Code.
+Geometry edits preserve the live stylesheet input when its contents are equal.
+Marquee and flow reorder previews update their overlays without requesting a new
+component layout measurement. Button hover updates the affected component branch.
+
 ## IDE window chrome
 
 The main toolbar has been removed. The workbench fills the area directly below
@@ -458,6 +470,11 @@ Project file writes use a temporary sibling and atomic rename. On Windows,
 backoffs totaling 620ms, accommodating transient file sharing locks. Other
 errors propagate immediately; persistent locks still fail the save and use
 the existing transaction rollback. The destination is never deleted first.
+Saving compares each artifact with the bytes already read for rollback and skips
+identical files. A changed manifest is still committed after its artifacts. Preview
+and Debug compile the snapshot already saved by the workbench after the main process
+checks that its project ID and root belong to the calling window. Build callers
+without an accepted save still go through project persistence before compilation.
 
 - `packages/project-model`: versioned models, validation, serialization, naming, and immutable update operations.
 - `packages/component-registry`: component metadata and registry behavior without React dependencies.

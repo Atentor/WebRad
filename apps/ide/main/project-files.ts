@@ -329,6 +329,15 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
+async function readPreviousContent(filePath: string): Promise<Buffer | null> {
+  try {
+    return await fs.readFile(filePath);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 async function copyFileCreatingDirectory(source: string, destination: string): Promise<void> {
   await fs.mkdir(path.dirname(destination), { recursive: true });
   await fs.copyFile(source, destination);
@@ -503,8 +512,10 @@ async function saveProjectFilesUnlocked(
     `${project.name}${PROJECT_EXTENSION}`,
   );
   let previousManifest: ProjectManifest | null = null;
+  let previousManifestText: string | undefined;
   try {
-    previousManifest = deserializeProjectManifest(await fs.readFile(projectFilePath, 'utf8'));
+    previousManifestText = await fs.readFile(projectFilePath, 'utf8');
+    previousManifest = deserializeProjectManifest(previousManifestText);
     validateManifestProjectName(previousManifest, projectFilePath);
     validateCanonicalDescriptors(previousManifest);
     if (previousManifest.id !== manifest.id) {
@@ -525,8 +536,9 @@ async function saveProjectFilesUnlocked(
   );
 
   for (const artifact of currentArtifacts) {
+    if (previousByPath.has(pathKey(artifact.relativePath))) continue;
     const targetPath = await resolveInsideProjectSecure(rootPath, artifact.relativePath);
-    if ((await exists(targetPath)) && !previousByPath.has(pathKey(artifact.relativePath))) {
+    if (await exists(targetPath)) {
       throw new Error(
         `Refusing to overwrite unowned project file "${artifact.relativePath}". Move or rename it first.`,
       );
@@ -541,8 +553,9 @@ async function saveProjectFilesUnlocked(
 
   const writes: ArtifactWrite[] = [];
   const resolvedUserSources: Record<string, string> = {};
+  const pageDescriptors = new Map(manifest.pages.map((descriptor) => [descriptor.id, descriptor]));
   for (const page of project.pages) {
-    const descriptor = manifest.pages.find((candidate) => candidate.id === page.id);
+    const descriptor = pageDescriptors.get(page.id);
     if (!descriptor) throw new Error(`No manifest descriptor was generated for ${page.name}.`);
     writes.push({
       projectId: manifest.id,
@@ -567,17 +580,19 @@ async function saveProjectFilesUnlocked(
     const sourceKey = descriptor.codeFile.replaceAll('\\', '/');
     const userFilePath = await resolveInsideProjectSecure(rootPath, descriptor.codeFile);
     let userSource = request.userSources[sourceKey];
-    const originalPage = request.project.pages.find((candidate) => candidate.id === page.id);
-    if (userSource === undefined && originalPage !== undefined && originalPage.name !== page.name) {
-      const oldKey = sourcePathFor(originalPage);
-      const originalSource = request.userSources[oldKey];
-      if (originalSource !== undefined) {
-        userSource = renamePageUserSource(
-          originalSource,
-          originalPage.name,
-          page.name,
-          oldKey,
-        ).sourceText;
+    if (userSource === undefined) {
+      const originalPage = request.project.pages.find((candidate) => candidate.id === page.id);
+      if (originalPage !== undefined && originalPage.name !== page.name) {
+        const oldKey = sourcePathFor(originalPage);
+        const originalSource = request.userSources[oldKey];
+        if (originalSource !== undefined) {
+          userSource = renamePageUserSource(
+            originalSource,
+            originalPage.name,
+            page.name,
+            oldKey,
+          ).sourceText;
+        }
       }
     }
     if (userSource === undefined) {
@@ -762,17 +777,16 @@ async function saveProjectFilesUnlocked(
     .map((artifact) => artifact.relativePath);
   try {
     for (const write of writes) {
-      rollbackEntries.push({
-        targetPath: write.targetPath,
-        previousContent: (await exists(write.targetPath))
-          ? await fs.readFile(write.targetPath)
-          : null,
-      });
-      await writeUtf8(write.targetPath, write.content);
+      const previousContent = await readPreviousContent(write.targetPath);
+      const content = typeof write.content === 'string' ? Buffer.from(write.content) : write.content;
+      if (previousContent?.equals(content)) continue;
+      rollbackEntries.push({ targetPath: write.targetPath, previousContent });
+      await writeUtf8(write.targetPath, content);
     }
     await writePendingCleanup(rootPath, manifest.id, cleanupPaths);
     // The manifest is the commit point: all referenced files exist before it changes.
-    await writeUtf8(projectFilePath, serializeProjectManifest(manifest));
+    const manifestText = serializeProjectManifest(manifest);
+    if (manifestText !== previousManifestText) await writeUtf8(projectFilePath, manifestText);
   } catch (error) {
     const rollbackErrors = await restoreWrites(rollbackEntries);
     if (rollbackErrors.length > 0) {

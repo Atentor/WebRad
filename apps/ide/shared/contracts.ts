@@ -124,6 +124,8 @@ export interface BuildDiagnostic {
 export interface BuildRequest extends SaveProjectRequest {
   previewTarget?: PreviewTarget;
   outputDirectory?: string;
+  /** The renderer has already saved and accepted this project snapshot. */
+  projectSaved?: true;
 }
 
 export interface BuildResponse {

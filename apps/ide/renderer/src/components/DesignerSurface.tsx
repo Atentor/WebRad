@@ -1040,7 +1040,11 @@ interface RuntimeNodeProps {
   byId: ReadonlyMap<string, ComponentNode>;
   reusableElementsById: ReadonlyMap<string, ReusableElementModel>;
   styleClassNames: ReadonlyMap<string, string>;
-  hoveredButton?: { readonly id: string; readonly styleClassName: string };
+  hoveredButton?: {
+    readonly id: string;
+    readonly styleClassName: string;
+    readonly branch: ReadonlySet<string>;
+  };
   fitContentSizes: ReadonlyMap<string, RuntimeFitContentSize>;
   parentContainer: RuntimeContainerLayout;
   interaction: Interaction | null;
@@ -1355,7 +1359,7 @@ const RuntimeNode = memo(function RuntimeNode({
                   byId={byId}
                   reusableElementsById={reusableElementsById}
                   styleClassNames={styleClassNames}
-                  hoveredButton={hoveredButton}
+                  hoveredButton={hoveredButton?.branch.has(child.id) ? hoveredButton : undefined}
                   fitContentSizes={fitContentSizes}
                   parentContainer={node.layout.container}
                   interaction={interaction}
@@ -1542,6 +1546,11 @@ export function DesignerSurface({
     onCancelInsertion,
   );
   const { interaction } = pointerInteraction;
+  const gestureActive = interaction !== null;
+  const layoutInteraction =
+    interaction?.kind === 'resize' || (interaction?.kind === 'drag' && interaction.mode === 'move')
+      ? interaction
+      : null;
   const setViewportName = (value: ViewportName): void => {
     setLocalViewportName(value);
     onViewportChange?.(value);
@@ -1594,11 +1603,18 @@ export function DesignerSurface({
     () => new Map(reusableElements.map((reusableElement) => [reusableElement.id, reusableElement])),
     [reusableElements],
   );
-  const menuSpace = designerMenuSpace(page, reusableElementsById, {
-    width: viewportWidth,
-    height: viewportHeight,
-    responsiveWidth,
-  });
+  const designViewport = useMemo<DesignViewport>(
+    () => ({ width: viewportWidth, height: viewportHeight, responsiveWidth }),
+    [viewportWidth, viewportHeight, responsiveWidth],
+  );
+  const menuSpace = useMemo(
+    () => designerMenuSpace(page, reusableElementsById, designViewport),
+    [page, reusableElementsById, designViewport],
+  );
+  const themeCss = useMemo(
+    () => projectThemeCss(settings.themes, { layered: true }),
+    [settings.themes],
+  );
   const styleClassNames = useMemo(
     () => new Map(styles.map((style) => [style.id, resolveComponentStyleClassName(style)])),
     [styles],
@@ -1607,19 +1623,28 @@ export function DesignerSurface({
     floatingContainerEditorNodeId === undefined
       ? undefined
       : byId.get(floatingContainerEditorNodeId);
+  const floatingResizeBounds =
+    layoutInteraction?.kind === 'resize' && layoutInteraction.id === floatingContainerEditorNodeId
+      ? layoutInteraction.currentBounds
+      : undefined;
   const floatingContainerEditor = useMemo<FloatingContainerEditor | undefined>(() => {
     if (floatingContainerEditorNode === undefined) return undefined;
     return {
       rootId: floatingContainerEditorNode.id,
       bounds:
-        interaction?.kind === 'resize' && interaction.id === floatingContainerEditorNode.id
-          ? interaction.currentBounds
-          : centeredFloatingContainerBounds(
-              floatingContainerEditorNode,
-              canvasViewport ?? { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-            ),
+        floatingResizeBounds ??
+        centeredFloatingContainerBounds(
+          floatingContainerEditorNode,
+          canvasViewport ?? { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
+        ),
     };
-  }, [canvasViewport, floatingContainerEditorNode, interaction, viewportHeight, viewportWidth]);
+  }, [
+    canvasViewport,
+    floatingContainerEditorNode,
+    floatingResizeBounds,
+    viewportHeight,
+    viewportWidth,
+  ]);
   const layout = useMemo(
     () => buildLayout(page, byId, measuredBounds, floatingContainerEditor),
     [byId, floatingContainerEditor, measuredBounds, page],
@@ -1641,7 +1666,7 @@ export function DesignerSurface({
   const simulatedWidth = viewport.width ?? viewportWidth;
   const lastMetrics = useRef<DesignerMetrics | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!onMetricsChange || interaction) return;
+    if (!onMetricsChange || gestureActive) return;
     const overflow = layout.flatMap(({ node, absoluteBounds }) => {
       if (floatingEditorIds?.has(node.id)) return [];
       const left = Math.max(0, Math.round(-absoluteBounds.x));
@@ -1680,7 +1705,7 @@ export function DesignerSurface({
   }, [
     fitScale,
     floatingEditorIds,
-    interaction,
+    gestureActive,
     layout,
     onMetricsChange,
     page.id,
@@ -1689,22 +1714,30 @@ export function DesignerSurface({
     viewportName,
   ]);
   const hoveredButton = useMemo(() => {
-    if (readOnly || selectedPaletteType !== null || interaction !== null) return undefined;
+    if (readOnly || selectedPaletteType !== null || gestureActive) return undefined;
     const node = canvasTargets.find(({ node }) => node.id === hoveredButtonId)?.node;
     if (node?.type !== 'WebButton' || !readBooleanProperty(node, 'enabled', true)) return undefined;
     const style = styles.find(({ id }) => id === node.styleId);
     if (style?.componentType !== 'WebButton' || style.preset !== 'default') return undefined;
+    const branch = new Set<string>();
+    let ancestor: ComponentNode | undefined = node;
+    while (ancestor !== undefined) {
+      branch.add(ancestor.id);
+      ancestor = ancestor.parentId === null ? undefined : byId.get(ancestor.parentId);
+    }
     return {
       id: node.id,
+      branch,
       styleClassName: resolveDesignerButtonHoverClassName(
         style,
         styleClassNames.get(style.id) ?? '',
       ),
     };
   }, [
+    byId,
     canvasTargets,
     hoveredButtonId,
-    interaction,
+    gestureActive,
     readOnly,
     selectedPaletteType,
     styleClassNames,
@@ -1893,7 +1926,8 @@ export function DesignerSurface({
     floatingContainerEditorNodeId,
     floatingHost,
     popupHost,
-    interaction,
+    gestureActive,
+    layoutInteraction,
     measureFitContentSizes,
     page,
     viewportHeight,
@@ -1908,7 +1942,8 @@ export function DesignerSurface({
     floatingContainerEditor,
     floatingHost,
     popupHost,
-    interaction,
+    gestureActive,
+    layoutInteraction,
     measureLayout,
     page,
     viewportHeight,
@@ -2919,9 +2954,7 @@ export function DesignerSurface({
             onKeyDown={readOnly ? undefined : handleKeyboard}
           >
             <style data-webrad-project-styles>{compiledStylesCss}</style>
-            <style data-webrad-project-themes>
-              {projectThemeCss(settings.themes, { layered: true })}
-            </style>
+            <style data-webrad-project-themes>{themeCss}</style>
             <SharedComponentStyles />
             <div
               className="wr-designer-page-content"
@@ -2962,15 +2995,13 @@ export function DesignerSurface({
                           byId={byId}
                           reusableElementsById={reusableElementsById}
                           styleClassNames={styleClassNames}
-                          hoveredButton={hoveredButton}
+                          hoveredButton={
+                            hoveredButton?.branch.has(child.id) ? hoveredButton : undefined
+                          }
                           fitContentSizes={fitContentSizes}
                           parentContainer={root.layout.container}
-                          interaction={interaction}
-                          designViewport={{
-                            width: viewportWidth,
-                            height: viewportHeight,
-                            responsiveWidth: responsiveWidth,
-                          }}
+                          interaction={layoutInteraction}
+                          designViewport={designViewport}
                           scale={scale}
                           floatingHost={floatingHost}
                         />
@@ -3008,7 +3039,11 @@ export function DesignerSurface({
                   byId={byId}
                   reusableElementsById={reusableElementsById}
                   styleClassNames={styleClassNames}
-                  hoveredButton={hoveredButton}
+                  hoveredButton={
+                    hoveredButton?.branch.has(floatingContainerEditorNode.id)
+                      ? hoveredButton
+                      : undefined
+                  }
                   fitContentSizes={fitContentSizes}
                   parentContainer={
                     floatingContainerEditorNode.parentId === null
@@ -3016,12 +3051,8 @@ export function DesignerSurface({
                       : (byId.get(floatingContainerEditorNode.parentId)?.layout.container ??
                         root.layout.container)
                   }
-                  interaction={interaction}
-                  designViewport={{
-                    width: viewportWidth,
-                    height: viewportHeight,
-                    responsiveWidth: responsiveWidth,
-                  }}
+                  interaction={layoutInteraction}
+                  designViewport={designViewport}
                   scale={scale}
                   floatingHost={popupHost}
                   floatingEditorBounds={floatingContainerEditor.bounds}

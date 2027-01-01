@@ -51,7 +51,12 @@ import {
 } from '@webrad/language';
 import type { ProjectSession, WebRadBridge } from '../../../shared/contracts';
 import { duplicateDocument } from './duplicate-document';
-import { projectDocumentChanges, type ProjectDocumentBaseline } from './project-document-changes';
+import {
+  dirtyDocumentsAfterSourceEdit,
+  projectDocumentChanges,
+  sameContent,
+  type ProjectDocumentBaseline,
+} from './project-document-changes';
 
 export interface ProjectControllerSnapshot {
   readonly session: ProjectSession | null;
@@ -569,7 +574,13 @@ export class ProjectController {
       userSources,
       revision: this.#editRevision,
       dirty: true,
-      ...projectDocumentChanges(this.#snapshot.project, userSources, this.#savedDocuments),
+      dirtyDocumentIds: dirtyDocumentsAfterSourceEdit(
+        this.#snapshot.project,
+        normalizedPath,
+        source,
+        this.#savedDocuments,
+        this.#snapshot.dirtyDocumentIds,
+      ),
       error: null,
     };
     this.#bridge.lifecycle.setDirty(true);
@@ -874,7 +885,7 @@ export class ProjectController {
   ): void {
     const debuggerSettings = projectInput.debugger;
     const availablePaths = new Set(Object.keys(userSourcesInput));
-    const project = parseProject(
+    const validated = parseProject(
       debuggerSettings === undefined
         ? projectInput
         : {
@@ -887,6 +898,12 @@ export class ProjectController {
             },
           },
     );
+    const previousStyles = this.#snapshot.project?.styles;
+    // Model validation recreates arrays. Preserve the live stylesheet input on geometry edits.
+    const project =
+      previousStyles !== undefined && sameContent(validated.styles, previousStyles)
+        ? { ...validated, styles: previousStyles }
+        : validated;
     const userSources = { ...userSourcesInput };
     const session = this.#snapshot.session
       ? { ...this.#snapshot.session, project, userSources }

@@ -1,5 +1,18 @@
 # WebRAD delivery plan
 
+## Responsiveness on larger projects
+
+- Scope source dirty tracking to one document, reuse unchanged Monaco models and
+  cache package import scans by current source content.
+- Resolve diagnostic source URIs only when the user opens a diagnostic. A stale
+  reference to the former URI map prevented the workbench from mounting.
+- Generate editor declarations when opening Code, preserve unchanged stylesheet
+  inputs and avoid component layout work for Designer overlay gestures.
+- Skip byte-identical project writes. Reuse the saved snapshot for the workbench's
+  Preview and Debug builds.
+- Validation was not requested. Typing latency, Designer frame times, Preview
+  startup and memory on entry-level hardware remain unmeasured.
+
 ## Windows and macOS ARM64 Electron smoke failures
 
 Windows validation run 53154858706 timed out at Open Project before React

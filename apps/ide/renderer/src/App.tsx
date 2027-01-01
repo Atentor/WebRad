@@ -15,6 +15,7 @@ import { defaultShortcuts, isEditShortcut, shortcutForKey } from '../../shared/s
 import { DeployDialog } from './components/DeployDialog';
 import { useDeploy } from './use-deploy';
 import { useProjectPackages } from './use-project-packages';
+import type { PackageAction } from '../../shared/package-contracts';
 import { PackagesDialog } from './components/PackagesDialog';
 import { useBuildApplication } from './use-build-application';
 import { BuildApplicationDialog } from './components/BuildApplicationDialog';
@@ -239,6 +240,24 @@ function sourceUri(rootPath: string | null, projectId: string, relativePath: str
       ? `file://${encoded}`
       : `file:///${encoded}`;
   return canonicalMonacoResource(resource);
+}
+
+function matchingSourceResourceKey(
+  resource: string,
+  sources: Readonly<Record<string, string>>,
+  toUri: (path: string) => string,
+  ignoreCase: boolean,
+): string | undefined {
+  const canonical = canonicalMonacoResource(resource);
+  const folded = ignoreCase ? canonical.toLocaleLowerCase() : undefined;
+  let fallback: string | undefined;
+  for (const key of Object.keys(sources)) {
+    const candidate = toUri(key);
+    if (candidate === canonical) return key;
+    if (fallback === undefined && folded !== undefined && candidate.toLocaleLowerCase() === folded)
+      fallback = key;
+  }
+  return fallback;
 }
 
 function matchingSourceKey(
@@ -470,7 +489,8 @@ export function App({
     output: false,
   });
   const project = projectState.project;
-  const packageCatalog = JSON.stringify(project?.packages?.components ?? {});
+  const packageComponents = project?.packages?.components;
+  const packageCatalog = useMemo(() => JSON.stringify(packageComponents ?? {}), [packageComponents]);
   const previousPackageCatalog = useRef({ projectId: project?.id, catalog: packageCatalog });
   useEffect(() => {
     const previous = previousPackageCatalog.current;
@@ -825,7 +845,7 @@ export function App({
     }
     buildRequestRef.current += 1;
     if (!previewBuildPendingRef.current) setBuilding(false);
-    setBuildDiagnostics([]);
+    setBuildDiagnostics((diagnostics) => (diagnostics.length === 0 ? diagnostics : []));
     setPreviewUrl(null);
     previewActiveRef.current = false;
     setPreviewActive(false);
@@ -2460,6 +2480,36 @@ export function App({
     [projectController],
   );
 
+  const renameMenu = useCallback(
+    (id: string, name: string): string | void => {
+      try {
+        projectController.renameMenu(id, name);
+      } catch (error) {
+        return asError(error).message;
+      }
+    },
+    [projectController],
+  );
+
+  const duplicateProjectItem = useCallback(
+    (id: string): void => {
+      try {
+        const copyId = projectController.duplicateProjectItem(id);
+        const currentProject = projectController.getSnapshot().project;
+        setOpenPageIds((current) => [...current, copyId]);
+        setActivePageId(copyId);
+        setActiveWorkspace('page');
+        setActiveView(
+          currentProject?.sourceFiles?.some((file) => file.id === copyId) ? 'code' : 'design',
+        );
+        selectionManager.clear();
+      } catch (error) {
+        reportError(error, 'PROJECT');
+      }
+    },
+    [projectController, reportError, selectionManager],
+  );
+
   const deleteProjectResource = useCallback(
     (id: string): void => {
       if (!project) return;
@@ -2650,7 +2700,13 @@ export function App({
     snapshot: projectState,
     blocked: packageOperationsBlocked,
   });
-  const { show: showPackages } = packages;
+  const { show: showPackages, run: runPackage } = packages;
+  const runPackageOperation = useCallback(
+    (action: PackageAction, name?: string): void => {
+      void runPackage(action, name);
+    },
+    [runPackage],
+  );
   const closeCodexPreview = useCallback((): void => {
     setCodexPreview(null);
     const target = codexPreviewFocus.current;
@@ -2772,7 +2828,7 @@ export function App({
       try {
         await debugCommand('stop');
         if (!previewActiveRef.current) return;
-        await projectController.save();
+        const saved = await projectController.save();
         const current = projectController.getSnapshot();
         if (!current.project || !current.rootPath)
           throw new Error('The project is no longer open.');
@@ -2792,6 +2848,9 @@ export function App({
         const buildRootPath = current.rootPath;
         const result = await window.webrad.build.run({
           ...(previewTarget && { previewTarget }),
+          ...(saved !== null && current.session === saved && !current.dirty
+            ? { projectSaved: true as const }
+            : {}),
           rootPath: current.rootPath,
           project: current.project,
           userSources: { ...current.userSources },
@@ -3409,29 +3468,16 @@ export function App({
     [activePage],
   );
 
-  const projectSources = useMemo<Readonly<Record<string, string>>>(() => {
-    if (!project) return Object.freeze({}) as Readonly<Record<string, string>>;
-    return Object.fromEntries(
-      Object.entries(projectState.userSources).map(([relativePath, source]) => [
-        sourceUri(projectState.rootPath, project.id, relativePath),
-        source,
-      ]),
-    );
-  }, [project, projectState.rootPath, projectState.userSources]);
-
-  const sourcePathByResource = useMemo(
-    () =>
-      new Map(
-        Object.keys(projectState.userSources).map((relativePath) => [
-          sourceUri(projectState.rootPath, project?.id ?? 'project', relativePath),
-          relativePath,
-        ]),
-      ),
-    [project?.id, projectState.rootPath, projectState.userSources],
+  const editorSourceUri = useCallback(
+    (relativePath: string) =>
+      sourceUri(projectState.rootPath, project?.id ?? 'project', relativePath),
+    [project?.id, projectState.rootPath],
   );
 
+  const editingSource =
+    activeSourceFile !== undefined || (activePage !== null && activeView === 'code');
   const extraLibraries = useMemo<Readonly<Record<string, string>>>(() => {
-    if (!project) return Object.freeze({}) as Readonly<Record<string, string>>;
+    if (!project || !editingSource) return {};
     return Object.fromEntries([
       ...Object.entries(packages.packageLibraries),
       ['file:///node_modules/@webrad/runtime/index.d.ts', generateRuntimeTypings()],
@@ -3475,7 +3521,7 @@ export function App({
           ] as const,
       ),
     ]);
-  }, [project, projectState.rootPath, packages.packageLibraries]);
+  }, [editingSource, project, projectState.rootPath, packages.packageLibraries]);
 
   const buildProblems = useMemo(
     () =>
@@ -3509,22 +3555,10 @@ export function App({
   const problemCounts = useMemo(() => countEditorProblems(problems), [problems]);
 
   const updateEditorSource = useCallback(
-    (resource: string, source: string): void => {
-      const canonicalResource = canonicalMonacoResource(resource);
-      const comparableResource =
-        window.webrad.platform === 'win32'
-          ? canonicalResource.toLocaleLowerCase()
-          : canonicalResource;
-      const relativePath =
-        sourcePathByResource.get(canonicalResource) ??
-        [...sourcePathByResource].find(([candidate]) => {
-          const comparableCandidate =
-            window.webrad.platform === 'win32' ? candidate.toLocaleLowerCase() : candidate;
-          return comparableCandidate === comparableResource;
-        })?.[1];
-      if (relativePath !== undefined) projectController.setUserSource(relativePath, source);
+    (relativePath: string, source: string): void => {
+      projectController.setUserSource(relativePath, source);
     },
-    [projectController, sourcePathByResource],
+    [projectController],
   );
 
   const activateProblem = useCallback(
@@ -3564,28 +3598,13 @@ export function App({
         }
         return;
       }
-      const canonicalProblemResource =
-        problem.resource === undefined ? undefined : canonicalMonacoResource(problem.resource);
-      const comparableResource =
-        canonicalProblemResource === undefined || window.webrad.platform !== 'win32'
-          ? canonicalProblemResource
-          : canonicalProblemResource.toLocaleLowerCase();
+      const sources = projectState.userSources;
+      const ignoreCase = window.webrad.platform === 'win32';
       const relativePath =
-        (canonicalProblemResource === undefined
+        (problem.resource === undefined
           ? undefined
-          : (sourcePathByResource.get(canonicalProblemResource) ??
-            [...sourcePathByResource].find(([candidate]) => {
-              const comparableCandidate =
-                window.webrad.platform === 'win32' ? candidate.toLocaleLowerCase() : candidate;
-              return comparableCandidate === comparableResource;
-            })?.[1])) ??
-        (problem.file === undefined
-          ? undefined
-          : matchingSourceKey(
-              problem.file,
-              projectState.userSources,
-              window.webrad.platform === 'win32',
-            ));
+          : matchingSourceResourceKey(problem.resource, sources, editorSourceUri, ignoreCase)) ??
+        (problem.file === undefined ? undefined : matchingSourceKey(problem.file, sources, ignoreCase));
       if (relativePath === undefined) return;
       const document =
         project.pages.find((candidate) => sourceKey(candidate, 'page') === relativePath) ??
@@ -3595,7 +3614,7 @@ export function App({
         project.menus?.find((menu) => menuSourcePath(menu) === relativePath) ??
         project.sourceFiles?.find((file) => projectSourceFilePath(file) === relativePath);
       if (document === undefined) return;
-      const resource = sourceUri(projectState.rootPath, project.id, relativePath);
+      const resource = editorSourceUri(relativePath);
       openPage(document.id);
       setActiveView('code');
       setNavigateTo({
@@ -3607,14 +3626,7 @@ export function App({
         requestId: (navigationRequestRef.current += 1),
       });
     },
-    [
-      openPage,
-      project,
-      projectState.rootPath,
-      projectState.userSources,
-      selectionManager,
-      sourcePathByResource,
-    ],
+    [editorSourceUri, openPage, project, projectState.userSources, selectionManager],
   );
 
   const activeSourceKey =
@@ -3762,7 +3774,8 @@ export function App({
         ]}
         extraLibraries={extraLibraries}
         pageComponents={[]}
-        projectSources={projectSources}
+        projectSources={projectState.userSources}
+        projectSourceUri={editorSourceUri}
         buildProblems={buildProblems}
         navigateTo={navigateTo}
         onSourceChange={updateEditorSource}
@@ -3842,7 +3855,8 @@ export function App({
         ]}
         extraLibraries={extraLibraries}
         pageComponents={editorPageComponents}
-        projectSources={projectSources}
+        projectSources={projectState.userSources}
+        projectSourceUri={editorSourceUri}
         buildProblems={buildProblems}
         navigateTo={navigateTo}
         onSourceChange={updateEditorSource}
@@ -3997,28 +4011,12 @@ export function App({
                             dirtyDocumentIds={projectState.dirtyDocumentIds}
                             packages={packages.status?.dependencies}
                             packageOperationsDisabled={packageOperationsBlocked || packages.busy}
-                            onManagePackages={packages.show}
-                            onPackageOperation={(action, name) => void packages.run(action, name)}
+                            onManagePackages={showPackages}
+                            onPackageOperation={runPackageOperation}
                             activeResourceId={stylesActive || restGoActive ? null : activePageId}
                             onOpenResource={openPage}
                             onDeleteResource={deleteProjectResource}
-                            onDuplicateItem={(id) => {
-                              try {
-                                const copyId = projectController.duplicateProjectItem(id);
-                                const currentProject = projectController.getSnapshot().project;
-                                setOpenPageIds((current) => [...current, copyId]);
-                                setActivePageId(copyId);
-                                setActiveWorkspace('page');
-                                setActiveView(
-                                  currentProject?.sourceFiles?.some((file) => file.id === copyId)
-                                    ? 'code'
-                                    : 'design',
-                                );
-                                selectionManager.clear();
-                              } catch (error) {
-                                reportError(error, 'PROJECT');
-                              }
-                            }}
+                            onDuplicateItem={duplicateProjectItem}
                             activePageId={
                               stylesActive || restGoActive || activeDocumentKind === 'reusable'
                                 ? null
@@ -4039,13 +4037,7 @@ export function App({
                             activeMenuId={activeDocumentKind === 'menu' ? activePageId : null}
                             onOpenMenu={openPage}
                             onDeleteMenu={deleteProjectResource}
-                            onRenameMenu={(id, name) => {
-                              try {
-                                projectController.renameMenu(id, name);
-                              } catch (error) {
-                                return asError(error).message;
-                              }
-                            }}
+                            onRenameMenu={renameMenu}
                           />
                         </ErrorBoundary>
                       ) : null
