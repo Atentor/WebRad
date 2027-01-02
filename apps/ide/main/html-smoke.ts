@@ -196,6 +196,10 @@ async function runDesignerEditingSmoke(
         !input.closest('.wr-inspector-color-control')?.querySelector('.wr-color-opacity-trigger');
     })()`,
   );
+  // The isolated components window starts inactive. Native popups require an active owner.
+  window.focus();
+  window.webContents.focus();
+  await ready(window, 'document.hasFocus()');
   const point: unknown = await window.webContents.executeJavaScript(
     `(() => {
       const input = document.querySelector(${JSON.stringify(pickerSelector)});

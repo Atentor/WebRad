@@ -1127,13 +1127,14 @@ The Project Settings Electron smoke checks its position at the bottom of the
 activity bar above Output before opening the dialog. This interaction has not
 been run; retain the existing evidence and release gates.
 
-The Designer editing smoke now opens Chromium's native color picker, changes the
+Activate the smoke window and require document focus before clicking the swatch.
+The isolated components process starts inactive and runs independently of Report Builder.
+The Designer editing smoke opens Chromium's native color picker, changes the
 page background to 50% opacity inside it, requires the actual canvas color and
 undoes the edit. It also edits partial and complete color text, requires one
 swatch, one text field and one palette button in the original row geometry,
 and undoes those edits before opening the native picker. Both runners require
-the original color row evidence. The updated interaction has not been run;
-retain release gates.
+the original color row evidence.
 
 The same Designer interaction now reapplies the original page Style over an
 Inspector color override, requires the canvas to return to its styled appearance,

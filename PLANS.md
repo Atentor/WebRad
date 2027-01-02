@@ -1,5 +1,9 @@
 # WebRAD delivery plan
 
+## Native color picker in the isolated component smoke
+
+- Reproduced the premature popup closure in the Windows x64 package. Activate the owner window and wait for document focus before clicking the swatch. The complete packaged workflow passed locally with the native 50% opacity and undo checks.
+
 ## CRUD Toolbar mapping smoke
 
 - Confirm both mapping drafts with Ctrl+Enter and wait for the JSON editor to format each value before switching data sources.
