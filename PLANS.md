@@ -1,5 +1,9 @@
 # WebRAD delivery plan
 
+## Dependabot schedule
+
+- Check for npm and GitHub Actions version updates on the first day of each month.
+
 ## Native color picker in the isolated component smoke
 
 - Reproduced the premature popup closure in the Windows x64 package. Activate the owner window and wait for document focus before clicking the swatch. The complete packaged workflow passed locally with the native 50% opacity and undo checks.
