@@ -52,7 +52,7 @@
     "@fontsource-variable/roboto": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@fontsource/lato": "5.3.1",
-    "@fontsource/poppins": "5.3.1",
+    "@fontsource/poppins": "6.0.0",
     "@jridgewell/trace-mapping": "0.3.31",
     "@monaco-editor/react": "4.7.0",
     "@tailwindcss/postcss": "4.3.5",
