@@ -2208,6 +2208,15 @@ async function runRendererWorkflowSmoke(window: BrowserWindow): Promise<void> {
       (value) => value === true,
     );
     if (componentsOnly) {
+      // Monaco needs the original model before OnCalcCell can be undone as one edit.
+      await clickRendererControl(window, 'button[aria-label="Code"]', 'Open index source');
+      await waitForRendererResult(
+        window,
+        `document.querySelector('.wr-code-workspace .monaco-editor .view-lines')
+          ?.textContent?.includes('BTNMostrarClick') === true`,
+        'the original HelloWebRad source before Data Grid event generation',
+        (value) => value === true,
+      );
       await runComponentInspectorSmokes(window, smokeProjectPath);
       return;
     }

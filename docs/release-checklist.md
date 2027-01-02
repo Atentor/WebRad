@@ -11,6 +11,9 @@ The packaged runner opens separate HelloWebRad copies for the component
 inspector and Menu workflows. Check the Data Grid through Login interactions
 in the packaged `components` log and Menu interactions in the `menu` log.
 Each packaged workflow retains the four-minute process deadline.
+In the components workflow, open Code and wait for the original
+`BTNMostrarClick` handler before inserting the Data Grid. Verify that native
+Undo removes the generated `OnCalcCell` handler and restores the original source.
 
 Both standard IDE runs require these interactions.
 

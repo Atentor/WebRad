@@ -2,6 +2,8 @@
 
 ## Packaged component inspector workflows
 
+- Open the original index source in Monaco before generating OnCalcCell so native Undo can restore the initial model in the isolated process.
+
 - Run the Data Grid through Login inspector workflows on their own HelloWebRad copy. The Intel macOS job reached the standard process deadline after the icon and Inspector opacity checks. Require the component evidence in the packaged components log.
 
 ## Preview dimension editing
