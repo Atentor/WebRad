@@ -44,7 +44,7 @@
     "validate": "npm run icons:check && npm run runtime:sources:check && npm run typecheck && npm run lint && npm run format:check && npm run test:portable && npm run build"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/inter": "6.0.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/montserrat": "5.3.1",
     "@fontsource-variable/nunito": "5.3.1",
