@@ -69,16 +69,23 @@ export async function runCrudToolbarInspectorSmoke(
   await setInspectorLayoutOption(window, 'HTTP method', 'PUT');
   const mapping = `${field('insertMappings')}?.querySelector('textarea')`;
   const setMapping = async (name: string): Promise<void> => {
+    const value = { body: { name } };
+    const draft = JSON.stringify(value);
+    const saved = JSON.stringify(value, null, 2);
     await evaluate(`(() => {
       const input = ${mapping};
       input.focus();
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
-        input, JSON.stringify({ body: { name: ${JSON.stringify(name)} } })
+        input, ${JSON.stringify(draft)}
       );
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
-    await evaluate(`${mapping}.blur()`);
-    await ready(`${mapping}?.value.includes(${JSON.stringify(name)}) === true`);
+    await ready(`${mapping}?.value === ${JSON.stringify(draft)}`);
+    // Commit through the JSON editor even when the offscreen window lacks native focus.
+    await evaluate(`${mapping}.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true
+    }))`);
+    await ready(`${mapping}?.value === ${JSON.stringify(saved)}`);
   };
   await setMapping('httpField');
   await setInspectorLayoutOption(window, 'Data source', 'graphql');

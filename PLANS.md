@@ -1,5 +1,9 @@
 # WebRAD delivery plan
 
+## CRUD Toolbar mapping smoke
+
+- Confirm both mapping drafts with Ctrl+Enter and wait for the JSON editor to format each value before switching data sources.
+
 ## Packaged component inspector workflows
 
 - Open the original index source in Monaco before generating OnCalcCell so native Undo can restore the initial model in the isolated process.

@@ -157,7 +157,8 @@ shape, and stroke. Other component glyphs use the existing Lucide checks.
 
 Both runners require `renderer Inspector contextual editing passed:`. The
 smoke opens an event from the toolbar guidance, switches HTTP requests,
-checks the GraphQL controls, edits separate mappings and returns to the saved HTTP method. It follows
+checks the GraphQL controls, edits separate mappings and returns to the saved HTTP method.
+Commit each mapping with Ctrl+Enter and check the formatted JSON before switching sources. It follows
 the event search shortcut into Interaction, then checks all three ProgressBar
 captions and samples. The Toast smoke verifies that Success icon still
 addresses `sucessIcon`. The GraphQL editor uses the same Combo Box label as
